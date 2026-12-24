@@ -200,11 +200,11 @@ export class Sound {
   get ready() { return this.on && this.ctx?.state === "running"; }
 
   /** 空気の抜ける「プシュー」。ドアの開閉とブレーキに使う。 */
-  hissOut(delay = 0) {
+  hissOut(delay = 0, shut = 0.75) {
     if (!this.ready) return;
     const at = this.ctx.currentTime + delay;
     this.burst(this.bus.door, at, 0.2, 0.9, "highpass", 2600);
-    this.burst(this.bus.door, at + 0.75, 0.35, 0.12, "bandpass", 220, 1.5); // ドアが当たる音
+    this.burst(this.bus.door, at + shut, 0.35, 0.12, "bandpass", 220, 1.5); // ドアが当たる音
   }
 
   /** ドアが開く音。「プシュー」、戸の滑る音、開ききる音に「キンコン」を重ねる。 */

@@ -16,9 +16,9 @@ import { Props } from "./props.js?v=1";
 import { Rails } from "./rails.js?v=5";
 import { loadRoute } from "./route.js?v=6";
 import { MATERIALS, Town } from "./scenery.js?v=7";
-import { Signals } from "./signals.js?v=2";
+import { Signals } from "./signals.js?v=3";
 import { Signs } from "./signs.js?v=2";
-import { CHANNELS, Sound } from "./sound.js?v=5";
+import { CHANNELS, Sound } from "./sound.js?v=6";
 import { buildStation } from "./stations.js?v=7";
 import { shadow, Traffic } from "./trains.js?v=2";
 import { Water } from "./water.js?v=1";
@@ -194,7 +194,7 @@ new GLTFLoader().load("e233-nambu-6cars.glb", (gltf) => {
     if (!o.isMesh) return;
     o.castShadow = false; // 影は、見えない箱に任せる
     o.receiveShadow = true;
-    tuneTrain(o.material);
+    tuneTrain(o.material, scene);
     light.adopt(o.material);
     for (const map of [o.material.map, o.material.emissiveMap]) if (map) map.anisotropy = renderer.capabilities.getMaxAnisotropy();
   });
@@ -374,11 +374,11 @@ $("#licenses").onclick = (e) => { if (e.target === e.currentTarget) e.currentTar
 $("#auto").onclick = () => { openPopup(null); setAuto(!auto.on); };
 
 // ---------- ドア ----------
-// 到着 → プシュー・キンコン×3で開く → 「駅名、駅名」 → 発車メロディー×2 → キンコン×3 → プシュー → 発車できる
+// 到着 → プシュー・キンコン×3で開く → 「駅名、駅名」 → 発車メロディー×2 → キンコン×3 と同時に閉まる → 閉まりきったら発車できる
 const doors = { phase: "waiting", time: 0 };
-const LENGTHS = { opening: [3.2, 1], announce: [1, 2], melody: [0.5, 2], chime: [2.4, 0.6], closing: [1, 0.6] }; // [音あり, 音なし] の秒数。駅名とメロディーは、音ありなら流し終わるまで待つ
+const LENGTHS = { opening: [3.2, 1], announce: [1, 2], melody: [0.5, 2], closing: [2.4, 2.4] }; // [音あり, 音なし] の秒数。駅名とメロディーは、音ありなら流し終わるまで待つ
 const ANNOUNCE_MAX = 10; // 読み上げの終わりを検知できないときに打ち切る秒数
-const FOLLOWING = { opening: "announce", announce: "melody", melody: "chime", chime: "closing", closing: "closed" };
+const FOLLOWING = { opening: "announce", announce: "melody", melody: "closing", closing: "closed" };
 function setDoors(phase) {
   doors.phase = phase;
   doors.time = 0;
@@ -389,8 +389,10 @@ function setDoors(phase) {
     sound.speak(`${READINGS[name]}、${READINGS[name]}。`, true);
   }
   if (phase === "melody") sound.playMelody(2);
-  if (phase === "chime") sound.doorChime();
-  if (phase === "closing") sound.hissOut();
+  if (phase === "closing") {
+    sound.doorChime();
+    sound.hissOut(0, DOOR_TIME);
+  }
   if (phase === "closed") say("ドアが閉まりました。発車できます");
 }
 /** 駅名やメロディーがまだ流れているか。 */
@@ -401,9 +403,10 @@ function stillPlaying() {
 }
 /** 車両とホームのドアが開いている（開きつつある）か。 */
 const doorsOpen = () => doors.phase !== "closed" && doors.phase !== "closing";
+const DOOR_TIME = 2; // ドアが動ききる秒数
 let doorWidth = 0; // 車両のドアの開き（0〜1）
 function moveDoors(dt) {
-  doorWidth = THREE.MathUtils.clamp(doorWidth + (doorsOpen() ? dt : -dt) / 2, 0, 1);
+  doorWidth = THREE.MathUtils.clamp(doorWidth + (doorsOpen() ? dt : -dt) / DOOR_TIME, 0, 1);
   const side = stations[Math.min(next, stations.length - 1)].open === "left" ? 1 : -1;
   for (const open of doorsOf) open(side, doorWidth);
 }
@@ -411,44 +414,60 @@ function runDoors(dt) {
   if (doors.phase === "closed" || doors.phase === "waiting") return;
   if (next >= stations.length - 1 && arrived && doors.phase !== "opening") return; // 終点では開けたまま
   doors.time += dt;
+  if (doors.phase === "closing" && doorWidth > 0) return; // 閉まりきるまでは発車できない
   if (doors.time > LENGTHS[doors.phase][sound.ready ? 0 : 1] && !stillPlaying()) setDoors(FOLLOWING[doors.phase]);
 }
 /** 駅メロの途中で加速側に入れたら、メロディーを切り上げて閉める。 */
 function hurryDoors() {
   if (doors.phase === "closed" || (next >= stations.length - 1 && arrived)) return;
   if (doors.phase === "announce" && doors.time > 2) setDoors("melody"); // 駅名の案内を切り上げる
-  else if (doors.phase === "melody" && doors.time > 2.5) setDoors("chime");
+  else if (doors.phase === "melody" && doors.time > 2.5) setDoors("closing");
   else say("ドアが閉まると発車します");
 }
 
 // ---------- ATS ----------
-// 次の停止位置で止まれる上限の速さ（パターン）を計算し続け、超えたら自動で最大の常用ブレーキをかける。非常ブレーキは使わず、パターンの内側まで下がれば自動で緩む
+// 制限速度を 1 km/h 超えたら弱く効かせ、制限速度に戻ったらすぐ緩める。
+// 停止信号と停止位置には、そこで止まれる上限の速さ（パターン）を計算し続け、超えたら止まるのに必要な段だけ効かせる。どちらも非常ブレーキは使わない
 const PATTERN_BRAKE = 1; // パターンの減速度 (m/s²)。B8 より少し緩い
-const ats = { pattern: SPEED_LIMIT + 5, near: false, braking: false };
-/** 赤信号までの距離 (m)。手前 12 m で止まるように見込む。赤でなければ Infinity。 */
+const NOTCH_BRAKE = 4.2 / 8 / 3.6; // ブレーキ1段ぶんの減速度 (m/s²)
+const ats = { pattern: SPEED_LIMIT, near: false, braking: false, slowing: false, stopping: false, level: 0, slowed: -Infinity };
+/** 赤信号までの距離 (m)。手前 12 m で止まるように見込む。赤がなければ Infinity。 */
 function toRed() {
-  const signal = signals.next(position);
-  return signal?.aspect === "red" ? signal.s - position - 12 : Infinity;
+  const signal = signals.nextRed(position);
+  return signal ? signal.s - position - 12 : Infinity;
 }
 function watchSpeed() {
   const station = stations[next], red = toRed();
   const rest = Math.min(station && !arrived ? station.at - position : Infinity, red);
-  const stopping = rest === red || rest > -5 ? 3.6 * Math.sqrt(2 * PATTERN_BRAKE * Math.max(0, rest + 1)) : Infinity;
-  ats.pattern = Math.min(SPEED_LIMIT + 5, stopping);
+  const room = rest === red || rest > -5 ? Math.max(0, rest + 1) : Infinity;
+  const stopping = 3.6 * Math.sqrt(2 * PATTERN_BRAKE * room);
+  ats.pattern = Math.min(SPEED_LIMIT, stopping);
 
-  const near = speed > 12 && speed > ats.pattern - 5;
+  const near = speed > 12 && speed > stopping - 5;
   if (near && !ats.near) sound.bell();
   ats.near = near;
 
-  if (!ats.braking && speed > ats.pattern) {
-    ats.braking = true;
+  if (!ats.slowing && speed >= SPEED_LIMIT + 1) {
+    ats.slowing = true;
+    if (clock - ats.slowed > 15) { // 力行を入れたままだと何度も効くので、知らせるのは最初だけ
+      sound.bell(3);
+      say("ATS-P：制限速度まで減速します");
+    }
+  } else if (ats.slowing && speed <= SPEED_LIMIT) ats.slowing = false;
+  if (ats.slowing) ats.slowed = clock;
+
+  if (!ats.stopping && speed > stopping) {
+    ats.stopping = true;
     sound.bell(3);
-    if (stopping < SPEED_LIMIT && rest === red) say("ATS-P：停止信号に合わせて減速します");
-    else if (stopping < SPEED_LIMIT) say("ATS-P：停止位置に合わせて減速します");
-    else say("ATS-P：制限速度まで減速します");
-  } else if (ats.braking && (speed < ats.pattern - 5 || (speed === 0 && notch <= NEUTRAL))) { // 止まったあとは、力行を切るまで緩めない
-    ats.braking = false;
+    say(`ATS-P：${rest === red ? "停止信号" : "停止位置"}に合わせて減速します`);
+  } else if (ats.stopping && (speed < stopping - 5 || (speed === 0 && notch <= NEUTRAL))) { // 止まったあとは、力行を切るまで緩めない
+    ats.stopping = false;
   }
+
+  ats.braking = ats.slowing || ats.stopping;
+  const slow = ats.slowing ? Math.ceil(speed - SPEED_LIMIT) + 1 : 0;
+  const stop = ats.stopping ? Math.max(4, Math.ceil((speed / 3.6) ** 2 / 2 / Math.max(room, 0.1) / NOTCH_BRAKE)) : 0;
+  ats.level = Math.min(8, Math.max(slow, stop));
 }
 
 // ---------- 自動運転 ----------
@@ -567,7 +586,7 @@ function warnStop() {
 }
 
 /** 実際に効いている段数。ATS が動作中なら、ハンドルより強いブレーキになる。 */
-const acting = () => (ats.braking ? Math.min(-8, notch - NEUTRAL) : notch - NEUTRAL);
+const acting = () => (ats.braking ? Math.min(-ats.level, notch - NEUTRAL) : notch - NEUTRAL);
 
 function drive(dt) {
   watchSpeed();
@@ -634,7 +653,7 @@ function warp(index) {
   position = stations[index].at;
   speed = force = 0;
   arrived = true;
-  announced = nearing = ats.braking = ats.near = auto.braking = auto.coasting = false;
+  announced = nearing = ats.braking = ats.slowing = ats.stopping = ats.near = auto.braking = auto.coasting = false;
   steer(NEUTRAL);
   window.speechSynthesis?.cancel();
   others.reset(index);

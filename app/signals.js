@@ -140,10 +140,10 @@ export class Signals {
     }
   }
 
-  /** 前方にある次の信号。 */
-  next(position) {
+  /** 前方でいちばん近い赤信号。途中に別の信号があっても見つける。 */
+  nextRed(position) {
     let best = null;
-    for (const q of this.list) if (q.way > 0 && q.s > position && (!best || q.s < best.s)) best = q;
+    for (const q of this.list) if (q.way > 0 && q.aspect === "red" && q.s > position && (!best || q.s < best.s)) best = q;
     return best;
   }
 }
