@@ -2,9 +2,9 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { SIGHT } from "./light.js";
-import { ballast, plain, steel, wall } from "./surface.js";
-import { DEEP } from "./water.js?v=2";
+import { SIGHT } from "./light.js?v=25";
+import { ballast, plain, steel, wall } from "./surface.js?v=25";
+import { DEEP } from "./water.js?v=25";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;

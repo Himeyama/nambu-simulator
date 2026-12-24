@@ -1,6 +1,6 @@
 // 草原。河川敷・土手・斜面などの草地に、草の株を立てる。近くの区画だけを作り、離れたら片づける。
 import * as THREE from "three";
-import { detail } from "./surface.js";
+import { detail } from "./surface.js?v=25";
 
 const GROUND = -0.6;
 const CELL = 40; // まとめて描く区画の大きさ (m)
