@@ -1,6 +1,6 @@
 // 南武線のほかの列車。下り（登戸方面）は時刻表どおりに走り、上りは自分の前を1本走る。
 import * as THREE from "three";
-import { doorways } from "./gates.js?v=1";
+import { doorways } from "./gates.js?v=2";
 import { Journey } from "./motion.js?v=1";
 
 const HALF = 60;
@@ -42,7 +42,7 @@ export function shadow(frame) {
 
 /** 6両編成1本。自分の電車と同じ形を使い回す。 */
 export class Formation {
-  constructor(model, inside, lamps) {
+  constructor(model, lamps) {
     this.root = model.clone();
     this.root.visible = false;
     this.boards = []; // 行先表示器
@@ -52,7 +52,7 @@ export class Formation {
       frame.quaternion.copy(base).invert();
       node.add(frame);
       shadow(frame);
-      return { node, base, frame, doors: doorways(frame, null, inside) };
+      return { node, base, frame, doors: doorways(node, base) };
     });
     if (lamps) { // 登戸側の先頭（6号車）に前照灯、川崎側に尾灯
       const bulb = new THREE.SphereGeometry(0.1, 10, 8);
@@ -101,12 +101,12 @@ export class Traffic {
   }
 
   /** 車両のモデルを読み込んだら呼ぶ。 */
-  dress(model, inside, lamps) {
+  dress(model, lamps) {
     let original = null;
     model.traverse((o) => { if (o.isMesh && o.material.name === "display") original = o.material; });
     this.boards = original && { up: original, local: destination(original, "各停", "立川"), rapid: destination(original, "快速", "立川") };
     for (let i = 0; i < 3; i++) {
-      const f = new Formation(model, inside, lamps);
+      const f = new Formation(model, lamps);
       this.pool.push(f);
       this.world.add(f.root);
     }

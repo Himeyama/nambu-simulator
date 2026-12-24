@@ -5,9 +5,11 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const TOP = 1.1;
 const INSET = 0.5; // ホームの端から扉の中心まで
-const DOORS = [-7.23, -2.41, 2.41, 7.23]; // 車両の中心から見たドアの位置 (m)
-const TYPES = { bar: { half: 1.35, post: 0.5 }, wall: { half: 1.05, post: 0.12 } };
-export const centers = (middle) => Array.from({ length: 6 }, (_, car) => DOORS.map((d) => middle - 50 + car * 20 + d)).flat();
+// 車両の中心から見たドアの位置 (m)。車両モデルの扉に合わせてある。両端の車両は、運転台寄りの扉だけ中央に近い
+const DOORS = [-7.41, -2.47, 2.47, 7.41], LEAD = [-7.41, -2.47, 2.47, 6], TAIL = [-6, -2.47, 2.47, 7.41];
+const HALF_DOOR = 0.65, SILL = 1.13, LINTEL = 2.98;
+const TYPES = { bar: { half: 1.35, post: 0.5 }, wall: { half: 1.05, post: -0.04 } };
+export const centers = (middle) => Array.from({ length: 6 }, (_, car) => (car === 0 ? TAIL : car === 5 ? LEAD : DOORS).map((d) => middle - 50 + car * 20 + d)).flat();
 /** その面に止まる列車の中心（駅の中心から）。 */
 const stopOf = (station, spec) => (spec[0] === "down" ? station.down : 0);
 
@@ -59,7 +61,6 @@ function leaf(kind) {
     add(0.07, 1.24, half, 0.03, "#dfe4e4");
     add(0.076, 0.5, half - 0.36, 0.62, "#5f737c");
     add(0.078, 0.1, half, 0.32, "#f2c91c");
-    add(0.09, 1.24, 0.05, 0.03, "#30363a");
   }
   return mergeGeometries(parts);
 }
@@ -109,22 +110,88 @@ export class Gates {
   }
 }
 
-/** 車体の側面に、開いたドアの口を描く。width は 0〜1。 */
-export function doorways(node, base, material) {
-  const geometry = new THREE.PlaneGeometry(1.3, 1.86), list = { 1: [], [-1]: [] };
-  for (const side of [1, -1]) for (const z of DOORS) {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(side * 1.515, 2.06, z);
-    mesh.rotation.y = (side * Math.PI) / 2;
-    mesh.visible = false;
-    node.add(mesh);
-    list[side].push(mesh);
+/** 車体の形から扉を分ける。頂点は元のものを使い回し、片側の扉を抜いた車体と、扉だけの三角形を作る。 */
+const split = new Map();
+function parts(geometry, lead) {
+  if (split.has(geometry)) return split.get(geometry);
+  const { position } = geometry.attributes, index = geometry.index?.array ?? Uint32Array.from({ length: position.count }, (_, i) => i);
+  const body = { 1: [], [-1]: [] }, leaves = { 1: [], [-1]: [] };
+  for (let i = 0; i < index.length; i += 3) {
+    const t = [index[i], index[i + 1], index[i + 2]], z = t.map((v) => position.getZ(v)), side = Math.sign(position.getX(t[0]));
+    let door = null;
+    if (t.every((v) => position.getX(v) * side > 1.2 && position.getY(v) > SILL - 0.01 && position.getY(v) < LINTEL + 0.01)) {
+      const y = t.map((v) => position.getY(v)), frame = Math.min(...y) > LINTEL - 0.012 || Math.max(...y) < SILL + 0.006; // 上下の枠は動かない
+      if (!frame) door = (lead ? LEAD : DOORS).find((c) => z.every((v) => Math.abs(v - c) < HALF_DOOR + 0.01)) ?? null;
+    }
+    for (const s of [1, -1]) if (door === null || s !== side) body[s].push(...t);
+    if (door !== null) for (const half of [1, -1]) { // 左右の扉の境で切り分け、戸袋の側の端 jamb へ引き込む
+      const jamb = door + half * HALF_DOOR, cut = [], d = z.map((v) => (v - door) * half);
+      for (let k = 0; k < 3; k++) { // 頂点は [元の頂点 a, b, a から b への割合]
+        const n = (k + 1) % 3;
+        if (d[k] >= 0) cut.push([t[k], t[k], 0]);
+        if (d[k] * d[n] < 0) cut.push([t[k], t[n], d[k] / (d[k] - d[n])]);
+      }
+      for (let k = 2; k < cut.length; k++) for (const v of [cut[0], cut[k - 1], cut[k]]) leaves[side].push([...v, jamb]);
+    }
   }
+  const made = leaves[1].length || leaves[-1].length ? {} : null;
+  if (made) for (const s of [1, -1]) {
+    const open = new THREE.BufferGeometry();
+    for (const name in geometry.attributes) open.setAttribute(name, geometry.attributes[name]);
+    open.setIndex(body[s]);
+    open.boundingSphere = geometry.boundingSphere;
+    made[s] = { open, leaves: leaves[s] };
+  }
+  split.set(geometry, made);
+  return made;
+}
+/** 1両のある面の、扉だけの形。 */
+function doorLeaves(geometry, leaves) {
+  const out = new THREE.BufferGeometry();
+  for (const name in geometry.attributes) {
+    const from = geometry.attributes[name], to = new THREE.Float32BufferAttribute(leaves.length * from.itemSize, from.itemSize);
+    leaves.forEach(([a, c, t], i) => { for (let k = 0; k < from.itemSize; k++) to.setComponent(i, k, from.getComponent(a, k) * (1 - t) + from.getComponent(c, k) * t); });
+    out.setAttribute(name, to);
+  }
+  out.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2, 0), 9);
+  const home = Array.from(leaves, (_, i) => out.attributes.position.getZ(i));
+  return [out, (width) => {
+    const { position } = out.attributes;
+    leaves.forEach(([, , , jamb], i) => position.setZ(i, jamb + (home[i] - jamb) * (1 - width)));
+    position.needsUpdate = true;
+  }];
+}
+
+/** 車両の扉を動かす。node は車両、base はその元の向き。side は列車の向きで見た左右、width は 0（閉）〜1（開）。 */
+export function doorways(node, base) {
+  const turned = new THREE.Vector3(1, 0, 0).applyQuaternion(base).x < 0 ? -1 : 1, lead = /^Car[16]$/.test(node.name);
+  const panels = [];
+  node.children.filter((o) => o.isMesh).forEach((mesh) => {
+    const made = parts(mesh.geometry, lead);
+    if (made) panels.push({ mesh, whole: mesh.geometry, made, moving: {} });
+  });
+  const shown = { 1: 0, [-1]: 0 };
   return (side, width) => {
-    for (const s of [1, -1]) for (const mesh of list[s]) {
-      const w = s === side ? width : 0;
-      mesh.visible = w > 0.02;
-      mesh.scale.x = Math.max(0.02, w);
+    for (const s of [1, -1]) {
+      const w = s === side && width > 0.005 ? width : 0, local = s * turned;
+      if (w === shown[s]) continue;
+      shown[s] = w;
+      for (const p of panels) {
+        if (!p.made[local].leaves.length) continue;
+        if (w && !p.moving[local]) {
+          const [geometry, slide] = doorLeaves(p.whole, p.made[local].leaves), mesh = new THREE.Mesh(geometry, p.mesh.material);
+          mesh.receiveShadow = true;
+          mesh.renderOrder = p.mesh.renderOrder;
+          node.add(mesh);
+          p.moving[local] = { mesh, slide };
+        }
+        p.mesh.geometry = shown[1] ? p.made[turned].open : shown[-1] ? p.made[-turned].open : p.whole;
+        const moving = p.moving[local];
+        if (moving) {
+          moving.mesh.visible = w > 0 && w < 0.97; // 開ききった扉は戸袋の中
+          if (moving.mesh.visible) moving.slide(w);
+        }
+      }
     }
   };
 }

@@ -8,7 +8,7 @@ import { Crossings } from "./crossings.js?v=2";
 import { Desk } from "./desk.js?v=3";
 import { Ground } from "./ground.js?v=1";
 import { Lines } from "./lines.js?v=3";
-import { doorways, Gates } from "./gates.js?v=1";
+import { doorways, Gates } from "./gates.js?v=2";
 import { Mascon } from "./mascon.js?v=1";
 import { Post } from "./post.js";
 import { Props } from "./props.js?v=1";
@@ -18,8 +18,8 @@ import { MATERIALS, Town } from "./scenery.js?v=5";
 import { Signals } from "./signals.js?v=1";
 import { Signs } from "./signs.js?v=2";
 import { CHANNELS, Sound } from "./sound.js?v=5";
-import { buildStation } from "./stations.js?v=3";
-import { shadow, Traffic } from "./trains.js?v=1";
+import { buildStation } from "./stations.js?v=4";
+import { shadow, Traffic } from "./trains.js?v=2";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -78,7 +78,6 @@ function placeWorld() {
 /** 各車両を、2つの台車の位置に合わせて線路に沿わせる。 */
 const cars = [];
 // 開いたドアの奥に見える、明るい車内
-const inside = new THREE.MeshBasicMaterial({ color: "#8d8a80", polygonOffset: true, polygonOffsetFactor: -1 });
 const doorsOf = []; // 各車両のドアを開け閉めする関数
 const tilt = new THREE.Euler(0, 0, 0, "YXZ");
 function placeCars() {
@@ -183,13 +182,13 @@ new GLTFLoader().load("e233-nambu-6cars.glb", (gltf) => {
     for (const map of [o.material.map, o.material.emissiveMap]) if (map) map.anisotropy = renderer.capabilities.getMaxAnisotropy();
   });
   const lamp = (color) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2) });
-  others.dress(train, inside, { down: [lamp("#fff3d6"), lamp("#ff2418")] });
+  others.dress(train, { down: [lamp("#fff3d6"), lamp("#ff2418")] });
   for (const { node, base } of cars) {
     const frame = new THREE.Group();
     frame.quaternion.copy(base).invert();
     node.add(frame);
     shadow(frame);
-    doorsOf.push(doorways(frame, null, inside));
+    doorsOf.push(doorways(node, base));
   }
   train.visible = view !== "cab";
   scene.add(train);

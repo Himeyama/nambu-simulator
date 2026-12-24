@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=5";
 import { fujitsu, nakahara } from "./nakahara.js?v=1";
 import { kawasaki } from "./plaza.js?v=2";
-import { fixedDoors } from "./gates.js?v=1";
+import { fixedDoors } from "./gates.js?v=2";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
