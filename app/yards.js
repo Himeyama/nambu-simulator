@@ -95,8 +95,8 @@ export class Yards {
     for (const [type, , ...steps] of this.buildings[index] ?? []) {
       const ring = [], luck = rng(), wide = rng();
       for (let i = 0, x = origin.x, z = origin.z; i < steps.length; i += 2) ring.push([(x += steps[i] / 10), (z += steps[i + 1] / 10)]);
-      const f = frame(ring);
-      list.push({ ...f, id: index * 1000 + list.length, luck, house: type === 0 && !f.loose, pad: type === 0 ? 1.1 + wide * 1.1 : 1.8 + wide * 2, reach: Math.hypot(f.a, f.c) + 4 });
+      const f = frame(ring); // 種類が 100 以上の建物は、下を通れる
+      list.push({ ...f, loose: f.loose || type > 99, id: index * 1000 + list.length, luck, house: type === 0 && !f.loose, pad: type === 0 ? 1.1 + wide * 1.1 : 1.8 + wide * 2, reach: Math.hypot(f.a, f.c) + 4 });
     }
     this.plots.set(index, list);
     return list;
