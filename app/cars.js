@@ -20,6 +20,13 @@ const random = (seed) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
+/** 運転台の視野から外れているか。margin は、影や大きさを見込む余裕 (m)。sight が null なら、すべて見える。 */
+function unseen(sight, x, z, margin) {
+  if (!sight) return false;
+  const dx = x - sight.x, dz = z - sight.z, ahead = dx * sight.ux + dz * sight.uz, side = Math.abs(dx * sight.uz - dz * sight.ux);
+  return ahead < -margin || side > Math.max(0, ahead) * sight.spread + margin;
+}
+
 export class Cars {
   /** shapes は、駐車中の車と共通の形と材質（props.js）。 */
   constructor(world, { nodes, edges, signals }, crossings, { shapes, paint, trim }) {
@@ -174,13 +181,13 @@ export class Cars {
     return phase === 3 ? 0 : phase === 4 ? 1 : 2;
   }
 
-  showLights({ x, z }) {
-    if (!this.shownAt || Math.hypot(this.shownAt.x - x, this.shownAt.z - z) > 60) {
-      this.shownAt = { x, z };
+  showLights({ x, z }, sight) {
+    if (!this.shownAt || this.shownAt.all !== !sight || Math.hypot(this.shownAt.x - x, this.shownAt.z - z) > 60) {
+      this.shownAt = { x, z, all: !sight };
       this.shown = [];
       const { dummy } = this;
       this.signals.forEach((q, id) => {
-        if (!q || Math.hypot(q.x - x, q.z - z) > LIGHTS) return;
+        if (!q || Math.hypot(q.x - x, q.z - z) > LIGHTS || unseen(sight, q.x, q.z, 160)) return; // 次に選び直すまでに見えてくる分も含める
         for (const h of q.heads) {
           if (this.shown.length >= 500) return;
           const i = this.shown.length;
@@ -341,9 +348,10 @@ export class Cars {
     return [0, 1].map((i) => u * u * u * p[i] + 3 * u * u * t * (p[i] + dp[i] * l) + 3 * u * t * t * (q[i] - dq[i] * l) + t * t * t * q[i]);
   }
 
-  update({ x, z }, dt) {
+  /** sight は運転台から見える範囲。その外の車は、動かすだけで描かない。 */
+  update({ x, z }, dt, sight = null) {
     this.clock += dt;
-    this.showLights({ x, z });
+    this.showLights({ x, z }, sight);
     // 近づいた道に車を置き、離れた道を片づける
     if (!this.lookedAt || Math.hypot(this.lookedAt.x - x, this.lookedAt.z - z) > 25) {
       const far = !this.lookedAt || Math.hypot(this.lookedAt.x - x, this.lookedAt.z - z) > 400;
@@ -378,7 +386,9 @@ export class Cars {
       const lane = this.lanes[car.lane];
       if (car.was !== undefined && car.was !== car.lane) car.prev = this.lanes[car.was];
       car.was = car.lane;
-      const f = this.point(car, car.s + car.half * 0.6), r = this.point(car, car.s - car.half * 0.6), i = count[car.type]++;
+      const f = this.point(car, car.s + car.half * 0.6);
+      if (unseen(sight, f[0], f[1], 20)) continue;
+      const r = this.point(car, car.s - car.half * 0.6), i = count[car.type]++;
       dummy.position.set((f[0] + r[0]) / 2, GROUND, (f[1] + r[1]) / 2);
       dummy.rotation.set(0, Math.hypot(f[0] - r[0], f[1] - r[1]) > 0.3 ? Math.atan2(f[0] - r[0], f[1] - r[1]) : lane.start, 0);
       dummy.scale.setScalar(1);

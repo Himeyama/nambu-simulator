@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { SIGHT, setupLight, tuneTrain } from "./light.js";
 import { Buffers } from "./buffers.js?v=2";
-import { Cars } from "./cars.js?v=2";
+import { Cars } from "./cars.js?v=3";
 import { Clearance } from "./clear.js?v=1";
 import { Crossings } from "./crossings.js?v=3";
 import { Desk } from "./desk.js?v=4";
@@ -150,12 +150,17 @@ function setGrade(value) {
   resize();
 }
 function resize() {
-  const width = innerWidth, height = innerHeight;
+  const width = innerWidth, height = innerHeight, desk = $("#desk").offsetHeight;
+  // 計器に隠れる所は描かない。運転台では、窓枠（index.html の #frame）に隠れる上と左右も描かない
+  const cab = view === "cab", bottom = height - desk + 1;
+  const top = cab ? Math.floor(height * 0.06) : 0, left = cab ? Math.floor(width * (0.055 - 0.025 * Math.max(0, bottom / height - 0.09) / 0.91)) : 0;
+  const w = width - left * 2, h = Math.max(1, bottom - top);
   camera.aspect = width / height;
-  // 運転台に隠れる分だけ、景色の中心を上へずらす
-  camera.setViewOffset(width, height, 0, $("#desk").offsetHeight / 2, width, height);
+  // 計器に隠れる分だけ、景色の中心を上へずらす
+  camera.setViewOffset(width, height, left, top + desk / 2, w, h);
   renderer.setPixelRatio(GRADES[grade].ratio());
-  renderer.setSize(width, height);
+  renderer.setSize(w, h);
+  Object.assign(renderer.domElement.style, { left: `${left}px`, top: `${top}px` });
   post.setSize();
   light.resize();
 }
@@ -164,6 +169,13 @@ function setSpin(on) {
   $("#spin").setAttribute("aria-pressed", on);
 }
 addEventListener("resize", resize);
+new ResizeObserver(resize).observe($("#desk")); // 計器の高さが変わると、見える範囲も変わる
+/** 運転台から見える向きと広さ。ほかの視点では、あらゆる向きが見えるので null。 */
+function sight() {
+  if (view !== "cab") return null;
+  const { x, z } = route.at(position), a = route.angle(position);
+  return { x, z, ux: Math.sin(a), uz: Math.cos(a), spread: Math.tan((camera.fov * Math.PI) / 360) * camera.aspect };
+}
 for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => setView(b.dataset.view);
 $("#spin").onclick = () => {
   const on = !controls.autoRotate;
@@ -687,7 +699,7 @@ renderer.setAnimationLoop((now) => {
   greens.update(route.at(position + 150), SIGHT);
   signs.update(position);
   crossings.update(position, dt, [...others.list, { head: position, way: 1 }]);
-  streetcars.update(route.at(position + 60), dt); // 踏切の開閉が決まってから動かす
+  streetcars.update(route.at(position + 60), dt, sight()); // 踏切の開閉が決まってから動かす
   moveDoors(dt);
   gates.update(position, dt, (station, track) => (track === "up" && station === stations[next] && arrived && doorsOpen()) || others.openings.has(`${station.name} ${track}`));
   buffers.update(position);
