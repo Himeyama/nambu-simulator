@@ -91,7 +91,7 @@ export class Yards {
   /** 区画 index の建物を囲む長方形と、敷地の広さ。 */
   #plots(index) {
     if (this.plots.has(index)) return this.plots.get(index);
-    const { route } = this, origin = route.at(Math.min((route.x.length - 1) * route.step, Math.max(0, index * CHUNK))), rng = seeded(index * 7919 + 17), list = [];
+    const { route } = this, origin = route.at(Math.max(0, index * CHUNK)), rng = seeded(index * 7919 + 17), list = [];
     for (const [type, , ...steps] of this.buildings[index] ?? []) {
       const ring = [], luck = rng(), wide = rng();
       for (let i = 0, x = origin.x, z = origin.z; i < steps.length; i += 2) ring.push([(x += steps[i] / 10), (z += steps[i + 1] / 10)]);
