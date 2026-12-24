@@ -123,13 +123,26 @@ function watch() {
 const LINE = { left: 124, right: 416, y: 160 };
 const NUMBERS = ["1000F", "1001F"]; // この列車と、次の行路の列車番号（架空）
 const CARS = 6, MOTORS = [2, 3, 4, 5], PANTOGRAPHS = [2, 4]; // モーターの付いた車両は車輪を塗りつぶし、力行中は水色、回生中は黄色に光る
-const START = 36000; // 出発は 10:00:00
+export const START = 36000; // 出発は 10:00:00
+const SLACK = 5; // 駅の間ごとの余裕 (秒)
 
-/** 各駅の着・発の時刻（0 時からの秒数）。駅の間は平均 60 km/h と加減速 25 秒、停車は 30 秒で見込む。 */
+/** 駅の間 length (m) を、P5 で加速して 90 km/h で走り、B5 ほどで止まるときの秒数。 */
+function running(length) {
+  const top = 90, stop = 2.6, dt = 0.1; // km/h、km/h/s、秒
+  let v = 0, s = 0, time = 0;
+  while (s < length - (v * v) / (2 * stop) / 3.6) {
+    v = Math.min(top, v + 2.6 * Math.min(1, 42 / Math.max(v, 1)) * dt);
+    s += (v / 3.6) * dt;
+    time += dt;
+  }
+  return time + v / stop;
+}
+
+/** 各駅の着・発の時刻（0 時からの秒数）。停車は 30 秒で見込む。 */
 function timetable(stations) {
   let time = START;
   return stations.map(({ at }, i) => {
-    if (i) time += Math.round(((at - stations[i - 1].at) / 16.7 + 25) / 5) * 5;
+    if (i) time += Math.round((running(at - stations[i - 1].at) + SLACK) / 5) * 5;
     const arrive = time;
     time += 30;
     return { arrive, leave: time };
@@ -137,6 +150,8 @@ function timetable(stations) {
 }
 const two = (n) => String(Math.floor(n) % 60).padStart(2, "0");
 const minutes = (time) => `${Math.floor(time / 3600) % 24}:${two(time / 60)}`;
+/** 秒まで入れた時刻。 */
+export const clockText = (time) => `${minutes(time)}:${two(time)}`;
 /** 秒を小さく右上に添えた時刻。 */
 const raised = (time, size, id = "") => `<tspan dy="${-size * 0.35}" font-size="${size * 0.62}"${id}>${two(time)}</tspan>`;
 
@@ -259,7 +274,7 @@ export class Desk {
     turn("#hour", time / 120, 50, 62);
     turn("#minute", (time / 10) % 360, 50, 62);
     turn("#second", Math.floor(time % 60) * 6, 50, 62);
-    text("#clock", `${minutes(time)}:${two(time)}`);
+    text("#clock", clockText(time));
     text("#lcd-speed", `${Math.round(speed)}km/h`);
     text("#kilo", `${(Math.max(0, position - stations[0].at) / 1000).toFixed(1)}km`);
     text("#limit-now", this.mode ? this.mode.label : ats.off ? "ATS 切" : ats.braking ? "ATS ブレーキ動作" : ats.near ? "ATS パターン接近" : "ATS 正常");
