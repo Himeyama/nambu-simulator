@@ -1,10 +1,10 @@
 // 南武線と並んだり交わったりする、ほかの路線。線路・高架橋・ホームと、その上を走る列車。
 // 車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=27";
-import { Journey } from "./motion.js?v=27";
-import { DEEP } from "./water.js?v=27";
-import { SIGHT } from "./light.js?v=27";
+import { Builder } from "./scenery.js?v=28";
+import { Journey } from "./motion.js?v=28";
+import { DEEP } from "./water.js?v=28";
+import { SIGHT } from "./light.js?v=28";
 
 const GROUND = -0.6, CELL = 400, SHOWN = SIGHT + 300; // かすんで見えなくなる所まで描く
 const REACH = 800; // 列車を描く距離 (m)
