@@ -15,8 +15,9 @@ const DEPTH = `
 export class Post {
   constructor(renderer, scene, camera) {
     Object.assign(this, { renderer, scene, camera, shading: true });
-    this.color = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-    this.color.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+    this.color = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true, resolveStencilBuffer: false });
+    this.color.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedInt248Type);
+    this.color.depthTexture.format = THREE.DepthStencilFormat; // 川の形のくり抜きに、ステンシルを使う
     this.shade = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
     const depth = { value: this.color.depthTexture }, unproject = { value: camera.projectionMatrixInverse }, size = { value: new THREE.Vector2() };
     this.size = size.value;

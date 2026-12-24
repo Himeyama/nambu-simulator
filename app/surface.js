@@ -9,12 +9,13 @@ export const NOISE = `
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
   }`;
 
-/** 頂点の座標を渡し、色を決める GLSL (paint) と、間接光を弱める GLSL (shade) を差し込む。 */
-export function detail(material, name, { head = "", vertex = "", pars = "", paint = "", shade = "" }) {
+/** 頂点の座標を渡し（foot があれば、高さはその足元の地面から測る）、色を決める GLSL (paint) と、間接光を弱める GLSL (shade) を差し込む。 */
+export function detail(material, name, { head = "", vertex = "", tail = "", pars = "", paint = "", shade = "" }) {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 local;${head}`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\nlocal = position;${vertex}`);
+      .replace("#include <common>", `#include <common>\nattribute float foot;\nvarying vec3 local;${head}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nlocal = position - vec3(0.0, foot, 0.0);${vertex}`)
+      .replace("#include <project_vertex>", `#include <project_vertex>\n${tail}`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying vec3 local;${NOISE}${pars}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n{${paint}}`)
@@ -35,6 +36,11 @@ const DIRT = `
   diffuseColor.rgb *= 0.84 + 0.17 * broad + 0.07 * fine_;`;
 
 /** 壁。map は1部屋分の絵、mask は窓だけ黒い絵（つやの地図を兼ねる）。 */
+/** 地面に重ねて描く面を、見た目の位置を変えずに、奥行きだけ手前へずらす。地面の三角形との、わずかな高さの違いで欠けないようにする。 */
+export const OVERLAY = `
+  float before_ = mvPosition.z * 0.96;
+  gl_Position.z = (projectionMatrix[2][2] * before_ + projectionMatrix[3][2]) / 0.96;`;
+
 export const wall = (map, mask) => detail(new THREE.MeshStandardMaterial({ map, roughnessMap: mask, vertexColors: true, roughness: 0.92 }), "wall", {
   paint: `
     vec2 room = floor(vMapUv);

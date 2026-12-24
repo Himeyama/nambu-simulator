@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { SIGHT } from "./light.js";
 import { ballast, plain, steel, wall } from "./surface.js";
-import { DEEP } from "./water.js?v=1";
+import { DEEP } from "./water.js?v=2";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -103,7 +103,7 @@ export class Builder {
   constructor() { this.parts = {}; }
 
   part(kind) {
-    return (this.parts[kind] ??= { position: [], normal: [], uv: [], color: [] });
+    return (this.parts[kind] ??= { position: [], normal: [], uv: [], color: [], foot: [] });
   }
 
   /** 底面の中心が (x, y, z) の箱。bay は壁の絵1枚分の幅と高さ。 */
@@ -199,10 +199,18 @@ export class Builder {
     return turns === 0;
   }
 
-  /** 横位置・高さ・距離程で並べた部材を、線路のカーブに沿わせる。 */
+  /** まだ地面に置いていない部材を、高さ base の地面に載せる。 */
+  settle(base) {
+    for (const { position, foot } of Object.values(this.parts)) while (foot.length * 3 < position.length) {
+      position[foot.length * 3 + 1] += base;
+      foot.push(base);
+    }
+  }
+
+  /** 横位置・高さ・距離程で並べた部材を、線路のカーブに沿わせる。raised は高さをレール面から、そうでなければ足元の地面から測る。 */
   bend(route, start, origin, raised, lift = 0) {
     const cache = new Map();
-    for (const { position, normal } of Object.values(this.parts)) {
+    for (const { position, normal, foot } of Object.values(this.parts)) {
       for (let i = 0; i < position.length; i += 3) {
         const s = start + position[i + 2];
         let pose = cache.get(s);
@@ -212,7 +220,8 @@ export class Builder {
         }
         const side = position[i], nx = normal[i], nz = normal[i + 2];
         position[i] = pose.x - origin.x + pose.cos * side;
-        position[i + 1] += (raised ? pose.h : 0) + lift;
+        position[i + 1] += (raised ? pose.h : pose.g) + lift;
+        foot.push(pose.g);
         position[i + 2] = pose.z - origin.z - pose.sin * side;
         normal[i] = pose.cos * nx + pose.sin * nz;
         normal[i + 2] = -pose.sin * nx + pose.cos * nz;
@@ -274,6 +283,7 @@ export class Builder {
       for (const [name, size] of [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]]) {
         geometry.setAttribute(name, new THREE.Float32BufferAttribute(data[name], size));
       }
+      if (data.foot.length * 3 === data.position.length) geometry.setAttribute("foot", new THREE.Float32BufferAttribute(data.foot, 1));
       const mesh = new THREE.Mesh(geometry, MATERIALS[kind]);
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;
@@ -390,21 +400,28 @@ function headquarters(b, corners, height) {
 }
 
 /** 輪郭のどこかが線路にかかるか。x, z は輪郭の原点。 */
-const onTrack = (clear, ring, x, z, top) => ring.some((p, i) => {
+const onTrack = (clear, ring, x, z, low, top) => ring.some((p, i) => {
   const q = ring[(i + 1) % ring.length], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]));
-  for (let k = 0; k < n; k++) if (clear.hit(x + p[0] + ((q[0] - p[0]) * k) / n, z + p[1] + ((q[1] - p[1]) * k) / n, GROUND, top, 1.5)) return true;
+  for (let k = 0; k < n; k++) if (clear.hit(x + p[0] + ((q[0] - p[0]) * k) / n, z + p[1] + ((q[1] - p[1]) * k) / n, low, top, 1.5)) return true;
   return false;
 });
 
-function realBuildings(b, rng, list, clear, origin) {
+function realBuildings(b, rng, list, clear, origin, terrain) {
   for (const [type, size, ...steps] of list) {
     const height = size / 10, look = LOOKS[type];
     const ring = [];
     let x = 0, z = 0;
     for (let i = 0; i < steps.length; i += 2) ring.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);
-    if (onTrack(clear, ring, origin.x, origin.z, GROUND + height)) continue;
+    // 坂では、建物の周りの平均の高さに床を合わせ、低い側は基礎を地面まで伸ばす
+    const feet = ring.map(([px, pz]) => terrain.at(origin.x + px, origin.z + pz)), base = feet.reduce((a, v) => a + v) / feet.length, drop = base - Math.min(...feet);
+    if (onTrack(clear, ring, origin.x, origin.z, GROUND + base, GROUND + base + height)) continue;
+    if (drop > 0.03) ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, low = GROUND - drop - 0.2;
+      b.face("plain", [[p[0], low, p[1]], [q[0], low, q[1]], [q[0], GROUND, q[1]], [p[0], low, p[1]], [q[0], GROUND, q[1]], [p[0], GROUND, p[1]]], [-(q[1] - p[1]) / l, 0, (q[0] - p[0]) / l], null, "#a7a49c");
+    });
     if (look.headquarters) {
       headquarters(b, ring, height);
+      b.settle(base);
       continue;
     }
     const peak = type === 0 && ring.length <= 8 && height < 11 && rng() < 0.8 ? range(rng, 1.1, 1.8) : 0;
@@ -413,6 +430,7 @@ function realBuildings(b, rng, list, clear, origin) {
       const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length, cz = ring.reduce((n, p) => n + p[1], 0) / ring.length;
       b.box(cx, GROUND + height - 0.55, cz, 3, 2.8, 3, "#c9cac6"); // 屋上の設備
     }
+    b.settle(base);
   }
 }
 
@@ -457,7 +475,7 @@ function buildChunk(town, index) {
 
   // 高架・盛土・柵
   for (let z = 2.5; z < run; z += 5) {
-    const { h } = route.at(start + z), { left, right, station } = lines.bounds(start + z);
+    const { deck: h } = route.at(start + z), { left, right, station } = lines.bounds(start + z);
     const l = (t) => lines.bounds(start + t).left, r = (t) => lines.bounds(start + t).right;
     const width = left - right;
     if (h > 5.5) {
@@ -514,7 +532,7 @@ function buildChunk(town, index) {
 
   // 建物。データの無い区画だけ自動生成する
   const list = town.buildings[index] ?? [];
-  realBuildings(real, rng, list, town.clear, origin);
+  realBuildings(real, rng, list, town.clear, origin, town.terrain);
   let made = 0;
   const filler = new Builder();
   const blocked = (x, z, w, length) => {
@@ -633,8 +651,8 @@ function dispose(group) {
 
 export class Town {
   /** world: 街を入れるグループ。stations: [{ name, at, middle }]（at は停止位置の距離程） */
-  constructor(world, route, buildings, lines, land, buildStation, clear, water, crossings) {
-    Object.assign(this, { world, route, buildings, lines, clear, water, stations: lines.stations, land, buildStation, gaps: route.gaps, chunks: new Map(), platforms: new Map() });
+  constructor(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain) {
+    Object.assign(this, { world, route, buildings, lines, clear, water, terrain, stations: lines.stations, land, buildStation, gaps: route.gaps, chunks: new Map(), platforms: new Map() });
     this.crossings = crossings.list; // 踏切の距離程 s と、道の幅 span
     this.real = this.made = 0;
     this.minutes = 600; // いまの時刻（0 時からの分）。発車標に使う

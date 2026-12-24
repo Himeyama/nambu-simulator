@@ -1,6 +1,6 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=7";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=8";
 import { fujitsu, nakahara } from "./nakahara.js?v=3";
 import { kawasaki } from "./plaza.js?v=2";
 import { fixedDoors } from "./gates.js?v=2";
@@ -155,7 +155,7 @@ const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara }; // 駅前まで作�
 
 export function buildStation(route, lines, minutes, station, before, next, land) {
   const b = new Builder(), ground = new Builder();
-  const middle = station.middle, origin = route.at(middle), level = origin.h;
+  const middle = station.middle, origin = route.at(middle), level = origin.deck;
   const materials = [], group = new THREE.Group(), signs = [];
   /** 看板。facing は、板の表が向く方向（"z+" は進む向き）。 */
   const put = (material, width, height, x, y, z, facing) => {
@@ -165,12 +165,12 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     mesh.rotation.y = angle + { "z+": 0, "z-": Math.PI, "x+": Math.PI / 2, "x-": -Math.PI / 2 }[facing];
     signs.push(mesh);
   };
-  /** 斜めの壁にも付けられる看板。向きは [横, 進む向き] の成分。高さは地図の 0 m から。 */
+  /** 斜めの壁にも付けられる看板。向きは [横, 進む向き] の成分。高さは駅の足元の地面から。 */
   const hang = (material, width, height, x, y, z, [nx, nz]) => {
     if (!materials.includes(material)) materials.push(material);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
     const pose = route.at(middle + z), angle = route.angle(middle + z);
-    mesh.position.set(pose.x - origin.x + Math.cos(angle) * x, y, pose.z - origin.z - Math.sin(angle) * x);
+    mesh.position.set(pose.x - origin.x + Math.cos(angle) * x, pose.g + y, pose.z - origin.z - Math.sin(angle) * x);
     mesh.rotation.y = angle + Math.atan2(nx, nz);
     signs.push(mesh);
   };

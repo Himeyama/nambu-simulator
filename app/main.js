@@ -3,34 +3,36 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { SIGHT, setupLight, tuneTrain } from "./light.js";
 import { Buffers } from "./buffers.js?v=3";
-import { Cars } from "./cars.js?v=4";
+import { Cars } from "./cars.js?v=5";
 import { Clearance } from "./clear.js?v=1";
 import { Crossings } from "./crossings.js?v=4";
-import { Desk } from "./desk.js?v=4";
-import { Ground } from "./ground.js?v=2";
+import { Desk } from "./desk.js?v=5";
+import { Ground } from "./ground.js?v=3";
+import { Grass } from "./grass.js?v=1";
 import { Lines } from "./lines.js?v=5";
 import { doorways, Gates } from "./gates.js?v=2";
 import { Mascon } from "./mascon.js?v=1";
 import { Post } from "./post.js";
-import { Props } from "./props.js?v=1";
-import { Rails } from "./rails.js?v=5";
-import { loadRoute } from "./route.js?v=6";
-import { MATERIALS, Town } from "./scenery.js?v=7";
+import { Props } from "./props.js?v=2";
+import { Rails } from "./rails.js?v=6";
+import { loadRoute } from "./route.js?v=7";
+import { MATERIALS, Town } from "./scenery.js?v=8";
 import { Signals } from "./signals.js?v=3";
 import { Signs } from "./signs.js?v=2";
 import { CHANNELS, Sound } from "./sound.js?v=6";
-import { buildStation } from "./stations.js?v=7";
+import { buildStation } from "./stations.js?v=8";
 import { shadow, Traffic } from "./trains.js?v=2";
-import { Water } from "./water.js?v=1";
+import { Water } from "./water.js?v=2";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
 const SPEED_LIMIT = 95;
+const TOP_SPEED = { on: 110, off: 120 }; // 出せる速さの上限 (km/h)。ATS を切ると、E233系の設計最高速度まで出せる
 const HALF = 60; // 編成の長さの半分
 
 // 登戸発・川崎行き。middle はホーム中央、at は先頭の停止位置の距離程 (m)
 const READINGS = { 登戸: "のぼりと", 宿河原: "しゅくがわら", 久地: "くじ", 津田山: "つだやま", 武蔵溝ノ口: "むさしみぞのくち", 武蔵新城: "むさししんじょう", 武蔵中原: "むさしなかはら", 武蔵小杉: "むさしこすぎ", 向河原: "むかいがわら", 平間: "ひらま", 鹿島田: "かしまだ", 矢向: "やこう", 尻手: "しって", 川崎: "かわさき" };
-const { route, buildings, roads, props, lines: layout, traffic: streets, water: rivers } = await loadRoute().catch((error) => {
+const { route, buildings, roads, props, lines: layout, traffic: streets, water: rivers, terrain } = await loadRoute().catch((error) => {
   $("#message").textContent = "沿線のデータを読み込めませんでした。ローカルサーバー経由で開いてください";
   throw error;
 });
@@ -51,20 +53,23 @@ const post = new Post(renderer, scene, camera);
 const world = new THREE.Group();
 scene.add(world);
 const water = new Water(rivers);
-const land = new Ground(world, roads, water, clear);
-const dry = ([x, z]) => !water.at(x / 10, z / 10) && !clear.hit(x / 10, z / 10, -0.6, 3, 2.4); // 川と線路の上には木や車を置かない
-const greens = new Props(world, { trees: props.trees.filter(dry), cars: props.cars.filter(dry) });
+const land = new Ground(world, roads, water, clear, terrain);
+/** (x, z) の地面から low〜high (m) の高さの物が、radius 以内を通る車両に当たるか。 */
+const strikes = (x, z, low, high, radius) => { const y = terrain.at(x, z); return clear.hit(x, z, y + low, y + high, radius); };
+const dry = ([x, z]) => !water.at(x / 10, z / 10) && !strikes(x / 10, z / 10, -0.6, 3, 2.4); // 川と線路の上には木や車を置かない
+const greens = new Props(world, { trees: props.trees.filter(dry), cars: props.cars.filter(dry) }, terrain);
+const grass = new Grass(world, terrain, (x, z) => !land.hasRoad(x, z) && !water.at(x, z) && !strikes(x, z, -0.6, 1, 3.4));
 const crossings = new Crossings(world, route, lines, roads.roads, clear);
 const gates = new Gates(world, route, lines); // ホームドア
 const buffers = new Buffers(world, route, layout);
 const signs = new Signs(world, route, stations, SPEED_LIMIT);
 const signals = new Signals(world, route, lines);
-const rails = new Rails(world, { ...layout, tracks: [...layout.tracks, layout.tail] }, clear, water); // 並行・交差するほかの路線
+const rails = new Rails(world, { ...layout, tracks: [...layout.tracks, layout.tail] }, clear, water, terrain); // 並行・交差するほかの路線
 const others = new Traffic(world, route, lines); // 南武線のほかの列車
-const streetcars = new Cars(world, streets, crossings, { shapes: greens.shapes.cars, paint: greens.paint, trim: greens.trim }, (x, z) => clear.hit(x, z, -0.6, 1.5, 1.2));
+const streetcars = new Cars(world, streets, crossings, { shapes: greens.shapes.cars, paint: greens.paint, trim: greens.trim }, (x, z) => strikes(x, z, -0.6, 1.5, 1.2), terrain);
 others.reset(0);
-light.adopt(...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials);
-const town = new Town(world, route, buildings, lines, land, buildStation, clear, water, crossings);
+light.adopt(...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...grass.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials);
+const town = new Town(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain);
 
 let position = stations[0].at; // 先頭の距離程 (m)
 const UP = new THREE.Vector3(0, 1, 0);
@@ -372,6 +377,7 @@ addEventListener("keydown", (e) => { if (e.key === "Escape") openPopup(null); })
 $("#show-licenses").onclick = () => { openPopup(null); $("#licenses").showModal(); };
 $("#licenses").onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }; // 枠の外を押したら閉じる
 $("#auto").onclick = () => { openPopup(null); setAuto(!auto.on); };
+$("#ats-off").onclick = () => { openPopup(null); setAts(ats.off); };
 
 // ---------- ドア ----------
 // 到着 → プシュー・キンコン×3で開く → 「駅名、駅名」 → 発車メロディー×2 → キンコン×3 と同時に閉まる → 閉まりきったら発車できる
@@ -430,13 +436,14 @@ function hurryDoors() {
 // 停止信号と停止位置には、そこで止まれる上限の速さ（パターン）を計算し続け、超えたら止まるのに必要な段だけ効かせる。どちらも非常ブレーキは使わない
 const PATTERN_BRAKE = 1; // パターンの減速度 (m/s²)。B8 より少し緩い
 const NOTCH_BRAKE = 4.2 / 8 / 3.6; // ブレーキ1段ぶんの減速度 (m/s²)
-const ats = { pattern: SPEED_LIMIT, near: false, braking: false, slowing: false, stopping: false, level: 0, slowed: -Infinity };
+const ats = { off: false, pattern: SPEED_LIMIT, near: false, braking: false, slowing: false, stopping: false, level: 0, slowed: -Infinity };
 /** 赤信号までの距離 (m)。手前 12 m で止まるように見込む。赤がなければ Infinity。 */
 function toRed() {
   const signal = signals.nextRed(position);
   return signal ? signal.s - position - 12 : Infinity;
 }
 function watchSpeed() {
+  if (ats.off) return;
   const station = stations[next], red = toRed();
   const rest = Math.min(station && !arrived ? station.at - position : Infinity, red);
   const room = rest === red || rest > -5 ? Math.max(0, rest + 1) : Infinity;
@@ -468,6 +475,13 @@ function watchSpeed() {
   const slow = ats.slowing ? Math.ceil(speed - SPEED_LIMIT) + 1 : 0;
   const stop = ats.stopping ? Math.max(4, Math.ceil((speed / 3.6) ** 2 / 2 / Math.max(room, 0.1) / NOTCH_BRAKE)) : 0;
   ats.level = Math.min(8, Math.max(slow, stop));
+}
+
+/** ATS を切ると、制限速度と停止信号・停止位置の自動ブレーキが効かなくなる。 */
+function setAts(on) {
+  Object.assign(ats, { off: !on, near: false, braking: false, slowing: false, stopping: false, level: 0, pattern: on ? SPEED_LIMIT : TOP_SPEED.off });
+  $("#ats-off").setAttribute("aria-pressed", !on);
+  say(on ? "ATS を入れました" : `ATS を切りました。最高 ${TOP_SPEED.off} km/h まで出せます`);
 }
 
 // ---------- 自動運転 ----------
@@ -599,7 +613,7 @@ function drive(dt) {
   force += (wanted - force) * Math.min(1, dt * 2.5); // 効き始めの遅れ
   const drag = speed > 0 ? 0.05 + 0.000016 * speed * speed : 0;
   const before = speed;
-  speed = Math.min(110, Math.max(0, speed + (force - drag) * dt));
+  speed = Math.min(ats.off ? TOP_SPEED.off : Math.max(TOP_SPEED.on, before), Math.max(0, speed + (force - drag) * dt));
   position += ((before + speed) / 2 / 3.6) * dt;
   // 終点の先は車止め。先頭の連結器が当たる所で止まる
   const bumped = position >= route.end - 0.9;
@@ -658,6 +672,8 @@ function warp(index) {
   window.speechSynthesis?.cancel();
   others.reset(index);
   town.update(position, 99);
+  land.update(route.at(position), 999);
+  grass.update(route.at(position + 40), 999);
   setDoors("opening");
   say(index === stations.length - 1 ? `終点、${stations[index].name}です` : `${stations[index].name}に移動しました`);
 }
@@ -712,6 +728,8 @@ renderer.setAnimationLoop((now) => {
   sound.update({ speed, force, position, moved: position - before, dt, crossing, passing });
   town.minutes = time / 60;
   town.update(position);
+  land.update(here);
+  grass.update(route.at(position + 40));
   rails.update(here, time);
   signals.update(position, [...others.list, { center: position - HALF, way: 1 }]);
   greens.update(route.at(position + 150), SIGHT);
@@ -736,6 +754,8 @@ renderer.setAnimationLoop((now) => {
 });
 
 town.update(position, 99);
+land.update(route.at(position), 999);
+grass.update(route.at(position + 40), 999);
 setNotch(NEUTRAL);
 setView("cab");
 say("登戸発、川崎行きです。Z で加速、Q でブレーキです");

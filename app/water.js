@@ -1,8 +1,8 @@
-// 川・用水・池。国土地理院のベクトルタイルから取った実際の形に地面をくり抜き、一段低い所に水面を張る。
+// 川・用水・池。国土地理院のベクトルタイルから取った実際の形に地面をくり抜き、一段低い所に水面を張る。水面は、岸の標高に沿わせる。
 import * as THREE from "three";
-import { detail, plain } from "./surface.js";
+import { detail, OVERLAY, plain } from "./surface.js";
 
-const GROUND = -0.6, CELL = 100;
+const GROUND = -0.6, CELL = 100, PIECE = 20; // PIECE は、地形に沿わせるために水面を分ける大きさ (m)
 export const DEEP = 1.7; // 地面から水面までの深さ (m)
 const KERB = 0.25; // 護岸が地面から出る高さ。線路の砕石 (0.33 m) より低くする
 
@@ -19,6 +19,21 @@ const inside = (ring, x, z) => {
   }
   return odd;
 };
+
+/** 平らな多角形を、一定の間隔の線で分ける。axis は 0 が x、1 が z。 */
+function slices(polygon, axis) {
+  const values = polygon.map((p) => p[axis]), first = Math.floor(Math.min(...values) / PIECE), last = Math.ceil(Math.max(...values) / PIECE), out = [];
+  const cut = (points, at, way) => points.flatMap((p, i) => {
+    const q = points[(i + 1) % points.length], a = (p[axis] - at) * way, b = (q[axis] - at) * way, list = a >= 0 ? [p] : [];
+    if (a * b < 0) list.push([p[0] + ((q[0] - p[0]) * a) / (a - b), p[1] + ((q[1] - p[1]) * a) / (a - b)]);
+    return list;
+  });
+  for (let i = first; i < last; i++) {
+    const part = cut(last - first > 1 ? cut(polygon, i * PIECE, 1) : polygon, (i + 1) * PIECE, -1);
+    if (part.length > 2) out.push(part);
+  }
+  return out;
+}
 
 export class Water {
   constructor({ areas, walls }) {
@@ -41,20 +56,34 @@ export class Water {
   }
 
   /** 地面のくり抜き・水面・護岸。地面の奥行きを書いた後、道路を塗る前に描く。bare(x, z) は、道路や線路が渡る所か。 */
-  build(bare) {
+  build(bare, terrain) {
     const position = [];
     for (const [outer, ...holes] of this.areas) {
       const flat = (ring) => ring.map(([x, z]) => new THREE.Vector2(x, z)), all = [outer, ...holes].flat();
-      for (const f of THREE.ShapeUtils.triangulateShape(flat(outer), holes.map(flat))) for (const i of f) position.push(all[i][0], 0, all[i][1]);
+      for (const f of THREE.ShapeUtils.triangulateShape(flat(outer), holes.map(flat))) {
+        for (const strip of slices(f.map((i) => all[i]), 0)) for (const part of slices(strip, 1)) {
+          const points = part.map(([x, z]) => [x, terrain.at(x, z), z]);
+          for (let i = 2; i < points.length; i++) position.push(...points[0], ...points[i - 1], ...points[i]);
+        }
+      }
     }
     const sheet = new THREE.BufferGeometry();
     sheet.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
     sheet.setAttribute("normal", new THREE.Float32BufferAttribute(position.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
 
-    // 地面の奥行きを、いちばん遠くに戻す。ここから先は、低い所にある水面と護岸が見える
+    // 手前の丘に隠れず、実際に見えている水面の画素に印を付ける
+    const vertexShader = `void main() { vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition; ${OVERLAY} }`;
+    const mark = new THREE.Mesh(sheet, new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, colorWrite: false, depthWrite: false, vertexShader, fragmentShader: "void main() { gl_FragColor = vec4(0.0); }",
+      stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp,
+    }));
+    mark.position.y = GROUND;
+    mark.renderOrder = -0.82;
+
+    // 印の付いた所だけ、地面の奥行きを、いちばん遠くに戻す。ここから先は、低い所にある水面と護岸が見える
     const cut = new THREE.Mesh(sheet, new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, colorWrite: false, depthFunc: THREE.AlwaysDepth,
-      vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      side: THREE.DoubleSide, colorWrite: false, depthFunc: THREE.AlwaysDepth, vertexShader,
+      stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.ZeroStencilOp,
       fragmentShader: "void main() { gl_FragColor = vec4(0.0); gl_FragDepth = 1.0; }",
     }));
     cut.position.y = GROUND;
@@ -78,12 +107,16 @@ export class Water {
 
     const points = [], normals = [], colors = [], stone = new THREE.Color("#9b9c96"), top = new THREE.Color("#b9bab4");
     const quad = (a, b, c, d, n, tint) => { for (const p of [a, b, c, a, c, d]) { points.push(...p); normals.push(...n); colors.push(tint.r, tint.g, tint.b); } };
-    for (const line of this.walls) for (let i = 1; i < line.length; i++) {
-      const [ax, az] = line[i - 1], [bx, bz] = line[i], l = Math.hypot(bx - ax, bz - az);
+    const pieces = this.walls.flatMap((line) => line.slice(1).flatMap((q, i) => {
+      const p = line[i], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / terrain.cell)), at = (k) => [p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n];
+      return Array.from({ length: n }, (_, k) => [at(k), at(k + 1)]);
+    }));
+    for (const [[ax, az], [bx, bz]] of pieces) {
+      const ga = terrain.at(ax, az), gb = terrain.at(bx, bz), l = Math.hypot(bx - ax, bz - az);
       if (l < 0.05) continue;
       const nx = (bz - az) / l, nz = -(bx - ax) / l, high = bare((ax + bx) / 2, (az + bz) / 2) ? GROUND : GROUND + KERB, low = GROUND - DEEP - 0.1;
-      for (const s of [0.12, -0.12]) quad([ax + nx * s, low, az + nz * s], [bx + nx * s, low, bz + nz * s], [bx + nx * s, high, bz + nz * s], [ax + nx * s, high, az + nz * s], [nx * Math.sign(s), 0, nz * Math.sign(s)], stone);
-      quad([ax + nx * 0.12, high, az + nz * 0.12], [bx + nx * 0.12, high, bz + nz * 0.12], [bx - nx * 0.12, high, bz - nz * 0.12], [ax - nx * 0.12, high, az - nz * 0.12], [0, 1, 0], top);
+      for (const s of [0.12, -0.12]) quad([ax + nx * s, ga + low, az + nz * s], [bx + nx * s, gb + low, bz + nz * s], [bx + nx * s, gb + high, bz + nz * s], [ax + nx * s, ga + high, az + nz * s], [nx * Math.sign(s), 0, nz * Math.sign(s)], stone);
+      quad([ax + nx * 0.12, ga + high, az + nz * 0.12], [bx + nx * 0.12, gb + high, bz + nz * 0.12], [bx - nx * 0.12, gb + high, bz - nz * 0.12], [ax - nx * 0.12, ga + high, az - nz * 0.12], [0, 1, 0], top);
     }
     const banks = new THREE.BufferGeometry();
     for (const [name, list] of [["position", points], ["normal", normals], ["color", colors]]) banks.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
@@ -96,6 +129,6 @@ export class Water {
     bank.material.customProgramCacheKey = () => "bank";
     bank.renderOrder = -0.75;
     bank.receiveShadow = true;
-    return [cut, surface, bank];
+    return [mark, cut, surface, bank];
   }
 }

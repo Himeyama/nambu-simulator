@@ -146,7 +146,7 @@ function car([length, width, height, hood, belt, rake], type) {
 }
 
 export class Props {
-  constructor(world, { trees, cars }) {
+  constructor(world, { trees, cars }, terrain) {
     this.sections = new Map();
     const bark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
     const leaf = detail(new THREE.MeshStandardMaterial({ map: leafTexture(), vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85 }), "leaf", {
@@ -203,7 +203,7 @@ export class Props {
       const holder = section(key), kinds = [[], [], []], all = [];
       for (const [x, z, size] of list) {
         const r = size / 10;
-        dummy.position.set(x / 10, GROUND, z / 10);
+        dummy.position.set(x / 10, GROUND + terrain.at(x / 10, z / 10), z / 10);
         dummy.rotation.set(0, rng() * 6.28, 0);
         dummy.scale.set(r, r * 1.5 + 1.6 + rng() * 1.6, r);
         dummy.updateMatrix();
@@ -222,7 +222,7 @@ export class Props {
     for (const [key, list] of group(cars)) {
       const holder = section(key), kinds = [[], [], [], []];
       for (const [x, z, turn, type, rgb] of list) {
-        dummy.position.set(x / 10, GROUND, z / 10);
+        dummy.position.set(x / 10, GROUND + terrain.at(x / 10, z / 10), z / 10);
         dummy.rotation.set(0, turn / 1000, 0);
         dummy.scale.setScalar(1);
         dummy.updateMatrix();

@@ -29,7 +29,8 @@ function unseen(sight, x, z, margin) {
 
 export class Cars {
   /** shapes は、駐車中の車と共通の形と材質（props.js）。 */
-  constructor(world, { nodes, edges, signals }, crossings, { shapes, paint, trim }, onRail) {
+  constructor(world, { nodes, edges, signals }, crossings, { shapes, paint, trim }, onRail, terrain) {
+    this.terrain = terrain;
     this.crossings = crossings;
     this.nodes = nodes.map(([x, z, signal]) => ({ x: x / 10, z: z / 10, signal, out: [], arms: 0, holder: null, big: 0 }));
     this.lanes = [];
@@ -95,6 +96,7 @@ export class Cars {
       return mesh;
     }));
     this.dummy = new THREE.Object3D();
+    this.dummy.rotation.order = "YXZ"; // 坂では、進む向きに傾ける
     this.color = new THREE.Color();
     this.buildLights(world);
     this.materials = [this.metal];
@@ -193,14 +195,15 @@ export class Cars {
         for (const h of q.heads) {
           if (this.shown.length >= 500) return;
           const i = this.shown.length;
-          dummy.position.set(h.x, GROUND, h.z);
+          const foot = GROUND + this.terrain.at(h.x, h.z);
+          dummy.position.set(h.x, foot, h.z);
           dummy.rotation.set(0, h.a, 0);
           dummy.scale.setScalar(1);
           dummy.updateMatrix();
           this.poles.setMatrixAt(i, dummy.matrix);
           for (let k = 0; k < 3; k++) {
             const side = -2.7 + (1 - k) * 0.4; // 左（+x）から青・黄・赤
-            dummy.position.set(h.x + Math.cos(h.a) * side - Math.sin(h.a) * 0.16, GROUND + 5.4, h.z - Math.sin(h.a) * side - Math.cos(h.a) * 0.16);
+            dummy.position.set(h.x + Math.cos(h.a) * side - Math.sin(h.a) * 0.16, foot + 5.4, h.z - Math.sin(h.a) * side - Math.cos(h.a) * 0.16);
             dummy.updateMatrix();
             this.lamps.setMatrixAt(i * 3 + k, dummy.matrix);
           }
@@ -391,8 +394,9 @@ export class Cars {
       const f = this.point(car, car.s + car.half * 0.6);
       if (unseen(sight, f[0], f[1], 20)) continue;
       const r = this.point(car, car.s - car.half * 0.6), i = count[car.type]++;
-      dummy.position.set((f[0] + r[0]) / 2, GROUND, (f[1] + r[1]) / 2);
-      dummy.rotation.set(0, Math.hypot(f[0] - r[0], f[1] - r[1]) > 0.3 ? Math.atan2(f[0] - r[0], f[1] - r[1]) : lane.start, 0);
+      const nose = this.terrain.at(...f), tail = this.terrain.at(...r);
+      dummy.position.set((f[0] + r[0]) / 2, GROUND + (nose + tail) / 2, (f[1] + r[1]) / 2);
+      dummy.rotation.set(-Math.atan2(nose - tail, car.half * 1.2), Math.hypot(f[0] - r[0], f[1] - r[1]) > 0.3 ? Math.atan2(f[0] - r[0], f[1] - r[1]) : lane.start, 0);
       dummy.scale.setScalar(1);
       dummy.updateMatrix();
       const [body, trim] = this.meshes[car.type];

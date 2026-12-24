@@ -1,8 +1,9 @@
-// 地面。全体をアスファルトにし、OpenStreetMap の道路の位置に白線・歩道・横断歩道を描く。
-// 地面どうしは同じ高さなので、道路などは奥行きを書かずに renderOrder の順で塗り重ねる。
+// 地面。標高の格子どおりに起伏をつけ、街はアスファルト、草地と斜面は緑にし、OpenStreetMap の道路の位置に白線・歩道・横断歩道を描く。
+// 道路などは地面に沿わせ、奥行きを書かずに renderOrder の順で塗り重ねる。
 // 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
 import * as THREE from "three";
-import { detail } from "./surface.js";
+import { SIGHT } from "./light.js";
+import { detail, OVERLAY } from "./surface.js";
 
 const GROUND = -0.6;
 const flat = { depthWrite: false, roughness: 0.93 };
@@ -20,7 +21,13 @@ const LINE = `
     return vec3(0.062, 0.062, 0.064) * (0.66 + 0.5 * stain + 0.4 * grain * smoothstep(60.0, 8.0, depth));
   }`;
 const PAINT = {
-  base: `diffuseColor.rgb = asphalt(local.xz, vViewPosition.z);`,
+  base: `
+    // 草とアスファルトの細かい模様は重いので、見える方だけを計算する
+    float grown = green > 0.0 && green < 1.0 ? smoothstep(0.35, 0.65, green + (noise(local.xz * 0.09) * 0.6 + noise(local.xz * 0.9) * 0.4 - 0.5) * 0.5) : green;
+    vec3 paved = vec3(0.0), meadow = vec3(0.0);
+    if (grown < 1.0) paved = asphalt(local.xz, vViewPosition.z);
+    if (grown > 0.0) meadow = mix(vec3(0.062, 0.088, 0.026), vec3(0.17, 0.165, 0.068), noise(local.xz * 0.045) * 0.6 + noise(local.xz * 3.1) * 0.4) * (0.75 + 0.5 * noise(local.xz * 13.0));
+    diffuseColor.rgb = mix(paved, meadow, grown);`,
   road: `
     float across = along.x, half_ = road.x, lanes = road.y, edge = half_ - road.z;
     float mask = step(ends.y, along.y) * step(ends.z, ends.x - along.y); // 交差点の中には線を引かない
@@ -47,19 +54,31 @@ const PAINT = {
     if (road.x > 0.5) bar = 1.0;
     diffuseColor.rgb = mix(asphalt(place, vViewPosition.z), vec3(0.62), bar * (0.62 + 0.38 * noise(place * 5.0)));`,
 };
-const paint = (name) => detail(new THREE.MeshStandardMaterial(flat), `ground-${name}`, name === "base" ? { pars: LINE, paint: PAINT.base } : {
+const paint = (name) => detail(new THREE.MeshStandardMaterial(flat), `ground-${name}`, name === "base" ? {
+  head: "attribute float aGreen; varying float green;", vertex: "green = aGreen;", pars: `varying float green;${LINE}`, paint: PAINT.base,
+} : {
   head: "attribute vec2 aAlong; attribute vec4 aRoad; attribute vec3 aEnds; varying vec2 along; varying vec4 road; varying vec3 ends;",
   vertex: "along = aAlong; road = aRoad; ends = aEnds;",
+  tail: OVERLAY,
   pars: `varying vec2 along; varying vec4 road; varying vec3 ends;${LINE}`,
   paint: `vec2 place = local.xz;${PAINT[name]}`,
 });
 
-/** 帯状の面を集めて1つのメッシュにする。 */
+const BLOCK = 1200; // 道路をまとめて描く区画の大きさ (m)。見えない区画は描かずに済む
+/** 帯状の面を集めて、区画ごとに1つのメッシュにする。 */
 class Ribbons {
-  position = []; along = []; road = []; ends = []; index = [];
+  blocks = new Map();
+  constructor(terrain) { this.terrain = terrain; }
 
-  add(points, width, road, trim = [0, 0]) {
-    const base = this.position.length / 3, last = points.length - 1;
+  add(corners, width, road, trim = [0, 0]) {
+    const points = [corners[0]]; // 地形に沿うように、格子と同じ間隔に区切る
+    for (let i = 1; i < corners.length; i++) {
+      const [p, q] = [corners[i - 1], corners[i]], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / this.terrain.cell));
+      for (let k = 1; k <= n; k++) points.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
+    }
+    const key = `${Math.floor(points[0][0] / BLOCK)},${Math.floor(points[0][1] / BLOCK)}`;
+    if (!this.blocks.has(key)) this.blocks.set(key, { position: [], normal: [], along: [], road: [], ends: [], index: [] });
+    const block = this.blocks.get(key), base = block.position.length / 3, last = points.length - 1;
     const distance = [0];
     for (let i = 1; i <= last; i++) distance.push(distance[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
     points.forEach(([x, z], i) => {
@@ -69,40 +88,42 @@ class Ribbons {
       const bend = Math.atan2(Math.sin(d2 - d1), Math.cos(d2 - d1)) / 2;
       const reach = width / 2 / Math.max(0.5, Math.cos(bend)), angle = d1 + bend;
       for (const side of [1, -1]) {
-        this.position.push(x + Math.cos(angle) * reach * side, GROUND, z - Math.sin(angle) * reach * side);
-        this.along.push((width / 2) * side, distance[i]);
-        this.road.push(...road);
-        this.ends.push(distance[last], ...trim);
+        const px = x + Math.cos(angle) * reach * side, pz = z - Math.sin(angle) * reach * side;
+        block.position.push(px, GROUND + this.terrain.at(px, pz), pz);
+        block.normal.push(...this.terrain.normal(px, pz));
+        block.along.push((width / 2) * side, distance[i]);
+        block.road.push(...road);
+        block.ends.push(distance[last], ...trim);
       }
       if (i) {
         const n = base + i * 2;
-        this.index.push(n - 2, n - 1, n, n, n - 1, n + 1);
+        block.index.push(n - 2, n - 1, n, n, n - 1, n + 1);
       }
     });
   }
 
   build(name, order) {
-    const geometry = new THREE.BufferGeometry();
-    const set = (key, list, size) => geometry.setAttribute(key, new THREE.Float32BufferAttribute(list, size));
-    set("position", this.position, 3);
-    set("normal", this.position.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3);
-    set("aAlong", this.along, 2);
-    set("aRoad", this.road, 4);
-    set("aEnds", this.ends, 3);
-    geometry.setIndex(this.index);
-    const mesh = new THREE.Mesh(geometry, paint(name));
-    mesh.material.side = THREE.DoubleSide;
-    mesh.renderOrder = order;
-    mesh.receiveShadow = true;
-    return mesh;
+    const material = paint(name);
+    material.side = THREE.DoubleSide;
+    return [...this.blocks.values()].map((block) => {
+      const geometry = new THREE.BufferGeometry();
+      for (const [key, list, size] of [["position", block.position, 3], ["normal", block.normal, 3], ["aAlong", block.along, 2], ["aRoad", block.road, 4], ["aEnds", block.ends, 3]]) geometry.setAttribute(key, new THREE.Float32BufferAttribute(list, size));
+      geometry.setIndex(block.index);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.renderOrder = order;
+      mesh.receiveShadow = true;
+      return mesh;
+    });
   }
 }
 
 const CELL = 8;
+const TILE = 64; // 地面を分けて描く区画の、格子の数
 export class Ground {
-  constructor(world, { roads, zebras }, water, clear) {
+  constructor(world, { roads, zebras }, water, clear, terrain) {
+    Object.assign(this, { world, terrain, tiles: new Map() });
     this.taken = new Set(); // 車道が通るマス目
-    const walks = new Ribbons(), lanes = new Ribbons(), marks = new Ribbons();
+    const walks = new Ribbons(terrain), lanes = new Ribbons(terrain), marks = new Ribbons(terrain);
     for (const [kind, w, count, oneway, a, b, ...steps] of roads) {
       const width = w / 10, points = [];
       let x = 0, z = 0;
@@ -129,16 +150,53 @@ export class Ground {
       marks.add([at(-4.2, middle), at(-3.8, middle)], span, [1, 0, 0, 0]);
       if (!oneway) marks.add([at(3.8, -middle), at(4.2, -middle)], span, [1, 0, 0, 0]);
     }
-    const sheet = new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2).translate(0, GROUND, 0);
-    const base = new THREE.Mesh(sheet, paint("base"));
+    this.base = paint("base");
+    this.depth = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 });
+    this.faces = [];
+    for (let k = 0; k < TILE; k++) for (let i = 0; i < TILE; i++) {
+      const n = k * (TILE + 1) + i, below = n + TILE + 1;
+      this.faces.push(n, below, n + 1, n + 1, below, below + 1); // terrain.at の補間と同じ対角線で分ける
+    }
+    this.faces = new THREE.BufferAttribute(new Uint16Array(this.faces), 1);
+    const layers = [...walks.build("walk", -0.6), ...lanes.build("road", -0.5), ...marks.build("zebra", -0.4)];
+    const river = water.build((x, z) => this.hasRoad(x, z) || clear.hit(x, z, terrain.at(x, z) + GROUND, terrain.at(x, z) + 2, 3.4), terrain);
+    world.add(...layers, ...river);
+    this.materials = [this.base, ...new Set([...layers, ...river].map((mesh) => mesh.material))];
+  }
+
+  /** 格子の区画 (a, c) の地面。色を塗る面と、先に奥行きだけを書く面。 */
+  #tile(a, c) {
+    const { terrain } = this, { cell } = terrain, side = TILE + 1, position = new Float32Array(side * side * 3), normal = new Float32Array(side * side * 3), green = new Float32Array(side * side);
+    for (let k = 0, n = 0; k < side; k++) for (let i = 0; i < side; i++, n++) {
+      const u = a * TILE + i, v = c * TILE + k, dx = terrain.node(u + 1, v) - terrain.node(u - 1, v), dz = terrain.node(u, v + 1) - terrain.node(u, v - 1), l = Math.hypot(dx, 2 * cell, dz);
+      position.set([terrain.x + u * cell, terrain.node(u, v) + GROUND, terrain.z + v * cell], n * 3);
+      normal.set([-dx / l, (2 * cell) / l, -dz / l], n * 3);
+      green[n] = terrain.plant(terrain.x + u * cell, terrain.z + v * cell) ? 1 : 0;
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, list, size] of [["position", position, 3], ["normal", normal, 3], ["aGreen", green, 1]]) geometry.setAttribute(name, new THREE.BufferAttribute(list, size));
+    geometry.setIndex(this.faces);
+    const base = new THREE.Mesh(geometry, this.base), depth = new THREE.Mesh(geometry, this.depth);
+    depth.renderOrder = -0.95;
     base.renderOrder = -0.9;
     base.receiveShadow = true;
-    const depth = new THREE.Mesh(sheet, new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }));
-    depth.renderOrder = -0.85;
-    const layers = [base, walks.build("walk", -0.6), lanes.build("road", -0.5), marks.build("zebra", -0.4)];
-    const river = water.build((x, z) => this.hasRoad(x, z) || clear.hit(x, z, GROUND, 2, 3.4));
-    world.add(...layers, depth, ...river);
-    this.materials = [...layers, ...river].map((mesh) => mesh.material);
+    this.world.add(depth, base);
+    return { geometry, meshes: [depth, base] };
+  }
+
+  /** (x, z) から見える範囲の地面をそろえる。budget は、1回に作る区画の数。 */
+  update({ x, z }, budget = 2) {
+    const { terrain, tiles } = this, size = TILE * terrain.cell, reach = SIGHT + size;
+    const away = (a, c) => Math.hypot(terrain.x + (a + 0.5) * size - x, terrain.z + (c + 0.5) * size - z);
+    for (const [key, { a, c, geometry, meshes }] of tiles) if (away(a, c) > reach + size) {
+      for (const mesh of meshes) mesh.removeFromParent();
+      geometry.dispose();
+      tiles.delete(key);
+    }
+    const ci = Math.floor((x - terrain.x) / size), ck = Math.floor((z - terrain.z) / size), n = Math.ceil(reach / size), missing = [];
+    for (let a = ci - n; a <= ci + n; a++) for (let c = ck - n; c <= ck + n; c++) if (away(a, c) < reach && !tiles.has(`${a},${c}`)) missing.push([away(a, c), a, c]);
+    missing.sort((p, q) => p[0] - q[0]);
+    for (const [, a, c] of missing.slice(0, budget)) tiles.set(`${a},${c}`, { a, c, ...this.#tile(a, c) });
   }
 
   cell(x, z) { return `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; }

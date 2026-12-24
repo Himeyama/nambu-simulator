@@ -1,0 +1,94 @@
+// 地形。国土地理院の標高 (DEM5A) から作った 10 m 間隔の格子で、どこでも地面の高さが分かる。
+// データは scripts/build_terrain.py で作る。高さは標高 (m) で、地面そのものはこれより GROUND だけ低い所に描く。
+const COARSE = 5; // なだらかな高さを求める格子の粗さ（元の格子の何倍か）
+const ELEVATED = 4; // これより高い高架橋は、地面の細かい起伏に合わせない (m)
+
+export class Terrain {
+  constructor(head, bytes) {
+    const { nx, nz, unit } = head, count = nx * nz, steps = new Int16Array(bytes, 0, count);
+    Object.assign(this, head);
+    this.heights = new Float32Array(count);
+    for (let k = 0, n = 0; k < nz; k++) for (let i = 0, v = 0; i < nx; i++, n++) this.heights[n] = (v += steps[n]) * unit;
+    this.plants = new Uint8Array(bytes, count * 2, count); // 0 = なし、1 = 緑の地面、2 = 草むら
+    this.smooth = this.#blur();
+  }
+
+  /** 格子の点 (i, k) の高さ。 */
+  node(i, k) { return this.heights[Math.min(this.nz - 1, Math.max(0, k)) * this.nx + Math.min(this.nx - 1, Math.max(0, i))]; }
+
+  /** (x, z) の地面の高さ。描く三角形と同じ分け方で補間するので、地面にぴったり合う。 */
+  at(x, z) {
+    const u = (x - this.x) / this.cell, v = (z - this.z) / this.cell, i = Math.floor(u), k = Math.floor(v), s = u - i, t = v - k;
+    const b = this.node(i + 1, k), c = this.node(i, k + 1);
+    if (s + t <= 1) { const a = this.node(i, k); return a + (b - a) * s + (c - a) * t; }
+    const d = this.node(i + 1, k + 1);
+    return d + (c - d) * (1 - s) + (b - d) * (1 - t);
+  }
+
+  /** (x, z) の地面の向き。 */
+  normal(x, z) {
+    const r = this.cell, dx = (this.at(x + r, z) - this.at(x - r, z)) / (2 * r), dz = (this.at(x, z + r) - this.at(x, z - r)) / (2 * r), l = Math.hypot(dx, 1, dz);
+    return [-dx / l, 1 / l, -dz / l];
+  }
+
+  /** (x, z) にいちばん近い点の、草の種類。 */
+  plant(x, z) {
+    const i = Math.round((x - this.x) / this.cell), k = Math.round((z - this.z) / this.cell);
+    return i < 0 || k < 0 || i >= this.nx || k >= this.nz ? 0 : this.plants[k * this.nx + i];
+  }
+
+  /** 地面から y の高さの線路の、起伏をならした高さ。 */
+  lift(x, y, z) {
+    const t = Math.min(1, Math.max(0, y / ELEVATED)), k = t * t * (3 - 2 * t), own = this.at(x, z);
+    return Math.max(y + own + (k ? (this.#trend(x, z) - own) * k : 0), own + Math.min(y, 0.5)); // 丘にかかる所でも、地面に埋もれさせない
+  }
+
+  /** ほかの路線の線路・駅・柱などの高さを、平らな地面からの高さから標高に直す。 */
+  raise(layout) {
+    const LONG = 20; // 線路の点の間隔。長い直線も地形に沿うように区切る (m)
+    const path = (flat) => {
+      const out = [];
+      for (let i = 0; i < flat.length; i += 3) {
+        const q = flat.slice(i, i + 3), p = i ? flat.slice(i - 3, i) : q, n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / LONG));
+        for (let k = i ? 1 : n; k <= n; k++) {
+          const [x, y, z] = p.map((v, j) => v + ((q[j] - v) * k) / n);
+          out.push(x, this.lift(x, y, z), z);
+        }
+      }
+      return out;
+    };
+    const spot = ([x, y, z, ...rest]) => [x, this.lift(x, y, z), z, ...rest];
+    return {
+      ...layout, tracks: layout.tracks.map(path), tail: path(layout.tail), paths: layout.paths.map((p) => ({ ...p, pts: path(p.pts) })),
+      platforms: layout.platforms.map(([y, ...ring]) => {
+        let x = 0, z = 0;
+        for (let i = 0; i < ring.length; i += 2) { x += (ring[i] * 2) / ring.length; z += (ring[i + 1] * 2) / ring.length; }
+        return [this.lift(x, y, z), ...ring];
+      }),
+      poles: layout.poles.map(spot), portals: layout.portals.map(spot), stops: layout.stops.map(spot),
+    };
+  }
+
+  /** 250 m ほどの範囲でならした、粗い格子。 */
+  #blur() {
+    const w = Math.ceil(this.nx / COARSE) + 1, h = Math.ceil(this.nz / COARSE) + 1;
+    let list = new Float32Array(w * h);
+    for (let k = 0; k < h; k++) for (let i = 0; i < w; i++) list[k * w + i] = this.node(i * COARSE, k * COARSE);
+    for (let round = 0; round < 2; round++) for (const [du, dv] of [[1, 0], [0, 1]]) {
+      const out = new Float32Array(w * h);
+      for (let k = 0; k < h; k++) for (let i = 0; i < w; i++) {
+        let sum = 0;
+        for (let d = -1; d <= 1; d++) sum += list[Math.min(h - 1, Math.max(0, k + d * dv)) * w + Math.min(w - 1, Math.max(0, i + d * du))];
+        out[k * w + i] = sum / 3;
+      }
+      list = out;
+    }
+    return { list, w, h };
+  }
+  #trend(x, z) {
+    const { list, w, h } = this.smooth, size = this.cell * COARSE;
+    const u = Math.min(w - 1.001, Math.max(0, (x - this.x) / size)), v = Math.min(h - 1.001, Math.max(0, (z - this.z) / size)), i = Math.floor(u), k = Math.floor(v), s = u - i, t = v - k;
+    const at = (a, b) => list[(k + b) * w + i + a];
+    return (at(0, 0) * (1 - s) + at(1, 0) * s) * (1 - t) + (at(0, 1) * (1 - s) + at(1, 1) * s) * t;
+  }
+}

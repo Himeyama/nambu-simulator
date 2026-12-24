@@ -1,20 +1,20 @@
 // 南武線と並んだり交わったりする、ほかの路線。線路・高架橋・ホームと、その上を走る列車。
 // 車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=7";
+import { Builder } from "./scenery.js?v=8";
 import { Journey } from "./motion.js?v=1";
-import { DEEP } from "./water.js?v=1";
+import { DEEP } from "./water.js?v=2";
 import { SIGHT } from "./light.js";
 
 const GROUND = -0.6, CELL = 400, SHOWN = SIGHT + 300; // かすんで見えなくなる所まで描く
 const REACH = 800; // 列車を描く距離 (m)
 
-/** 折れ線に沿う帯。横位置 left〜right、高さ y〜y+h（線路の高さから）。 */
-function along(b, pts, left, right, y, h, tint, { kind = "plain", skin = null, size = 1, under = false, down = false } = {}) {
+/** 折れ線に沿う帯。横位置 left〜right、高さ y〜y+h（線路の高さから）。down に地形を渡すと、下の端を地面に付ける。 */
+function along(b, pts, left, right, y, h, tint, { kind = "plain", skin = null, size = 1, under = false, down = null } = {}) {
   let run = 0;
   const corner = (i, d, top) => {
     const p = pts[i], a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)], dx = c[0] - a[0], dz = c[2] - a[2], l = Math.hypot(dx, dz) || 1;
-    return [p[0] + (dz / l) * d, top === null ? GROUND : p[1] + top, p[2] - (dx / l) * d];
+    return [p[0] + (dz / l) * d, top === null ? Math.min(p[1] - 0.3, GROUND + down.at(p[0], p[2])) : p[1] + top, p[2] - (dx / l) * d];
   };
   for (let i = 1; i < pts.length; i++) {
     const n = i - 1, length = Math.hypot(pts[i][0] - pts[n][0], pts[i][2] - pts[n][2]), low = down ? null : y;
@@ -144,7 +144,8 @@ function shell(length, nose) {
 }
 
 export class Rails {
-  constructor(world, { tracks, paths, platforms, poles, portals }, clear, water) {
+  constructor(world, { tracks, paths, platforms, poles, portals }, clear, water, terrain) {
+    const floor = (x, z) => GROUND + terrain.at(x, z);
     this.cells = new Map();
     const cell = (x, z) => {
       const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
@@ -159,7 +160,7 @@ export class Rails {
       }
       let since = 8;
       for (let i = 0; i < all.length - 1; i += 6) {
-        const pts = all.slice(i, i + 7), b = cell(pts[0][0], pts[0][2]), high = Math.max(...pts.map((p) => p[1]));
+        const pts = all.slice(i, i + 7), b = cell(pts[0][0], pts[0][2]), high = Math.max(...pts.map((p) => p[1] - terrain.at(p[0], p[2])));
         along(b, pts, 1.35, -1.35, -0.2, 0, "#ffffff", { skin: "sleepers", size: 2.6 });
         for (const x of [-0.565, 0.565]) along(b, pts, x + 0.033, x - 0.033, -0.17, 0.17, "#b9b3ad");
         along(b, pts, 0.012, -0.012, 5.02, 0.02, "#4a4f51");
@@ -168,12 +169,12 @@ export class Rails {
           for (const x of [-2.1, 2.1]) for (const run of besides(clear, pts, x, -0.4, 0.55)) along(b, run, x + 0.08, x - 0.08, -0.4, 0.95, "#c3c6c5");
           for (let k = 1; k < pts.length; k++) {
             const [p, q] = [pts[k - 1], pts[k]], l = Math.hypot(q[0] - p[0], q[2] - p[2]);
-            if ((since += l) < 20 || clear.hit(q[0], q[2], GROUND, q[1] - 1.6, 2.6)) continue; // 下を線路が通る所には立てず、次の点へ送る
+            if ((since += l) < 20 || clear.hit(q[0], q[2], floor(q[0], q[2]), q[1] - 1.6, 2.6)) continue; // 下を線路が通る所には立てず、次の点へ送る
             since = 0;
-            const foot = water.at(q[0], q[2]) ? GROUND - DEEP : GROUND; // 川の中では水底から立てる
+            const foot = floor(q[0], q[2]) - (water.at(q[0], q[2]) ? DEEP : 0.3); // 川の中では水底から立てる
             b.box(q[0], foot, q[2], 1.5, q[1] - 1.6 - foot, 1.5, "#aaaba6");
           }
-        } else along(b, pts, 2.2, -2.2, -0.25, 0, "#8b8781", { kind: "ballast", down: true });
+        } else along(b, pts, 2.2, -2.2, -0.25, 0, "#8b8781", { kind: "ballast", down: terrain });
       }
     }
     for (const [y, ...flat] of platforms) {
@@ -201,7 +202,7 @@ export class Rails {
           }
         });
       };
-      plate(y > 3 ? y - 0.9 : GROUND, y + 1.1, "#c4c2ba");
+      plate(y - terrain.at(...ring[0]) > 3 ? y - 0.9 : y - 1.4, y + 1.1, "#c4c2ba");
       plate(y + 4.7, y + 4.9, "#dfe3e1");
       // 屋根を支える柱。輪郭の向かい合う点の中ほどに並べる
       const long = ring.reduce((best, p, i) => { const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return l > best[0] ? [l, p, q] : best; }, [0]);

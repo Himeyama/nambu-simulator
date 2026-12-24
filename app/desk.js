@@ -220,7 +220,7 @@ export class Desk {
     turn("#volt", SMALL[0] + (100 / 150) * (SMALL[1] - SMALL[0]), 54, 68);
     turn("#kilovolt", SMALL[0] + (this.kv / 2) * (SMALL[1] - SMALL[0]), 174, 68);
     turn("#needle", dialAngle(speed), DIAL.x, DIAL.y);
-    turn("#pattern", dialAngle(Math.min(limit, ats.pattern)), DIAL.x, DIAL.y); // 今出してよい速さ
+    turn("#pattern", dialAngle(ats.off ? ats.pattern : Math.min(limit, ats.pattern)), DIAL.x, DIAL.y); // 今出してよい速さ
     const bcY = tubeY(this.bc, 0, 800);
     $("#bc-level").setAttribute("y", bcY);
     move("#bc-mark", 0, bcY);
@@ -232,7 +232,7 @@ export class Desk {
 
     const lamps = {
       closed: !doorsOpen, power: level > 0 && !doorsOpen, "ats-brake": ats.braking, brake: level < 0, regen, emergency,
-      ats: true, near: station && !arrived && rest < 500, spot: station && Math.abs(rest) < 5, crossing: Math.abs(crossing) < 150, voice,
+      ats: !ats.off, near: station && !arrived && rest < 500, spot: station && Math.abs(rest) < 5, crossing: Math.abs(crossing) < 150, voice,
       terminal: next >= stations.length - 1, pattern: ats.near || ats.braking,
     };
     for (const [id, on] of Object.entries(lamps)) $(`#lamp-${id}`).classList.toggle("on", Boolean(on));
@@ -245,7 +245,7 @@ export class Desk {
     text("#clock", `${minutes(time)}:${two(time)}`);
     text("#lcd-speed", `${Math.round(speed)}km/h`);
     text("#kilo", `${(Math.max(0, position - stations[0].at) / 1000).toFixed(1)}km`);
-    text("#limit-now", ats.braking ? "ATS ブレーキ動作" : ats.near ? "ATS パターン接近" : "ATS 正常");
+    text("#limit-now", ats.off ? "ATS 切" : ats.braking ? "ATS ブレーキ動作" : ats.near ? "ATS パターン接近" : "ATS 正常");
 
     const label = arrived ? "停車中" : "つぎは";
     const name = station ? station.name : "終点を過ぎました";
