@@ -156,7 +156,7 @@ export class Utility {
       const s = chain.first + k * SPAN + slide;
       if (s < 1 || s > chain.length - 1) continue;
       const [cx, cz, ux, uz, half] = this.#spot(chain, s), off = Math.max(half - 0.07, swept(half) + 0.2) * chain.side, x = cx + uz * off, z = cz - ux * off;
-      if (this.centers.some((c) => Math.hypot(c.x - x, c.z - z) < c.reach) || !site.free(x, z, { cars: 0.19, wall: 0.3, fence: 0.465, line: 2 })) continue;
+      if (this.centers.some((c) => Math.hypot(c.x - x, c.z - z) < c.reach) || !site.free(x, z, { cars: 0.19, wall: 0.3, porch: 0.2, fence: 0.465, line: 2 })) continue;
       found = { x, y: site.terrain.at(x, z) + GROUND, z, ux: ux * chain.side, uz: uz * chain.side, loaded: ((k * 0.37 + chain.loads) % 1) < 0.3 }; // (ux, uz) は形の x の向き
       break;
     }

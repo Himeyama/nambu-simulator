@@ -1,6 +1,7 @@
 // 人や電柱を立ててよい所かを調べる。建物・車道・線路・川・高架・木・止めてある車・踏切・信号機をよける。
 const ANY = [-1e9, 1e9]; // 高さを問わないとき
 const SIZE = 40; // 建物と道を探す区画の大きさ (m)
+const PORCH = 1.2; // ひさしの出幅 (m)。fronts.js と同じ
 const SWEPT = 1.95; // 細い道でも、すれ違う車は道の中心からここまで通る (m)
 export const swept = (half) => Math.max(SWEPT, half / 2 + 0.95); // 幅の狭い道で、車が通る幅の半分 (m)
 
@@ -40,7 +41,7 @@ export class Site {
     this.blocks = new Grid(SIZE);
     this.fences = new Grid(SIZE);
     for (const [index, list] of Object.entries(buildings)) {
-      const { x: ox, z: oz } = route.at(Math.max(0, index * 50)), rng = seeded(index * 7919 + 17);
+      const { x: ox, z: oz } = route.at(Math.max(0, index * 50)), rng = seeded(index * 7919 + 17), track = [0, 25, 50].map((d) => route.at(index * 50 + d));
       for (const [type, height, ...steps] of list) {
         const ring = [];
         let x = 0, z = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -49,7 +50,8 @@ export class Site {
           ring.push(px, pz);
           x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz);
         }
-        this.blocks.add(x0 - 2, z0 - 2, x1 + 2, z1 + 2, { ring, height: height / 10 });
+        const near = ring.some((px, i) => i % 2 === 0 && track.some((q) => Math.hypot(px - q.x, ring[i + 1] - q.z) < 60)); // 1階を作り込んだ建物（scenery.js）
+        this.blocks.add(x0 - 2, z0 - 2, x1 + 2, z1 + 2, { ring, height: height / 10, porch: near && (type % 100 < 2 ? "door" : "wall") });
         const luck = rng(), wide = rng();
         if (type === 0 && luck < 0.8) this.#fence(ring, 1 + wide * 1.1);
       }
@@ -142,6 +144,15 @@ export class Site {
   /** 高さが tall (m) を超える建物の中か、壁から pad (m) 以内か。 */
   indoors(x, z, pad, tall = 0) { return this.blocks.at(x, z).some(({ ring, height }) => height > tall && within(ring, x, z, pad)); }
 
+  /** 1階のひさしから r (m) 以内か。家は玄関のある壁の中ほど、店や事務所は壁のどこにでも付くとみなす。 */
+  porched(x, z, r) {
+    return this.blocks.at(x, z).some(({ ring, porch }) => porch && ring.some((ax, i) => {
+      if (i % 2) return false;
+      const az = ring[i + 1], bx = ring[(i + 2) % ring.length], bz = ring[(i + 3) % ring.length];
+      return apart(x, z, ax, az, bx, bz) < PORCH + r && (porch === "wall" || Math.hypot(x - (ax + bx) / 2, z - (az + bz) / 2) < 5.5);
+    }));
+  }
+
   /** 車道の端からの距離。車道の中では負。道が近くになければ 3。of を "swept" にすると、車の通る幅の端から測る。 */
   offRoad(x, z, of = "half") { return this.lanes.at(x, z).reduce((n, lane) => Math.min(n, apart(x, z, ...lane.a, ...lane.b) - lane[of]), 3); }
 
@@ -159,9 +170,9 @@ export class Site {
 
   crowded(x, z, r) { return this.things.at(x, z).some((t) => Math.hypot(t.x - x, t.z - z) < Math.min(t.r, t.r - 0.3 + r)); }
 
-  /** 地面の (x, z) に立てるか。road は車道から、cars は車の通る幅から、wall は建物から、fence は塀の線から、line は線路の敷地から離す距離 (m)。 */
-  free(x, z, { road = -9, cars = 0, wall, fence, line }) {
-    return this.offRoad(x, z) >= road && this.offRoad(x, z, "swept") >= cars && !this.fenced(x, z, fence) && !this.crowded(x, z, 0.3) && !this.indoors(x, z, wall) && !this.water.at(x, z) && !this.overpasses.over(x, z, 1.5) && !this.lots.has(x, z) && !this.turning(x, z, 1.35) && !this.onLine(x, z, line);
+  /** 地面の (x, z) に立てるか。road は車道から、cars は車の通る幅から、wall は建物から、porch は1階のひさしから、fence は塀の線から、line は線路の敷地から離す距離 (m)。 */
+  free(x, z, { road = -9, cars = 0, wall, porch, fence, line }) {
+    return this.offRoad(x, z) >= road && this.offRoad(x, z, "swept") >= cars && !this.fenced(x, z, fence) && !this.crowded(x, z, 0.3) && !this.indoors(x, z, wall) && !(porch && this.porched(x, z, porch)) && !this.water.at(x, z) && !this.overpasses.over(x, z, 1.5) && !this.lots.has(x, z) && !this.turning(x, z, 1.35) && !this.onLine(x, z, line);
   }
 }
 
