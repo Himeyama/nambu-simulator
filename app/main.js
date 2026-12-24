@@ -369,7 +369,6 @@ function setDoors(phase) {
   if (phase === "opening") sound.doorOpen();
   if (phase === "announce") {
     const { name } = stations[next];
-    say(`${name}、${name}`);
     sound.speak(`${READINGS[name]}、${READINGS[name]}。`, true);
   }
   if (phase === "melody") sound.playMelody(2);
@@ -543,9 +542,9 @@ function readMascon() {
 
 let clock = 0; // 出発からの秒数
 let warned = -Infinity;
-/** 急停車の車内案内。続けて何度も流れないようにする。 */
+/** 急停車の車内案内。案内は音声だけで流し、画面には出さない。続けて何度も流れないようにする。 */
 function warnStop() {
-  say(notch === 0 ? "急停車します。ご注意ください" : "ATS ブレーキ動作：急停車します。ご注意ください");
+  if (notch !== 0) say("ATS ブレーキ動作");
   if (clock - warned < 12) return;
   warned = clock;
   sound.speak("急停車します。ご注意ください。", true);
@@ -595,14 +594,12 @@ function drive(dt) {
     announced = true;
     const last = next === stations.length - 1;
     const line = (name) => `次は${last ? "終点、" : ""}${name}、次は${last ? "終点、" : ""}${name}。お出口は${coming.open === "left" ? "左" : "右"}側です。`;
-    say(line(coming.name));
     sound.speak(line(READINGS[coming.name]));
   }
   // 駅に近づいたら、到着を案内する
   if (coming && !arrived && !nearing && speed > 0 && coming.at - position < NEARING) {
     nearing = true;
     const line = (name) => `まもなく、${name}、${name}です。`;
-    say(line(coming.name));
     sound.speak(line(READINGS[coming.name]));
   }
 }
