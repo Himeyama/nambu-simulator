@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import shape from "./plaza-data.js?v=27";
 
-const GROUND = -0.6, DECK = 6.4;
+const GROUND = -0.6, DECK = 6.4, ROOF = 3.4; // ROOF はバス乗り場の上屋の高さ
 export const STEEL = "#e3e7e7", STONE = "#c3c4bf", FRAME = "#d9dedd";
 
 /** app/logos の画像を描く板。画像が届いたら draw(g, 画像) で描く。draw が無ければ全体に広げる。 */
@@ -36,8 +36,8 @@ export function upright(b, p, q, y0, y1, [nx, nz], tint, kind = "plain", uv = nu
   const [a, c, d, f] = [[e[0], y0, e[1]], [s[0], y0, s[1]], [s[0], y1, s[1]], [e[0], y1, e[1]]];
   b.face(kind, [a, c, d, a, d, f], [nx, 0, nz], uv && [[0, 0], [uv[0], 0], uv, [0, 0], uv, [0, uv[1]]], tint);
 }
-/** 平らな多角形の板や柱。 */
-export function prism(b, points, y0, y1, tint, { kind = "plain", side = tint, sideKind = kind, under = true, walls = true, top = true } = {}) {
+/** 平らな多角形の板や柱。size は、上面に敷く絵1枚分の大きさ (m)。 */
+export function prism(b, points, y0, y1, tint, { kind = "plain", side = tint, sideKind = kind, under = true, walls = true, top = true, size = 0 } = {}) {
   const turn = Math.sign(area(points));
   if (walls) points.forEach((p, i) => {
     const q = points[(i + 1) % points.length], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz);
@@ -46,7 +46,7 @@ export function prism(b, points, y0, y1, tint, { kind = "plain", side = tint, si
   const ring = points.map(([x, z]) => new THREE.Vector2(x, -z));
   for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(ring, [])) {
     const t = [points[i], points[j], points[k]], up = (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]) - (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) > 0, o = up ? t : [t[0], t[2], t[1]];
-    if (top) b.face(kind, o.map(([x, z]) => [x, y1, z]), [0, 1, 0], null, tint);
+    if (top) b.face(kind, o.map(([x, z]) => [x, y1, z]), [0, 1, 0], size ? o.map(([x, z]) => [x / size, z / size]) : null, tint);
     if (under) b.face(kind, [o[0], o[2], o[1]].map(([x, z]) => [x, y0, z]), [0, -1, 0], null, side);
   }
 }
@@ -57,6 +57,13 @@ export function bar(b, p, q, w, y0, y1, tint, options) {
 }
 export const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
 export const gap = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+/** 折れ線 line の始まりから s (m) の所の、点と進む向き。side は進む向きの左への横位置。 */
+function along(line, s, side = 0) {
+  let i = 0;
+  while (i < line.length - 2 && s > gap(line[i], line[i + 1])) s -= gap(line[i], line[++i]);
+  const [p, q] = [line[i], line[i + 1]], l = gap(p, q), u = (q[0] - p[0]) / l, v = (q[1] - p[1]) / l;
+  return { at: [p[0] + u * s + v * side, p[1] + v * s - u * side], way: [u, v] };
+}
 /** ガラスの壁。細い縦枠と、上下の枠が付く。 */
 export function glazing(b, p, q, y0, y1, step = 2) {
   const l = gap(p, q), n = Math.max(1, Math.round(l / step)), nx = (q[1] - p[1]) / (l || 1), nz = -(q[0] - p[0]) / (l || 1);
@@ -264,12 +271,50 @@ export function* kawasaki(b, sign, plate, onRoad) {
   yield;
   // ---- バス乗り場などの上屋 ----
   for (const points of shape.roofs) {
-    const size = Math.abs(area(points)), xs = points.map((p) => p[0]), zs = points.map((p) => p[1]), y = size > 900 ? 4.6 : 3.4;
+    const size = Math.abs(area(points)), xs = points.map((p) => p[0]), zs = points.map((p) => p[1]), y = size > 900 ? 4.6 : ROOF;
     prism(b, points, y, y + 0.28, "#e9ecea", { side: "#f5f7f6" });
+    if (shape.stands.some(({ curb }) => inside(along(curb, 20, 1.8).at, points))) continue; // 乗り場の柱は、下で縁にそろえて立てる
     const step = size > 900 ? 11 : 6;
     for (let x = Math.min(...xs) + 1; x < Math.max(...xs); x += step) for (let z = Math.min(...zs) + 1; z < Math.max(...zs); z += step) if (inside([x, z], points)) b.box(x, GROUND, z, 0.24, y - GROUND, 0.24, "#b8bfbe");
   }
-
+  yield;
+  // ---- 西口のバス乗り場。歩道と縁石、停車枠、標柱。形は道路と上屋の位置に合わせた推定 ----
+  const FLOOR = GROUND + 0.15, PAINT = "#e3e5e2";
+  /** 縁石。p, q は縁の両端。 */
+  const curbs = (points, closed) => points.forEach((p, i) => { if (i || closed) bar(b, points.at(i - 1), p, 0.3, GROUND, FLOOR + 0.02, "#d3d4cf", { under: false }); });
+  /** 車道の線。曲がった縁に沿うように、短く区切る。 */
+  const stripe = (curb, s0, s1, side, w = 0.15) => { for (let s = s0, n = Math.max(1, Math.round((s1 - s0) / 3)), k = 0; k < n; k++, s += (s1 - s0) / n) bar(b, along(curb, s, side).at, along(curb, s + (s1 - s0) / n, side).at, w, GROUND, GROUND + 0.05, PAINT, { under: false, walls: false }); };
+  const pole = logo(null, 256, 384, (g) => {
+    g.fillStyle = "#f4f5f2"; g.fillRect(0, 0, 256, 384);
+    g.fillStyle = "#2a62a8"; g.fillRect(0, 0, 256, 112);
+    g.textAlign = "center";
+    write(g, "のりば", 128, 60, "bold 66px", "#ffffff", 236);
+    g.fillStyle = "#b9bfc0"; for (let y = 146; y < 350; y += 26) g.fillRect(28, y, 200, 8);
+  });
+  for (const { curb, rest, bays, lane } of shape.stands) {
+    const length = curb.slice(1).reduce((n, p, i) => n + gap(curb[i], p), 0), LONG = 12.5;
+    prism(b, [...curb, ...rest], GROUND, FLOOR, "#e6e3da", { kind: "pavers", size: 2.4, side: "#c3c4bf", sideKind: "plain", under: false });
+    curbs(curb);
+    for (let s = 1; s < length; s += 6) {
+      const { at } = along(curb, s, 1.8);
+      if (shape.roofs.some((points) => inside(at, points))) b.box(at[0], FLOOR, at[1], 0.2, ROOF - FLOOR, 0.2, "#b8bfbe");
+    }
+    for (let s = 0; lane && s < length - 3; s += 6) stripe(curb, s, s + 3, -lane); // 停車する車線と、追い越す車線の境
+    for (const middle of bays) {
+      const [back, front] = [middle - LONG / 2, middle + LONG / 2];
+      for (const side of [-0.35, -2.95]) stripe(curb, back, front, side);
+      for (const s of [back, front]) bar(b, along(curb, s, -0.35).at, along(curb, s, -2.95).at, 0.15, GROUND, GROUND + 0.05, PAINT, { under: false, walls: false });
+      const { at: [x, z], way: [u, v] } = along(curb, front - 1, 0.75), wide = [[x + v * 0.3, z - u * 0.3], [x - v * 0.3, z + u * 0.3]];
+      b.box(x, FLOOR, z, 0.42, 0.1, 0.42, "#6f7678");
+      b.box(x, FLOOR, z, 0.07, 1.5, 0.07, "#8d9391");
+      bar(b, ...wide, 0.05, FLOOR + 1.3, FLOOR + 2.2, "#8d9391");
+      for (const s of [1, -1]) sign(pole, 0.6, 0.9, x + u * s * 0.03, FLOOR + 1.75, z + v * s * 0.03, [u * s, v * s]);
+    }
+  }
+  for (const points of shape.islands) { // ロータリーの中の、植え込みの島
+    prism(b, points, GROUND, FLOOR, "#54703c", { under: false });
+    curbs(points, true);
+  }
   yield;
   // ---- ラゾーナの丸い広場 ----
   const ring = (r, n = 40) => Array.from({ length: n }, (_, i) => [110 + Math.cos((i / n) * Math.PI * 2) * r, -18 + Math.sin((i / n) * Math.PI * 2) * r]);

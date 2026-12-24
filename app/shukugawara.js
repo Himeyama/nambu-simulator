@@ -2,7 +2,7 @@
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と駅正面の写真から、奥行きと高さは推定。
 import * as THREE from "three";
 import { MATERIALS } from "./scenery.js?v=27";
-import { STEEL, bar, flight, rectangle, upright } from "./plaza.js?v=27";
+import { STEEL, bar, flight, prism, rectangle, upright } from "./plaza.js?v=27";
 
 const GROUND = -0.6, TOP = 1.1, DECK = 6.4;
 const CREAM = "#e9e0c8", BROWN = "#6b4a4a", BRICK = "#80574f", SLATE = "#7f8c97";
@@ -209,16 +209,15 @@ export function* shukugawara(b, sign, plate, onRoad) {
   for (const [px, z] of [[-18, 4], [-13, 8]]) b.box(px, ROOF, z, 1.6, 0.9, 1.2, "#c4c9c8");
   yield;
 
-  // ---- 駅前と北口の舗装。道にはかけない ----
-  const pave = (x0, x1, z0, z1, kind, size, tint) => {
-    for (let px = x0; px < x1; px++) for (let z = z0; z < z1; z++) if (![[0, 0], [1, 0], [0, 1], [1, 1]].some(([i, k]) => onRoad(px + i, z + k))) {
-      mat(b, px, px + 1, z, z + 1, GROUND + 0.05, kind, size, tint);
-    }
+  // ---- 駅前と北口の舗装。edge は道に沿う縁で、縁石を付ける。残りの角は rest ----
+  const pave = (edge, rest, size, tint) => {
+    prism(b, [...edge, ...rest], GROUND, GROUND + 0.05, tint, { kind: "pavers", size, walls: false, under: false });
+    edge.slice(1).forEach((q, i) => bar(b, edge[i], q, 0.18, GROUND, GROUND + 0.1, "#c9cac5", { under: false }));
   };
-  pave(-32, -25, 1, 30, "pavers", 2.4, "#ffffff");
-  pave(-25, -10, 19, 33, "pavers", 2.4, "#d9d9d4");
-  pave(14, 34, 8, 33, "pavers", 1.2, "#c98a7f");
-  for (let z = 2; z < 29; z += 2.6) if (!onRoad(-31, z) && Math.abs(z - 5.5) > 1.6) { b.box(-30.6, GROUND, z, 0.14, 0.85, 0.14, "#5c6668"); b.box(-30.6, GROUND + 0.68, z, 0.16, 0.08, 0.16, "#e8e8e2"); }
+  pave([[-37.5, 1.2], [-33.2, 14.3], [-30.4, 23], [-30, 25.1], [-28.6, 32.6], [-27.9, 36.4], [-26.7, 38.9]], [[-23.5, 38.9], [-23.5, 33], [-25, 33], [-25, 1.2]], 2.4, "#ffffff");
+  pave([], rectangle(-25, -10, 19, 33), 2.4, "#d9d9d4");
+  pave([[16.2, 8], [16.7, 11.9], [21.8, 21.3], [24.3, 25], [22.9, 29.3], [20.1, 37.9]], [[14, 37.9], [14, 8]], 1.2, "#c98a7f");
+  for (let z = 2; z < 21; z += 2.6) if (!onRoad(-31, z) && Math.abs(z - 5.5) > 1.6) { b.box(-30.6, GROUND, z, 0.14, 0.85, 0.14, "#5c6668"); b.box(-30.6, GROUND + 0.68, z, 0.16, 0.08, 0.16, "#e8e8e2"); }
   yield;
 
   // ---- 自由通路 ----

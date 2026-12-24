@@ -443,7 +443,7 @@ function buildChunk(town, index) {
   const { route, seed } = town;
   const start = index * CHUNK, end = start + CHUNK;
   const rng = random(seed ^ Math.imul(index + 1000, 2654435761));
-  const origin = route.at(Math.min((route.x.length - 1) * route.step, Math.max(0, start)));
+  const origin = route.at(Math.max(0, start));
   const track = new Builder(), fine = new Builder(), land = new Builder(), real = new Builder();
   const { lines, clear, water } = town;
   const yard = new Builder(), yardFine = new Builder(); // 地上に降りた側線
