@@ -1,6 +1,6 @@
 // 川・用水・池。国土地理院のベクトルタイルから取った実際の形に地面をくり抜き、一段低い所に水面を張る。水面は、岸の標高に沿わせる。
 import * as THREE from "three";
-import { detail, OVERLAY, plain } from "./surface.js?v=26";
+import { detail, OVERLAY, plain } from "./surface.js?v=27";
 
 const GROUND = -0.6, CELL = 100, PIECE = 20; // PIECE は、地形に沿わせるために水面を分ける大きさ (m)
 export const DEEP = 1.7; // 地面から水面までの深さ (m)

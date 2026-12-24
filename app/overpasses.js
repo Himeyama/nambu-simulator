@@ -1,9 +1,9 @@
 // 線路をまたぐ、高架の大きな道路。東名高速・第三京浜・厚木街道・府中街道バイパス。
 // 形は data/overpasses.json（scripts の外で OpenStreetMap から作った、路面の中心線と標高）による。車は cars.js が走らせる。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=26";
-import { MATERIALS, Builder } from "./scenery.js?v=26";
-import { DEEP } from "./water.js?v=26";
+import { SIGHT } from "./light.js?v=27";
+import { MATERIALS, Builder } from "./scenery.js?v=27";
+import { DEEP } from "./water.js?v=27";
 
 const GROUND = -0.6;
 const CELL = 24; // 路面を探す区画の大きさ (m)
@@ -36,7 +36,7 @@ function lanes({ width, lanes: count, oneway }) {
 }
 
 export class Overpasses {
-  constructor(world, { chains, edges }, { terrain, water, clear, land }) {
+  constructor(world, { chains, edges, gates = [] }, { terrain, water, clear, land }) {
     Object.assign(this, { terrain, cells: new Map(), blocks: new Map(), materials: [], piers: [] });
     /** 車の道の番号 → [道の番号, 速さ (m/s)。0 なら地上と同じ]。 */
     this.edges = new Map(Object.entries(edges).map(([id, link]) => [Number(id), link]));
@@ -63,6 +63,7 @@ export class Overpasses {
       }
       this.#build(c, key, water, clear, land);
     }
+    for (const gate of gates) this.#gate(gate);
     for (const block of this.blocks.values()) {
       block.group = block.b.build();
       block.b = null;
@@ -164,6 +165,36 @@ export class Overpasses {
       if (pts[i][1] - floor(pts[i][0], pts[i][2]) < 0.2) continue;
       this.#block(pts[i][0], pts[i][2]).face("plain", s > 0 ? [d, a, e, d, e, f] : [a, d, f, a, f, e], n, null, gray);
     }
+  }
+
+  /** 出入口の道をまたぐ料金所。left と right は、道の中心から屋根の端まで（左が正）。 */
+  #gate({ chain, x, z, length, left, right }) {
+    const { pts, half } = this.chains[chain], b = this.#block(x, z);
+    left = Math.max(left, half + 0.1); // 柱が車道に立たないように、道幅は必ず覆う
+    right = Math.min(right, -half - 0.1);
+    const i = pts.reduce((best, p, k) => (Math.hypot(p[0] - x, p[2] - z) < Math.hypot(pts[best][0] - x, pts[best][2] - z) ? k : best), 1), [p, q] = [pts[i - 1], pts[Math.min(pts.length - 1, i + 1)]];
+    const l = Math.hypot(q[0] - p[0], q[2] - p[2]), u = [(q[0] - p[0]) / l, (q[2] - p[2]) / l], road = (k) => this.height(chain, x + u[0] * k, z + u[1] * k);
+    /** 道の向きにそろえた箱。a は道の中心からの横位置、k は道に沿う位置。 */
+    const box = (a, k, w, d, y0, y1, tint) => {
+      const at = (s, t, y) => [x + u[1] * (a + s * w / 2) + u[0] * (k + t * d / 2), y, z - u[0] * (a + s * w / 2) + u[1] * (k + t * d / 2)];
+      const quad = (A, B, C, D, n) => b.face("plain", [A, B, C, A, C, D], n, null, tint);
+      for (const s of [1, -1]) {
+        quad(at(s, s, y0), at(s, -s, y0), at(s, -s, y1), at(s, s, y1), [s * u[1], 0, -s * u[0]]);
+        quad(at(-s, s, y0), at(s, s, y0), at(s, s, y1), at(-s, s, y1), [s * u[0], 0, s * u[1]]);
+      }
+      quad(at(1, -1, y1), at(-1, -1, y1), at(-1, 1, y1), at(1, 1, y1), [0, 1, 0]);
+      quad(at(1, 1, y0), at(-1, 1, y0), at(-1, -1, y0), at(1, -1, y0), [0, -1, 0]);
+    };
+    const end = length / 2, eaves = Math.max(road(-end), road(end)) + 4.4, middle = (left + right) / 2;
+    box(middle, 0, left - right, length, eaves, eaves + 0.4, "#e4e7e6");
+    box(middle, 0, left - right - 0.3, length - 0.3, eaves + 0.4, eaves + 0.5, "#6fa9d6"); // 空色の屋根
+    for (const a of [Math.min(left - 0.3, half - 0.2), Math.max(right + 0.3, 0.2 - half)]) for (const k of [-end + 0.8, end - 0.8]) box(a, k, 0.24, 0.24, road(k) - 0.1, eaves, "#d4d8d7");
+    // 運転席の側（右）の島と、係員のいる小屋
+    const booth = 0.95 - half, floor = Math.max(road(-1.2), road(1.2)) + 0.18;
+    box(booth, 0, 1.3, length - 2.4, Math.min(road(-end), road(end)) - 0.1, floor, "#b9bab4");
+    box(booth, 0, 1.1, 2.2, floor, floor + 0.95, "#dfe3e2");
+    box(booth, 0, 1.04, 2.14, floor + 0.95, floor + 1.95, "#4c5f69");
+    box(booth, 0, 1.2, 2.4, floor + 1.95, floor + 2.2, "#dfe3e2");
   }
 
   /** (x, z) から見える区画だけを描く。 */
