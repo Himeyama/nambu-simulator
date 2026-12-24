@@ -1,9 +1,10 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=5";
-import { fujitsu, nakahara } from "./nakahara.js?v=1";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=6";
+import { fujitsu, nakahara } from "./nakahara.js?v=2";
 import { kawasaki } from "./plaza.js?v=2";
 import { fixedDoors } from "./gates.js?v=2";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=1";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -84,19 +85,7 @@ const vending = glowing(picture(256, 384, (g) => {
   g.fillStyle = "#dfe2e2"; g.fillRect(190, 244, 48, 54);
 }, false), 0.5);
 
-function departures(number, way, first) {
-  return glowing(picture(1024, 256, (g) => {
-    g.fillStyle = "#0b0d0e"; g.fillRect(0, 0, 1024, 256);
-    g.fillStyle = "#f2c91c"; g.fillRect(0, 0, 1024, 44);
-    g.fillStyle = "#1b1b1b"; g.font = `bold 32px ${GOTHIC}`; g.fillText(`${number}番線　南武線　${way}`, 18, 34);
-    g.font = `bold 60px ${GOTHIC}`;
-    first.forEach(([kind, time, to], i) => {
-      const y = 118 + i * 88;
-      g.fillStyle = kind === "快速" ? "#ff5a3c" : "#7dff6a"; g.fillText(kind, 24, y);
-      g.fillStyle = "#ffb52e"; g.fillText(time, 330, y); g.fillText(to, 560, y);
-    });
-  }, false), 0.9);
-}
+const departures = (number, way, first) => glowing(picture(...PIXELS, (g) => drawBoard(g, `${number}番線　南武線　${way}`, first, GOTHIC), false), 0.9);
 const plate = (text, { width = 512, height = 128, back = "#16344d", ink = "#fff", size = 70 } = {}) => glowing(picture(width, height, (g) => {
   g.fillStyle = back; g.fillRect(0, 0, width, height);
   g.fillStyle = ink; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `bold ${size}px ${GOTHIC}`;
@@ -244,15 +233,48 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     const onStairs = (z, pad = 0.6) => stairs.some(([a, c]) => z > Math.min(a, c) - pad && z < Math.max(a, c) + pad);
 
     // 屋根
+    const reach = 0.25; // 線路側へ張り出す長さ
+    const outL = (z) => l(z) + (isTrack(p.left) ? reach : 0.1), outR = (z) => r(z) - (isTrack(p.right) ? reach : 0.1);
+    const hi = TOP + 3.75, lo = TOP + 3.3;
+    /** 屋根の左右の端の高さ。 */
+    const eaves = (shape) => ["left", "right"].map((side) => (shape === "slope" ? (isTrack(p[side]) ? hi + 0.1 : lo) : hi));
+    /** m を中心とする 5 m に屋根が無いか。駅舎の下と、階段が突き抜ける所は空いている。 */
+    const gap = (m) => under(m, -1) || stairs.some(([a, c, way = 1]) => way > 0 && m > Math.min(a, c) - 1 && m < Math.max(a, c) + 1 && Math.abs(m - a) > Math.abs(c - a) * 0.12);
+    /** 看板を吊るせる天井の高さ。屋根か、駅舎・跨線橋の床の下面。無ければ null。 */
+    const ceiling = (x, z) => {
+      let best = null;
+      const found = (y) => { best = best === null ? y : Math.min(best, y); };
+      for (const [from, to, shape] of p.roofs) {
+        if (z < from + 0.1 || z > to - 0.1) continue;
+        const start = from + Math.floor((z - from) / 5) * 5;
+        if (gap((start + Math.min(to, start + 5)) / 2)) continue;
+        const [a, c] = [outL(z), outR(z)], [yL, yR] = eaves(shape), m = spine(z);
+        if (x > a || x < c) continue;
+        found(shape !== "wing" ? yR + ((yL - yR) * (x - c)) / (a - c) : x > m ? lo + ((yL - lo) * (x - m)) / (a - m) : lo + ((yR - lo) * (m - x)) / (m - c));
+      }
+      for (const h of covers) if (!h.elsewhere && z > h.s[0] + 0.1 && z < h.s[1] - 0.1 && x > h.d[0] + 0.1 && x < h.d[1] - 0.1) found(h.y?.[0] ?? 6.4);
+      return best;
+    };
+    /** 上端が y の看板を、points の各点で天井から吊るす。どこかに天井が無ければ何もせず false を返す。 */
+    const suspend = (points, y) => {
+      const tops = points.map(([x, z]) => ceiling(x, z));
+      if (tops.some((top) => top === null || top < y)) return false;
+      points.forEach(([x, z], i) => b.box(x, y - 0.02, z, 0.05, tops[i] - y + 0.04, 0.05, "#54595b"));
+      return true;
+    };
+    /** at の近くで、階段を避けて天井から吊るせる所を探して place(z) を呼ぶ。 */
+    const plates = []; // 駅名標の位置。発車標や番線の案内と重ならないようにする
+    for (let z = p.from + 20; z < p.to - 12; z += 38) if (!onStairs(z, 3)) plates.push(z);
+    const nearby = (at, taken, place) => [0, 3, -3, 6, -6, 9, -9].some((d) => {
+      const z = at + d;
+      if (onStairs(z, 1) || z < p.from + 4 || z > p.to - 4 || plates.some((v) => Math.abs(v - z) < 2.6) || taken.some((v) => Math.abs(v - z) < 4) || !place(z)) return false;
+      return taken.push(z);
+    });
     for (const [from, to, shape, tint = "#e6e8e6"] of p.roofs) {
-      const reach = 0.25; // 線路側へ張り出す長さ
-      const outL = (z) => l(z) + (isTrack(p.left) ? reach : 0.1), outR = (z) => r(z) - (isTrack(p.right) ? reach : 0.1);
-      const hi = TOP + 3.75, lo = TOP + 3.3;
-      const yL = shape === "wing" ? hi : shape === "slope" && !isTrack(p.left) ? lo : shape === "flat" ? hi : hi + 0.1;
-      const yR = shape === "wing" ? hi : shape === "slope" && !isTrack(p.right) ? lo : shape === "flat" ? hi : hi + 0.1;
+      const [yL, yR] = eaves(shape);
       for (let z = from; z < to - 0.1; z += 5) {
         const e = Math.min(to, z + 5), m = (z + e) / 2;
-        if (under(m, -1) || stairs.some(([a, c, way = 1]) => way > 0 && m > Math.min(a, c) - 1 && m < Math.max(a, c) + 1 && Math.abs(m - a) > Math.abs(c - a) * 0.12)) continue;
+        if (gap(m)) continue;
         const uv = (w) => [[0, z / 0.4], [0, e / 0.4], [w, e / 0.4], [w, z / 0.4]];
         if (shape === "wing") {
           slab(b, [outL(z), yL, z], [outL(e), yL, e], [spine(e), lo, e], [spine(z), lo, z], tint, "ribs", 0.1, uv(1));
@@ -293,6 +315,10 @@ export function buildStation(route, lines, minutes, station, before, next, land)
           b.face("pane", [[x(a), TOP + 1.05, a], [x(c), TOP + rise + 1.05, c], [x(c), TOP + rise + 2.6, c], [x(a), TOP + 1.05, a], [x(c), TOP + rise + 2.6, c], [x(a), TOP + 2.6, a]], [side, 0, 0], null, "#ffffff");
         }
         slab(b, [cx(foot) - half - 0.2, TOP + 3.2, foot], [cx(head) - half - 0.2, TOP + rise + 2.65, head], [cx(head) + half + 0.2, TOP + rise + 2.65, head], [cx(foot) + half + 0.2, TOP + 3.2, foot], "#dfe3e1", "ribs", 0.1, [[0, 0], [0, 40], [2, 40], [2, 0]]);
+        for (const side of [-1, 1]) for (const t of [0, 0.33, 0.66, 1]) { // 階段の屋根の支柱
+          const z = foot + (head - foot) * t, low = t ? TOP + 1 + rise * t : TOP;
+          b.box(cx(z) + side * (half + 0.05), low, z, 0.1, TOP + 3.15 + (rise - 0.55) * t - low, 0.1, "#7f8b8d");
+        }
         b.box(cx(foot), TOP + 2.75, foot, half * 2 + 0.2, 0.42, 0.1, "#2c3032");
       } else {
         // 高架下へ降りる口。黒い開口と、三方の腰壁
@@ -301,6 +327,8 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         for (let i = 0; i < 6; i++) b.box(cx(m), TOP + 0.034, foot + dir * (0.4 + i * 0.4), half * 2 - 0.3, 0.004, 0.24, ["#9b9a95", "#84837f", "#6b6b68", "#52524f", "#3b3b3a", "#292a2a"][i]);
         for (const side of [-1, 1]) b.box(cx(m) + side * half, TOP, m, 0.1, 1.15, span, "#dfe3e2");
         b.box(cx(head), TOP, head, half * 2, 1.15, 0.1, "#dfe3e2");
+        // 出口の案内はホームの屋根から吊るす。上りは、階段の屋根の先に付く
+        if (!suspend([-1, 1].map((side) => [cx(foot) + side * half * 0.8, foot]), TOP + 3.02)) continue;
         b.box(cx(foot), TOP + 2.6, foot, half * 2 + 0.2, 0.42, 0.1, "#2c3032");
       }
       const exit = own(exitSign((half * 2) / 0.4, way < 0));
@@ -320,7 +348,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       const pole = spine(z + 5);
       b.box(pole, TOP + 1.15, z + 5, 0.3, 0.42, 0.3, "#e0261c"); // 非常停止ボタン
       b.box(pole, TOP + 2.35, z + 5, 0.7, 0.24, 0.3, "#f2f3f1");
-      if (!under(z + 5) && !p.roofs.some(([a, c]) => z + 5 > a && z + 5 < c)) b.box(pole, TOP, z + 5, 0.12, 2.36, 0.12, "#6f7678"); // 屋根の柱がない所は支柱を立てる
+      b.box(pole, TOP, z + 5, 0.12, 2.36, 0.12, "#6f7678"); // 支柱
     }
     const drink = (p.from + p.to) / 2 + 17;
     if (!onStairs(drink, 2)) for (const k of [0, 1.15]) {
@@ -333,30 +361,30 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       if (!track) return;
       const number = p.number[side] ?? p.number[0], ours = spec[0] === "up", way = ours || (spec[0] === "x" && station.name !== "武蔵溝ノ口" && station.name !== "武蔵中原" ) ? "川崎方面" : "登戸・立川方面";
       const over = (z) => edge(z) + inward * Math.min(1.9, wide(z) * 0.36);
-      const roofed = (z) => under(z) || p.roofs.some(([a, c]) => z > a + 1 && z < c - 1);
       const list = way === "川崎方面" ? (station.name === "川崎" ? coming(lines.timetable, "立川") : coming(lines.ups, "川崎")) : coming(lines.timetable, "立川");
       const up = way === "川崎方面" && station.name !== "川崎"; // 川崎では、どの番線も立川方面へ折り返す
       const board = own(departures(number, up ? way : station.i === 0 || station.name === "川崎" ? "立川方面" : "登戸・立川方面", list)), sign = own(numberSign(number, station.i, up));
       const names = [own(stationSign(station.name, before, next, "right")), own(stationSign(station.name, next, before, "left"))];
-      for (const z of [-34, 26]) {
-        if (!roofed(z) || onStairs(z, 1) || z < p.from + 4 || z > p.to - 4) continue;
-        b.box(over(z), TOP + 2.5, z, 1.9, 0.5, 0.14, "#1b1d1e");
-        for (const face of ["z+", "z-"]) put(board, 1.86, 0.465, over(z), TOP + 2.75, z + (face === "z+" ? 0.075 : -0.075), face);
-        for (const dx of [-0.7, 0.7]) b.box(over(z) + dx, TOP + 3, z, 0.05, 0.5, 0.05, "#54595b");
-      }
-      for (const z of [-48, 8, 50]) {
-        if (!roofed(z) || onStairs(z, 1) || z < p.from + 3 || z > p.to - 3) continue;
+      const taken = [];
+      for (const at of [-34, 26]) nearby(at, taken, (z) => {
+        if (!suspend([-0.7, 0.7].map((dx) => [over(z) + dx, z]), TOP + 3)) return false;
+        b.box(over(z), TOP + 2.98 - BOARD.height, z, BOARD.width + 0.04, BOARD.height + 0.04, 0.14, "#1b1d1e");
+        for (const face of ["z+", "z-"]) put(board, BOARD.width, BOARD.height, over(z), TOP + 3 - BOARD.height / 2, z + (face === "z+" ? 0.075 : -0.075), face);
+        return true;
+      });
+      for (const at of [-48, 8, 50]) nearby(at, taken, (z) => {
+        if (!suspend([-0.7, 0.7].map((dx) => [over(z) + dx, z]), TOP + 2.97)) return false;
         b.box(over(z), TOP + 2.52, z, 1.72, 0.45, 0.1, "#2c3032");
         for (const face of ["z+", "z-"]) put(sign, 1.7, 0.425, over(z), TOP + 2.745, z + (face === "z+" ? 0.055 : -0.055), face);
-      }
-      // 駅名標。屋根から吊るす。線路と平行で、車内から読める
-      for (let z = p.from + 20; z < p.to - 12; z += 38) {
-        if (onStairs(z, 3)) continue;
+        return true;
+      });
+      // 駅名標。屋根から吊るし、屋根の無い所ではホームに立てる。線路と平行で、車内から読める
+      for (const z of plates) {
         const x = edge(z) + inward * Math.min(2.2, wide(z) * 0.45);
-        const y = roofed(z) ? TOP + 2.25 : TOP + 1.3;
+        const hung = suspend([-1.3, 1.3].map((dz) => [x, z + dz]), TOP + 2.25 + SIGN.height / 2 + 0.02);
+        const y = hung ? TOP + 2.25 : TOP + 1.3;
         b.box(x, y - 0.48, z, 0.12, SIGN.height + 0.04, SIGN.width + 0.06, "#2c3032");
-        if (roofed(z)) for (const dz of [-1.3, 1.3]) b.box(x, y + 0.45, z + dz, 0.06, TOP + 3.3 - y - 0.45, 0.06, "#2c3032");
-        else for (const dz of [-1.3, 1.3]) b.box(x, TOP, z + dz, 0.08, 1, 0.08, "#2c3032");
+        if (!hung) for (const dz of [-1.3, 1.3]) b.box(x, TOP, z + dz, 0.08, 1, 0.08, "#2c3032");
         const out = -inward; // 線路の側
         // 線路から見て、左の線路側（+x 向き）の板と右の線路側では、進む向きが逆に見える
         put(out < 0 ? names[0] : names[1], SIGN.width, SIGN.height, x + out * 0.065, y, z, out < 0 ? "x-" : "x+");

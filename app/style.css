@@ -79,7 +79,7 @@ kbd { font: inherit; font-size: 11px; padding: 1px 5px; margin-left: 3px; border
 #lcd { font-family: "BIZ UDGothic", "MS Gothic", monospace; }
 .screen .s11 { font-size: 11px; } .screen .s12 { font-size: 12px; } .screen .s15 { font-size: 15px; } .screen .s17 { font-size: 17px; }
 .screen .b { font-weight: bold; } .screen .i { font-style: italic; } .screen .mid { text-anchor: middle; }
-.screen .green { fill: #58f08c; } .screen .yellow { fill: #f5dc19; } .screen .dark { fill: #15180a; }
+.screen .green { fill: #58f08c; } .screen .yellow { fill: #f5dc19; } .screen .dark { fill: #15180a; } .screen .cyan { fill: #6fe6f5; } .screen .white { fill: #fff; }
 .screen .stop { writing-mode: vertical-rl; dominant-baseline: central; }
 .warp { cursor: pointer; outline: none; }
 .warp rect { fill: transparent; }
@@ -101,8 +101,10 @@ kbd { font: inherit; font-size: 11px; padding: 1px 5px; margin-left: 3px; border
 .step.on:first-child rect { fill: #ff3b2c; }
 .step.on:first-child text { fill: #fff; }
 #speed.over { fill: #ff8a78; }
-.door { fill: #2b3236; }
-.door.open { fill: #f5dc19; }
+.door rect { fill: none; stroke: #fff; }
+.car path { fill: #1a2023; stroke: #dfe6e8; }
+.car.power path { fill: #8fe3f5; } .car.regen path { fill: #f5dc19; } .screen :is(.car.power, .car.regen) text { fill: #15180a; }
+.door.open rect { fill: #f5dc19; } .screen .door.open text { fill: #15180a; }
 #menu { position: absolute; left: 1.7%; bottom: 1.6%; width: 56%; height: 12.4%; display: flex; gap: 3%; }
 #menu button { flex: 1; padding: 0; font-size: 3.2cqw; line-height: 1.12; background: linear-gradient(#6d8db2, #3f5c80); border: 1px solid #a9c0da; border-right-color: #223449; border-bottom-color: #223449; }
 #menu button:hover { background: linear-gradient(#83a3c8, #4d6d94); }

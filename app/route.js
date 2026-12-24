@@ -26,6 +26,6 @@ export async function loadRoute() {
     if (!response.ok) throw new Error(`${name}: ${response.status}`);
     return response.json();
   };
-  const [route, buildings, roads, props, lines, traffic] = await Promise.all(["route.json", "buildings.json", "roads.json", "props.json", "lines.json", "traffic.json"].map(read));
-  return { route: new Route(route), buildings, roads, props, lines, traffic };
+  const [route, buildings, roads, props, lines, traffic, water] = await Promise.all(["route.json", "buildings.json", "roads.json", "props.json", "lines.json", "traffic.json", "water.json"].map(read));
+  return { route: new Route(route), buildings, roads, props, lines, traffic, water };
 }

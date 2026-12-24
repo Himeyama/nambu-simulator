@@ -67,7 +67,7 @@ export class Signals {
           if (route.crossings.some((c) => Math.abs(c - s) < 9) || lines.covered(s)) continue;
           if ((s - 2) % 50 < 2.5 || (s - 2) % 50 > 47.5) continue; // 架線柱
           if (lines.stations.some((t) => t.platforms.some((p) => s > t.middle + p.from - 2 && s < t.middle + p.to + 2 && d < lines.edge(p.left, s) + 0.5 && d > lines.edge(p.right, s) - 0.5))) continue;
-          const others = [0, lines.downAt(s), ...lines.extras.map((e) => lines.extraAt(e, s)).filter((v) => v !== null)];
+          const others = [0, lines.downAt(s), ...lines.sidings.map((e) => lines.extraAt(e, s)).filter((v) => v !== null)];
           if (others.some((v) => Math.abs(v - d) < 2.05)) continue;
           return s;
         }

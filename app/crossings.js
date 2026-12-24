@@ -120,7 +120,7 @@ export class Crossings {
       group.position.set(x + Math.cos(angle) * middle, h, z - Math.sin(angle) * middle);
       group.rotation.y = angle;
       world.add(group);
-      return { s, group, booms, lamps, arrows, down: null, closed: false, half: out };
+      return { s, group, booms, lamps, arrows, down: null, closed: false, half: out, middle, x, z, angle };
     });
   }
 

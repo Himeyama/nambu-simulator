@@ -7,6 +7,7 @@ export class Lines {
   constructor(data, stations) {
     Object.assign(this, data);
     this.stations = stations.map((t, i) => ({ ...t, i, ...STATIONS[t.name] }));
+    this.sidings = this.extras; // 実際に敷く側線。settle で整える
   }
 
   at(list, s) {
@@ -29,6 +30,45 @@ export class Lines {
       if (v !== null && Math.abs(v - d) < 4.2 && (best === null || Math.abs(v - d) < Math.abs(best - d))) best = v;
     }
     return best ?? d;
+  }
+
+  /** 側線を敷く区間を決める。ホームに少しかかる所は横へずらし、大きくかかる所と blocked(s, d) の所は敷かない。 */
+  settle(blocked) {
+    const GAP = 1.6, STEP = 5, EASE = 5; // 線路の中心からホームまで、調べる間隔 (m)、ずらし始めるまでの点の数
+    this.sidings = this.extras.flatMap((e) => {
+      const list = [];
+      for (let s = e.s[0]; s < e.s.at(-1); s += STEP) list.push(s);
+      list.push(e.s.at(-1));
+      const moves = list.map((s) => {
+        const d = this.extraAt(e, s);
+        for (const t of this.stations) for (const p of t.platforms) {
+          if (s < t.middle + p.from - STEP || s > t.middle + p.to + STEP) continue;
+          const left = this.edge(p.left, s), right = this.edge(p.right, s);
+          if (d > left + GAP - 0.05 || d < right - GAP + 0.05) continue;
+          const to = d > left ? left + GAP : d < right ? right - GAP : null;
+          if (to === null || [0, this.downAt(s)].some((v) => Math.abs(v - to) < 3)) return null;
+          return to - d;
+        }
+        return 0;
+      });
+      const pieces = [];
+      let piece = null;
+      list.forEach((s, i) => {
+        let move = 0;
+        for (let k = -EASE; k <= EASE; k++) {
+          const near = (moves[i + k] ?? 0) * (1 - Math.abs(k) / EASE);
+          if (Math.abs(near) > Math.abs(move)) move = near;
+        }
+        const d = this.extraAt(e, s) + move;
+        if ([-1, 0, 1].some((k) => moves[i + k] === null) || blocked(s, d)) piece = null;
+        else {
+          if (!piece) pieces.push((piece = { s: [], d: [] }));
+          piece.s.push(s);
+          piece.d.push(d);
+        }
+      });
+      return pieces.filter((q) => q.s.length > 1);
+    });
   }
 
   /** ホームの端の横位置。 */

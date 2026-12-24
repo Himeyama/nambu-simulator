@@ -1,8 +1,9 @@
 // 南武線と並んだり交わったりする、ほかの路線。線路・高架橋・ホームと、その上を走る列車。
 // 車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=5";
+import { Builder } from "./scenery.js?v=6";
 import { Journey } from "./motion.js?v=1";
+import { DEEP } from "./water.js?v=1";
 
 const GROUND = -0.6, CELL = 400, SHOWN = 1100;
 const REACH = 800; // 列車を描く距離 (m)
@@ -29,6 +30,23 @@ function along(b, pts, left, right, y, h, tint, { kind = "plain", skin = null, s
     }
     run += length;
   }
+}
+
+/** 折れ線から side だけ横へ離して壁を立てられる区間。隣の線路にかかる所は除く。 */
+function besides(clear, pts, side, low, high) {
+  const fine = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1], q = pts[i], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / 3));
+    for (let k = 1; k <= n; k++) fine.push(p.map((v, j) => v + ((q[j] - v) * k) / n));
+  }
+  const free = fine.map((p, i) => {
+    const a = fine[Math.max(0, i - 1)], c = fine[Math.min(fine.length - 1, i + 1)], dx = c[0] - a[0], dz = c[2] - a[2], l = Math.hypot(dx, dz) || 1;
+    return !clear.hit(p[0] + (dz / l) * side, p[2] - (dx / l) * side, p[1] + low, p[1] + high, 1.6);
+  });
+  if (free.every(Boolean)) return [pts];
+  const runs = [];
+  fine.forEach((p, i) => { if (free[i]) (free[i - 1] ? runs.at(-1) : (runs[runs.length] = [])).push(p); });
+  return runs.filter((r) => r.length > 1);
 }
 
 // ---------- 車両 ----------
@@ -107,7 +125,7 @@ function shell(length, nose) {
 }
 
 export class Rails {
-  constructor(world, { tracks, paths, platforms, poles }) {
+  constructor(world, { tracks, paths, platforms, poles }, clear, water) {
     this.cells = new Map();
     const cell = (x, z) => {
       const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
@@ -128,19 +146,23 @@ export class Rails {
         along(b, pts, 0.012, -0.012, 5.02, 0.02, "#4a4f51");
         if (high > 3) {
           along(b, pts, 2.15, -2.15, -1.6, 1.35, "#b3b5b3", { under: true });
-          for (const x of [-2.1, 2.1]) along(b, pts, x + 0.08, x - 0.08, -0.4, 0.95, "#c3c6c5");
+          for (const x of [-2.1, 2.1]) for (const run of besides(clear, pts, x, -0.4, 0.55)) along(b, run, x + 0.08, x - 0.08, -0.4, 0.95, "#c3c6c5");
           for (let k = 1; k < pts.length; k++) {
             const [p, q] = [pts[k - 1], pts[k]], l = Math.hypot(q[0] - p[0], q[2] - p[2]);
-            if ((since += l) < 20) continue;
+            if ((since += l) < 20 || clear.hit(q[0], q[2], GROUND, q[1] - 1.6, 2.6)) continue; // 下を線路が通る所には立てず、次の点へ送る
             since = 0;
-            b.box(q[0], GROUND, q[2], 1.5, q[1] - 1.6 - GROUND, 1.5, "#aaaba6");
+            const foot = water.at(q[0], q[2]) ? GROUND - DEEP : GROUND; // 川の中では水底から立てる
+            b.box(q[0], foot, q[2], 1.5, q[1] - 1.6 - foot, 1.5, "#aaaba6");
           }
         } else along(b, pts, 2.2, -2.2, -0.25, 0, "#8b8781", { kind: "ballast", down: true });
       }
     }
     for (const [y, ...flat] of platforms) {
       const ring = [];
-      for (let i = 0; i < flat.length; i += 2) ring.push([flat[i], flat[i + 1]]);
+      for (let i = 0; i < flat.length; i += 2) {
+        const p = [flat[i], flat[i + 1]], q = [flat[(i + 2) % flat.length], flat[(i + 3) % flat.length]], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 6));
+        for (let k = 0; k < n; k++) ring.push(clear.push(p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n, y, y + 4.9, 1.6)); // 線路にかかる縁は引っ込める
+      }
       const area = ring.reduce((n, p, i) => n + p[0] * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * p[1], 0);
       if (area > 0) ring.reverse();
       const b = cell(...ring[0]);
@@ -166,9 +188,10 @@ export class Rails {
       const long = ring.reduce((best, p, i) => { const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return l > best[0] ? [l, p, q] : best; }, [0]);
       const u = [(long[2][0] - long[1][0]) / long[0], (long[2][1] - long[1][1]) / long[0]], c = ring.reduce((o, p) => [o[0] + p[0] / ring.length, o[1] + p[1] / ring.length], [0, 0]);
       const inside = (x, z) => ring.reduce((odd, p, i) => { const q = ring[(i + ring.length - 1) % ring.length]; return (p[1] > z) !== (q[1] > z) && x < ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]) + p[0] ? !odd : odd; }, false);
-      for (let k = -140; k <= 140; k += 10) if (inside(c[0] + u[0] * k, c[1] + u[1] * k)) b.box(c[0] + u[0] * k, y + 1.1, c[1] + u[1] * k, 0.25, 3.6, 0.25, "#7f8b8d");
+      for (let k = -140; k <= 140; k += 10) if (inside(c[0] + u[0] * k, c[1] + u[1] * k) && !clear.hit(c[0] + u[0] * k, c[1] + u[1] * k, y + 1.1, y + 4.7, 1.6)) b.box(c[0] + u[0] * k, y + 1.1, c[1] + u[1] * k, 0.25, 3.6, 0.25, "#7f8b8d");
     }
     for (const [x, y, z, turn, side] of poles) {
+      if (clear.hit(x, z, y - 0.6, y + 6.7, 1.65)) continue;
       const b = cell(x, z), a = turn / 1000, nx = Math.cos(a) * -side, nz = Math.sin(a) * side;
       b.box(x, y - 0.6, z, 0.24, 7.3, 0.24, "#9da3a4");
       for (let k = 0; k < 6; k++) b.box(x + nx * (0.25 + k * 0.45), y + 5.75, z + nz * (0.25 + k * 0.45), 0.5, 0.09, 0.5, "#7d8485");

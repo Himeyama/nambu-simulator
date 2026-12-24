@@ -7,6 +7,7 @@ const GROUND = -0.6;
 const NEAR = 430, FAR = 520; // この距離に入った道に車を置き、離れたら片づける (m)
 const MOST = 260; // 同時に走る台数の上限
 const LIGHTS = 620; // 信号機を描く距離
+const SOON = 12; // 踏切の停止位置が道の始まりからこれより近いと、入ってからでは止まりきれない (m)
 const LENGTHS = [3.4, 4.05, 4.7, 5.6];
 // 主な道が青・黄・全赤、交わる道が青・黄・全赤の秒数
 const CYCLE = [26, 3, 3, 18, 3, 3], WALK = [34, 3, 3, 12, 0, 3];
@@ -25,7 +26,7 @@ export class Cars {
     this.crossings = crossings;
     this.nodes = nodes.map(([x, z, signal]) => ({ x: x / 10, z: z / 10, signal, out: [], arms: 0, holder: null, big: 0 }));
     this.lanes = [];
-    for (const [a, b, kind, width, count, oneway, rail, ...steps] of edges) {
+    for (const [a, b, kind, width, count, oneway, , ...steps] of edges) {
       const pts = [];
       let x = 0, z = 0;
       for (let i = 0; i < steps.length; i += 2) pts.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);
@@ -40,7 +41,7 @@ export class Cars {
           from: back ? b : a, to: back ? a : b, kind, line, at, length, cars: [], oneway,
           offset: oneway ? (kind === 2 && half > 1 ? w / 4 : 0) : kind === 2 ? w / 4 : Math.max(0.95, w / 4), // 進む向きの左へ寄る
           speed: kind === 2 ? 11.5 : w >= 6 ? 8 : 5.5,
-          rail: rail ? { at: back ? length - rail[0] / 10 : rail[0] / 10, crossing: rail[1] } : null,
+          gates: [], // この道が渡る踏切。stop は手前で止まる位置、exit は渡り終える位置
         };
         this.nodes[lane.from].out.push(this.lanes.length);
         this.lanes.push(lane);
@@ -58,9 +59,8 @@ export class Cars {
       if (end.signal >= 0 && end.signal !== start.signal && this.signals[end.signal]) lane.light = { signal: end.signal, group: Math.abs(Math.cos(lane.end - this.signals[end.signal].turn)) > 0.7 ? 0 : 1 };
       // 止まる線：交わる道の幅と横断歩道の分だけ手前
       lane.line_ = Math.max(1, lane.length - (lane.light ? Math.min(lane.length * 0.5, end.big + 5.5) : Math.min(lane.length * 0.4, end.big + 1.5)));
-      // 横切る線路の手前で止まる位置
-      if (lane.rail) lane.rail.stop = lane.rail.at - crossings.list[lane.rail.crossing].half - 4.5;
     }
+    this.findGates();
     // 行き止まりにしか行けない道には、車を入れない
     for (let again = true; again;) {
       again = false;
@@ -89,6 +89,53 @@ export class Cars {
     this.color = new THREE.Color();
     this.buildLights(world);
     this.materials = [this.metal];
+  }
+
+  // ---------- 踏切 ----------
+  /** 車線ごとに、踏切の手前で止まる位置と渡り終える位置を調べる。 */
+  findGates() {
+    for (const crossing of this.crossings.list) {
+      const { half, middle } = crossing, cos = Math.cos(crossing.angle), sin = Math.sin(crossing.angle);
+      for (const lane of this.lanes) {
+        if (Math.hypot(lane.box[0] - crossing.x, lane.box[1] - crossing.z) > lane.length + 40) continue;
+        // 線路の中央からの距離。踏切から離れた所は対象にしない
+        const depth = (s, reach = 40) => {
+          const [x, z] = this.spot(lane, s), dx = x - crossing.x, dz = z - crossing.z;
+          return Math.abs(dx * sin + dz * cos) < reach ? Math.abs(dx * cos - dz * sin - middle) : Infinity;
+        };
+        const STEP = 0.25, count = Math.ceil(lane.length / STEP), at = (i) => Math.min(lane.length, i * STEP);
+        let first = 0;
+        while (first <= count && depth(at(first), 20) > half - 1) first++;
+        if (first > count) continue;
+        let last = first;
+        while (first > 0 && depth(at(first - 1)) < half + 1.5) first--;
+        while (last < count && depth(at(last + 1)) < half + 0.5) last++;
+        // 道の途中から線路が始まるときは、足りない分を前後の道へはみ出させる
+        const stop = first ? at(first) - 1 : -(half + 2.5 - depth(0)), exit = last < count ? at(last) : lane.length + half + 0.5 - depth(lane.length);
+        lane.gates.push({ crossing, stop, exit, lane });
+      }
+    }
+    // 踏切が道の始まりに近いと、その道に入ってからでは止まれない。手前の道で止める
+    for (const lane of this.lanes) lane.early = lane.gates.filter((g) => g.stop < SOON);
+    for (let round = 0; round < 4; round++) {
+      for (const lane of this.lanes) {
+        for (const id of this.nodes[lane.to].out) {
+          const next = this.lanes[id];
+          if (next === lane.twin) continue;
+          for (const g of next.early) {
+            const stop = lane.length + g.stop;
+            if (stop < SOON && !lane.early.some((e) => e.crossing === g.crossing)) lane.early.push({ ...g, stop, exit: lane.length + g.exit });
+          }
+        }
+      }
+    }
+  }
+  /** 渡った先が詰まっていて、踏切の中で止まってしまいそうか。 */
+  jammed(gate, car) {
+    const { lane } = gate, own = lane.gates.find((g) => g.crossing === gate.crossing), need = own.exit + car.half * 2 + 3;
+    const stuck = (c, tail) => c !== car && c.v < 3.5 && tail < need;
+    if (lane.cars.some((c) => c.s > own.stop + car.half && stuck(c, c.s - c.half))) return true;
+    return need > lane.length && this.nodes[lane.to].out.some((id) => this.lanes[id] !== lane.twin && this.lanes[id].cars.some((c) => stuck(c, lane.length + c.s - c.half)));
   }
 
   // ---------- 信号機 ----------
@@ -177,7 +224,7 @@ export class Cars {
   }
   put(id, s) {
     const lane = this.lanes[id];
-    if (lane.rail && Math.abs(s - lane.rail.at) < 14) return; // 踏切の中には出さない
+    if (lane.gates.some((g) => s > g.stop - 6 && s < g.exit + 4)) return; // 踏切の中には出さない
     const type = lane.kind === 2 && this.rng() < 0.2 ? 3 : Math.floor(this.rng() * 3);
     const car = { lane: id, s, v: lane.speed * 0.6, type, half: LENGTHS[type] / 2, pace: 0.85 + this.rng() * 0.3, color: new THREE.Color(PAINTS[Math.floor(this.rng() * PAINTS.length)]), next: -1, stuck: 0 };
     this.choose(car);
@@ -214,7 +261,8 @@ export class Cars {
         const ahead = i ? lane.cars[i - 1] : next?.cars.at(-1);
         const force = !i && this.clock < (car.force ?? 0); // 交差点で互いに詰まったときは、間を縫って抜ける
         if (ahead && !force) room = Math.min(room, (i ? ahead.s : lane.length + ahead.s) - ahead.half - nose - 1.8);
-        if (nose < lane.line_ + 0.8) {
+        const clearing = lane.gates.some((g) => nose > g.stop + 2 && car.s - car.half < g.exit); // 踏切を渡っている間は、交差点の手前でも止まらずに抜ける
+        if (nose < lane.line_ + 0.8 && !clearing) {
           const rest = lane.line_ - nose;
           if (lane.light) {
             const state = this.state(lane.light.signal, lane.light.group);
@@ -226,11 +274,20 @@ export class Cars {
           }
           if (next && ahead && !i && !force && ahead.s - ahead.half < car.half * 2 + 3 && ahead.v < 1) room = Math.min(room, rest); // 交差点の中で立ち往生しない
         }
-        if (lane.rail && nose < lane.rail.stop + 1) {
-          const rest = lane.rail.stop - nose, c = this.crossings.list[lane.rail.crossing];
-          const beyond = i && lane.cars[i - 1].s < lane.rail.at + 16 && lane.cars[i - 1].v < 1.5; // 渡った先が詰まっている
-          if (c.closed || beyond) { if (rest > (car.v * car.v) / 14 - 1) room = Math.min(room, rest); }
-          else if (rest < 14) car.creep = Math.max(1.8, rest * 0.5); // 一時停止に近い速さまで落とす
+        let shut = false; // 踏切が開くのを待っているか
+        for (const [gates, shift] of [[lane.gates, 0], [next?.early ?? [], lane.length]]) {
+          for (const gate of gates) {
+            const stop = gate.stop + shift;
+            if (nose > stop + 2) continue; // もう遮断かんの下にいる
+            // 次の道の踏切なら、交差点に入る前に止まる
+            const rest = (shift && nose < lane.line_ + 0.8 ? Math.min(stop, lane.line_) : stop) - nose;
+            const { light, line_ } = gate.lane; // 渡った直後の信号が赤なら、踏切の手前で待つ
+            const red = light && !shift && line_ < gate.exit + car.half * 2 && this.state(light.signal, light.group) !== 0;
+            if (gate.crossing.closed || red || (rest < 20 && this.jammed(gate, car))) {
+              if (rest > (car.v * car.v) / 14 - 2) room = Math.min(room, rest);
+              shut = true;
+            } else if (rest < 14) car.creep = Math.min(car.creep ?? 99, Math.max(1.8, rest * 0.5)); // 一時停止に近い速さまで落とす
+          }
         }
         const bend = next && lane.length - car.s < 14 ? Math.max(0, Math.cos(next.start - lane.end)) : 1; // 曲がる手前で減速
         const limit = Math.min(lane.speed * car.pace, 2.8 + 9 * bend, car.creep ?? 99, Math.sqrt(2 * 2.4 * Math.max(0, room - 0.4)));
@@ -239,7 +296,7 @@ export class Cars {
         if (room < 0.4) car.v = 0;
         car.s += car.v * dt;
         car.stuck = car.v < 0.3 ? car.stuck + dt : 0;
-        const held = (lane.light && this.state(lane.light.signal, lane.light.group) === 2) || (lane.rail && this.crossings.list[lane.rail.crossing].closed);
+        const held = (lane.light && this.state(lane.light.signal, lane.light.group) === 2) || shut;
         if (!i && car.stuck > 14 && !held) { car.force = this.clock + 4; car.stuck = 0; }
         if (node.holder === car && car.stuck > 4) { node.holder = null; car.wait = this.clock + 2 + this.rng() * 2; } // 進めないなら、ほかの車に譲る
       }

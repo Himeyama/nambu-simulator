@@ -3,23 +3,25 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { SIGHT, setupLight, tuneTrain } from "./light.js";
 import { Buffers } from "./buffers.js?v=2";
-import { Cars } from "./cars.js?v=1";
-import { Crossings } from "./crossings.js?v=2";
-import { Desk } from "./desk.js?v=3";
-import { Ground } from "./ground.js?v=1";
-import { Lines } from "./lines.js?v=3";
+import { Cars } from "./cars.js?v=2";
+import { Clearance } from "./clear.js?v=1";
+import { Crossings } from "./crossings.js?v=3";
+import { Desk } from "./desk.js?v=4";
+import { Ground } from "./ground.js?v=2";
+import { Lines } from "./lines.js?v=4";
 import { doorways, Gates } from "./gates.js?v=2";
 import { Mascon } from "./mascon.js?v=1";
 import { Post } from "./post.js";
 import { Props } from "./props.js?v=1";
-import { Rails } from "./rails.js?v=3";
-import { loadRoute } from "./route.js?v=4";
-import { MATERIALS, Town } from "./scenery.js?v=5";
-import { Signals } from "./signals.js?v=1";
+import { Rails } from "./rails.js?v=4";
+import { loadRoute } from "./route.js?v=5";
+import { MATERIALS, Town } from "./scenery.js?v=6";
+import { Signals } from "./signals.js?v=2";
 import { Signs } from "./signs.js?v=2";
 import { CHANNELS, Sound } from "./sound.js?v=5";
-import { buildStation } from "./stations.js?v=5";
+import { buildStation } from "./stations.js?v=6";
 import { shadow, Traffic } from "./trains.js?v=2";
+import { Water } from "./water.js?v=1";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -28,12 +30,13 @@ const HALF = 60; // 編成の長さの半分
 
 // 登戸発・川崎行き。middle はホーム中央、at は先頭の停止位置の距離程 (m)
 const READINGS = { 登戸: "のぼりと", 宿河原: "しゅくがわら", 久地: "くじ", 津田山: "つだやま", 武蔵溝ノ口: "むさしみぞのくち", 武蔵新城: "むさししんじょう", 武蔵中原: "むさしなかはら", 武蔵小杉: "むさしこすぎ", 向河原: "むかいがわら", 平間: "ひらま", 鹿島田: "かしまだ", 矢向: "やこう", 尻手: "しって", 川崎: "かわさき" };
-const { route, buildings, roads, props, lines: layout, traffic: streets } = await loadRoute().catch((error) => {
+const { route, buildings, roads, props, lines: layout, traffic: streets, water: rivers } = await loadRoute().catch((error) => {
   $("#message").textContent = "沿線のデータを読み込めませんでした。ローカルサーバー経由で開いてください";
   throw error;
 });
 const lines = new Lines(layout, route.stations.map(([name, middle]) => ({ name, middle, at: middle + HALF })));
 const { stations } = lines;
+const clear = new Clearance(route, lines, [...layout.tracks, layout.tail]); // 線路の上に物を置かないための判定
 
 // ---------- 画面 ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
@@ -47,19 +50,21 @@ const post = new Post(renderer, scene, camera);
 // 編成の先頭を画面の決まった位置に置き、街のほうを動かす
 const world = new THREE.Group();
 scene.add(world);
-const land = new Ground(world, roads);
-const greens = new Props(world, props);
+const water = new Water(rivers);
+const land = new Ground(world, roads, water, clear);
+const dry = ([x, z]) => !water.at(x / 10, z / 10); // 川の上には木や車を置かない
+const greens = new Props(world, { trees: props.trees.filter(dry), cars: props.cars.filter(dry) });
 const crossings = new Crossings(world, route, lines);
 const gates = new Gates(world, route, lines); // ホームドア
 const buffers = new Buffers(world, route, layout);
 const signs = new Signs(world, route, stations, SPEED_LIMIT);
 const signals = new Signals(world, route, lines);
-const rails = new Rails(world, { ...layout, tracks: [...layout.tracks, layout.tail] }); // 並行・交差するほかの路線
+const rails = new Rails(world, { ...layout, tracks: [...layout.tracks, layout.tail] }, clear, water); // 並行・交差するほかの路線
 const others = new Traffic(world, route, lines); // 南武線のほかの列車
 const streetcars = new Cars(world, streets, crossings, { shapes: greens.shapes.cars, paint: greens.paint, trim: greens.trim });
 others.reset(0);
 light.adopt(...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials);
-const town = new Town(world, route, buildings, lines, land, buildStation);
+const town = new Town(world, route, buildings, lines, land, buildStation, clear, water);
 
 let position = stations[0].at; // 先頭の距離程 (m)
 const UP = new THREE.Vector3(0, 1, 0);
@@ -679,10 +684,10 @@ renderer.setAnimationLoop((now) => {
   town.update(position);
   rails.update(here, time);
   signals.update(position, [...others.list, { center: position - HALF, way: 1 }]);
-  streetcars.update(route.at(position + 60), dt);
   greens.update(route.at(position + 150), SIGHT);
   signs.update(position);
   crossings.update(position, dt, [...others.list, { head: position, way: 1 }]);
+  streetcars.update(route.at(position + 60), dt); // 踏切の開閉が決まってから動かす
   moveDoors(dt);
   gates.update(position, dt, (station, track) => (track === "up" && station === stations[next] && arrived && doorsOpen()) || others.openings.has(`${station.name} ${track}`));
   buffers.update(position);

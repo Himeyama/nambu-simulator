@@ -110,37 +110,71 @@ function watch() {
 }
 
 // ---------- 右：運転情報画面 ----------
-const BAR = { top: 104, bottom: 208 }; // 停止位置までの残り 1000 m 〜 0 m
-const LINE = { left: 122, right: 458, y: 176 };
-function information(stations, limit) {
-  const stop = (i) => LINE.left + ((LINE.right - LINE.left) * i) / (stations.length - 1);
-  const reach = Math.min(19, (LINE.right - LINE.left) / (stations.length - 1) / 2); // 駅を押せる幅の半分
-  let out = `<rect width="480" height="340" fill="#747b88"/><rect width="480" height="46" fill="#07090a"/><rect y="46" width="480" height="34" fill="#4d5560"/>`;
-  out += `<text x="8" y="16" class="s12 green">南武線</text><text id="clock" x="262" y="17" text-anchor="end" class="s17"></text><text id="lcd-speed" x="262" y="30" text-anchor="end" class="s12"></text><text id="kilo" x="262" y="43" text-anchor="end" class="s12"></text>`;
-  out += `<text x="472" y="17" text-anchor="end" class="s12">制限 ${limit} km/h</text><text id="limit-now" x="472" y="35" text-anchor="end" class="s12 green"></text>`;
-  out += `<text x="10" y="69" class="s17 green b">運転情報</text><text x="118" y="69" class="s15">各駅停車　${stations.at(-1).name} 行</text><rect x="400" y="52" width="70" height="10" fill="#17d6e4"/><rect x="400" y="65" width="70" height="10" fill="#f5dc19"/>`;
-  // 残り距離
-  out += `<rect y="80" width="98" height="156" fill="#07090a"/><rect x="52" y="${BAR.top}" width="13" height="${BAR.bottom - BAR.top}" fill="#6a45f0"/>`;
-  [[1000, BAR.top], [500, (BAR.top + BAR.bottom) / 2], [0, BAR.bottom]].forEach(([v, y]) => (out += `<text x="44" y="${y + 4}" text-anchor="end" class="s12 yellow">${v}</text>`));
-  out += `<path id="bar-mark" d="M46 5v-6l7 -6h11l7 6v6z" fill="#fff"/><text x="49" y="95" class="mid s11">停止位置</text><rect x="4" y="216" width="90" height="17" fill="#f5dc19"/><text id="rest" x="49" y="229.5" class="mid s15 b dark"></text>`;
-  // 次の駅と路線図
-  out += `<text id="next-label" x="110" y="108" class="s12"></text><text id="next" x="164" y="110" class="b" font-size="23"></text>`;
-  out += `<path d="M${LINE.left} ${LINE.y}H${LINE.right}" stroke="#fff" stroke-width="1.6"/>`;
-  stations.forEach(({ name }, i) => {
-    out += `<g class="warp" data-station="${i}" role="button" tabindex="0" aria-label="${name}へ移動"><title>${name}へ移動</title><rect x="${stop(i) - reach}" y="${LINE.y - 16}" width="${reach * 2}" height="76" rx="3"/><circle cx="${stop(i)}" cy="${LINE.y}" r="3" fill="#fff"/><text x="${stop(i)}" y="${LINE.y + 9}" class="stop s12"${name.length > 4 ? ` style="font-size:${50 / name.length}px"` : ""}>${name}</text></g>`;
+const LINE = { left: 124, right: 416, y: 160 };
+const NUMBERS = ["1000F", "1001F"]; // この列車と、次の行路の列車番号（架空）
+const CARS = 6, MOTORS = [2, 3, 4, 5], PANTOGRAPHS = [2, 4]; // モーターの付いた車両は車輪を塗りつぶし、力行中は水色、回生中は黄色に光る
+const START = 36000; // 出発は 10:00:00
+
+/** 各駅の着・発の時刻（0 時からの秒数）。駅の間は平均 60 km/h と加減速 25 秒、停車は 30 秒で見込む。 */
+function timetable(stations) {
+  let time = START;
+  return stations.map(({ at }, i) => {
+    if (i) time += Math.round(((at - stations[i - 1].at) / 16.7 + 25) / 5) * 5;
+    const arrive = time;
+    time += 30;
+    return { arrive, leave: time };
   });
-  out += `<path id="here" d="M-7 -7h7l7 7l-7 7h-7z" fill="#17e4e4" stroke="#07343a" pointer-events="none"/>`;
-  // ドア
-  out += `<rect y="240" width="480" height="48" fill="#4d5560"/><rect x="8" y="243" width="464" height="42" fill="#0a0c0d"/><text x="18" y="258" class="s12">ドア</text><text id="door-text" x="18" y="277" class="s12"></text>`;
-  for (let i = 0; i < 6; i++) {
-    const x = 92 + i * 59;
-    out += `<rect class="door" x="${x + 12}" y="247" width="32" height="11"/><rect x="${x}" y="263" width="56" height="13" rx="2" fill="#7c868a"/><text x="${x + 28}" y="274" class="mid s12">${6 - i}</text><circle cx="${x + 11}" cy="279" r="2.4" fill="#fff"/><circle cx="${x + 45}" cy="279" r="2.4" fill="#fff"/>`;
+}
+const two = (n) => String(Math.floor(n) % 60).padStart(2, "0");
+const minutes = (time) => `${Math.floor(time / 3600) % 24}:${two(time / 60)}`;
+/** 秒を小さく右上に添えた時刻。 */
+const raised = (time, size, id = "") => `<tspan dy="${-size * 0.35}" font-size="${size * 0.62}"${id}>${two(time)}</tspan>`;
+
+function information(stations, limit, plan) {
+  const stop = (i) => LINE.left + ((LINE.right - LINE.left) * i) / (stations.length - 1);
+  const reach = (LINE.right - LINE.left) / (stations.length - 1) / 2; // 駅を押せる幅の半分
+  const wide = (x, y, scale, size, content, kind = "") => `<text transform="translate(${x} ${y}) scale(${scale} 1)" font-size="${size}" class="${kind}">${content}</text>`;
+  // 上の段：時計・速度・走った距離
+  let out = `<rect width="480" height="340" fill="#4b5966"/><rect width="480" height="46" fill="#07090a"/>`;
+  out += `<text x="8" y="13" class="s11 green">ﾂｳｺｸ ｼﾞｮｳﾎｳ</text><path d="M134 3V44M250 3V44" stroke="#3b4a5c"/>`;
+  out += `<text id="clock" x="246" y="17" text-anchor="end" class="s17"></text><text id="lcd-speed" x="246" y="30" text-anchor="end" class="s12"></text><text id="kilo" x="246" y="43" text-anchor="end" class="s12"></text>`;
+  out += `<rect x="312" y="6" width="160" height="16" fill="#20302e"/><rect x="312" y="26" width="160" height="16" fill="#20302e"/><text id="limit-now" x="392" y="18.5" class="mid s12 green"></text>`;
+  // 見出しと列車番号
+  out += `<text x="8" y="57" class="s11">D01AB</text>${wide(52, 58, 1.5, 13, "運転情報", "green b")}`;
+  out += `<text x="16" y="71" class="s12">列車番号</text>${wide(92, 72, 1.9, 13.5, NUMBERS[0], "green")}<text x="16" y="85" class="s12">行路番号</text><text x="76" y="85" class="s12">南武8981行路</text>`;
+  out += `<text x="304" y="58" class="s12 cyan">${NUMBERS[0]}</text><text x="304" y="71" class="s12">無線　03ch</text><text x="304" y="84" class="s12">運転速度　${limit}km/h</text>`;
+  out += `<text x="376" y="58" class="s12">P列番</text><rect x="412" y="47.5" width="62" height="14" fill="#7fe9f2"/><text x="443" y="58.5" class="mid s12 dark">設定完了</text>`;
+  // 駅と時刻
+  out += `<rect x="40" y="90" width="440" height="95" fill="#66747f"/>`;
+  out += `<text id="next-label" x="46" y="135" class="s12"></text><text x="46" y="153" class="s15"><tspan id="due"></tspan>${raised(0, 15, ' id="due-second"')}</text><text id="next" x="46" y="170" class="s12"></text>`;
+  out += `<path id="ahead" stroke="#fff" stroke-width="1.8"/>`;
+  stations.forEach(({ name }, i) => {
+    const time = plan[i][i ? "arrive" : "leave"];
+    out += `<g class="warp" data-station="${i}" role="button" tabindex="0" aria-label="${name}へ移動"><title>${name}へ移動</title><rect x="${stop(i) - reach}" y="92" width="${reach * 2}" height="91" rx="2"/><text x="${stop(i)}" y="96" class="stop s11">${name}</text><text x="${stop(i) - 9}" y="179" font-size="11">${two(time / 60)}${raised(time, 11)}</text></g>`;
+  });
+  out += `<path id="here" d="M-5 -5.5h6l6 5.5l-6 5.5h-6z" fill="#58f08c" pointer-events="none"/>`;
+  const end = plan.at(-1).arrive;
+  out += `<text x="430" y="153" class="s15">${minutes(end)}${raised(end, 15)}</text><text x="452" y="170" class="mid s12">${stations.at(-1).name}</text>`;
+  // 次の行路
+  out += `<rect x="300" y="188" width="180" height="29" fill="#07090a"/><text x="304" y="199" class="s11">次行路</text><text x="318" y="213" class="s15">${NUMBERS[1]}</text><text x="396" y="213" class="s15">${minutes(Math.ceil((end + 300) / 60) * 60)}</text><text x="454" y="213" class="s12">発</text>`;
+  // ドアと編成
+  out += `<rect x="8" y="220" width="464" height="46" fill="#07090a"/><text x="16" y="235" class="s12">ドア</text>`;
+  for (let i = 0; i < CARS; i++) {
+    const x = 84 + i * 58, number = CARS - i, motor = MOTORS.includes(number);
+    const body = i === 0 ? `M${x} 260V252L${x + 7} 245H${x + 58}V260Z` : i === CARS - 1 ? `M${x} 245H${x + 51}L${x + 58} 252V260H${x}Z` : `M${x} 245h58v15h-58z`;
+    out += `<g class="door"><rect x="${x + 17}" y="224" width="24" height="15"/><text x="${x + 29}" y="236" class="mid s12">閉</text></g>`;
+    out += `<g class="car${motor ? " motor" : ""}"><path d="${body}"/><text x="${x + 29}" y="257" class="mid s12">${number}</text></g>${[7, 14, 44, 51].map((dx) => `<circle cx="${x + dx}" cy="262" r="2" fill="${motor ? "#fff" : "#07090a"}" stroke="#fff" stroke-width="0.8"/>`).join("")}`;
+    if (PANTOGRAPHS.includes(number)) out += `<path d="M${x + 46} 237l5 3.5l-5 3.5" stroke="#fff" stroke-width="1.2" fill="none"/>`; // パンタグラフのある車両
   }
-  out += `<path d="M450 265l10 5l-10 5z" fill="#fff"/><rect y="288" width="480" height="52" fill="#59616c"/>`;
+  out += `<path d="M436 251h8v-4l8 6.5l-8 6.5v-4h-8z" fill="#fff"/>`;
+  // 路線の設定
+  out += `<text x="8" y="282" class="s12 green">路線強制選択SW状態：<tspan class="white">定位</tspan></text>`;
+  for (const [x, width, label] of [[330, 74, "列車選別"], [408, 64, "設　定"]]) out += `<rect x="${x}" y="269" width="${width}" height="17" fill="#2f5c93" stroke="#a9c0da"/><text x="${x + width / 2}" y="282" class="mid s12">${label}</text>`;
+  // 下の段
+  out += `<rect y="288" width="480" height="52" fill="#59616c"/>`;
   out += `<g fill="#0a0c0d"><rect x="286" y="295" width="186" height="18"/><rect x="286" y="316" width="186" height="18"/></g><text x="292" y="308.5" class="s12">実在の建物</text><text id="real" x="466" y="308.5" text-anchor="end" class="s12"></text><text x="292" y="329.5" class="s12">自動生成の建物</text><text id="built" x="466" y="329.5" text-anchor="end" class="s12"></text>`;
   return `<svg viewBox="0 0 480 340" role="group" aria-label="運転情報画面">${out}</svg>`;
 }
-
 const text = (id, value) => {
   const el = $(id);
   if (el.textContent !== value) el.textContent = value;
@@ -151,16 +185,17 @@ const move = (id, x, y) => $(id).setAttribute("transform", `translate(${x} ${y})
 export class Desk {
   /** warp(i): 路線図の駅名が押されたときに呼ぶ。 */
   constructor(stations, limit, warp) {
-    Object.assign(this, { stations, limit, bc: 0, mr: 840, filling: false, kv: 1.5 });
+    Object.assign(this, { stations, limit, plan: timetable(stations), bc: 0, mr: 840, filling: false, kv: 1.5 });
     $("#gauges").innerHTML = gauges(limit);
     $("#watch").innerHTML = watch();
-    $("#lcd").insertAdjacentHTML("afterbegin", information(stations, limit));
+    $("#lcd").insertAdjacentHTML("afterbegin", information(stations, limit, this.plan));
     for (const stop of document.querySelectorAll("#lcd .warp")) {
       stop.onclick = () => warp(Number(stop.dataset.station));
       stop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); stop.onclick(); } };
     }
     this.steps = [...document.querySelectorAll("#steps .step")];
     this.doors = [...document.querySelectorAll("#lcd .door")];
+    this.motors = [...document.querySelectorAll("#lcd .motor")];
   }
 
   /** level: 力行 1〜5、惰行 0、ブレーキ -1〜-8、非常 -9 */
@@ -202,30 +237,36 @@ export class Desk {
     };
     for (const [id, on] of Object.entries(lamps)) $(`#lamp-${id}`).classList.toggle("on", Boolean(on));
 
-    // 時計。出発は 10:00:00
-    const time = 36000 + seconds;
+    // 時計
+    const time = START + seconds;
     turn("#hour", time / 120, 50, 62);
     turn("#minute", (time / 10) % 360, 50, 62);
     turn("#second", Math.floor(time % 60) * 6, 50, 62);
-    const two = (n) => String(Math.floor(n) % 60).padStart(2, "0");
-    text("#clock", `${Math.floor(time / 3600) % 24}:${two(time / 60)}:${two(time)}`);
+    text("#clock", `${minutes(time)}:${two(time)}`);
     text("#lcd-speed", `${Math.round(speed)}km/h`);
     text("#kilo", `${(Math.max(0, position - stations[0].at) / 1000).toFixed(1)}km`);
     text("#limit-now", ats.braking ? "ATS ブレーキ動作" : ats.near ? "ATS パターン接近" : "ATS 正常");
 
     const label = arrived ? "停車中" : "つぎは";
     const name = station ? station.name : "終点を過ぎました";
-    const left = !station ? "—" : Math.abs(rest) < 100 ? `${rest.toFixed(1)} m` : `${Math.round(rest)} m`;
+    const due = this.plan[Math.min(next, stations.length - 1)][arrived && next < stations.length - 1 ? "leave" : "arrive"];
     text("#next-label", label);
-    text("#next", name);
-    text("#rest", left);
-    text("#brief", `${label} ${name}　停止位置まで ${left}`);
-    move("#bar-mark", 0, BAR.bottom - (clamp(rest, 0, 1000) / 1000) * (BAR.bottom - BAR.top));
+    text("#next", station ? name : "—");
+    text("#due", minutes(due));
+    text("#due-second", two(due));
+    text("#brief", `${label} ${name}`);
     const from = stations[Math.max(0, Math.min(next, stations.length) - 1)];
     const along = station && next > 0 ? clamp((position - from.at) / (station.at - from.at), 0, 1) : 0;
-    move("#here", LINE.left + ((LINE.right - LINE.left) * Math.min(Math.max(0, next - 1 + along), stations.length - 1)) / (stations.length - 1), LINE.y);
-    text("#door-text", doorsOpen ? "開" : "閉");
-    for (const door of this.doors) door.classList.toggle("open", doorsOpen);
+    const here = LINE.left + ((LINE.right - LINE.left) * Math.min(Math.max(0, next - 1 + along), stations.length - 1)) / (stations.length - 1);
+    move("#here", here, LINE.y);
+    $("#ahead").setAttribute("d", `M${here} ${LINE.y}H${LINE.right}`);
+    for (const car of this.motors) {
+      car.classList.toggle("power", lamps.power);
+      car.classList.toggle("regen", regen);
+    }
+    for (const door of this.doors) {
+      if (door.classList.toggle("open", doorsOpen) !== (door.lastChild.textContent === "開")) door.lastChild.textContent = doorsOpen ? "開" : "閉";
+    }
   }
 
   count(real, made) {

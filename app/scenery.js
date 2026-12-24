@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { SIGHT } from "./light.js";
 import { ballast, plain, steel, wall } from "./surface.js";
+import { DEEP } from "./water.js?v=1";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -388,12 +389,20 @@ function headquarters(b, corners, height) {
   for (const d of [-2, 2]) b.box(x + d, top, z, 0.25, 6, 0.25, "#8b9296"); // アンテナ
 }
 
-function realBuildings(b, rng, list) {
+/** 輪郭のどこかが線路にかかるか。x, z は輪郭の原点。 */
+const onTrack = (clear, ring, x, z, top) => ring.some((p, i) => {
+  const q = ring[(i + 1) % ring.length], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]));
+  for (let k = 0; k < n; k++) if (clear.hit(x + p[0] + ((q[0] - p[0]) * k) / n, z + p[1] + ((q[1] - p[1]) * k) / n, GROUND, top, 1.5)) return true;
+  return false;
+});
+
+function realBuildings(b, rng, list, clear, origin) {
   for (const [type, size, ...steps] of list) {
     const height = size / 10, look = LOOKS[type];
     const ring = [];
     let x = 0, z = 0;
     for (let i = 0; i < steps.length; i += 2) ring.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);
+    if (onTrack(clear, ring, origin.x, origin.z, GROUND + height)) continue;
     if (look.headquarters) {
       headquarters(b, ring, height);
       continue;
@@ -413,7 +422,9 @@ function buildChunk(town, index) {
   const rng = random(seed ^ Math.imul(index + 1000, 2654435761));
   const origin = route.at(Math.min((route.x.length - 1) * route.step, Math.max(0, start)));
   const track = new Builder(), fine = new Builder(), land = new Builder(), real = new Builder();
-  const { lines } = town;
+  const { lines, clear, water } = town;
+  /** 横位置 x・区画の中の位置 z に、線路の高さから low〜high の物を置くと車両に当たるか。 */
+  const hits = (x, z, low, high, radius) => { const p = clear.at(start + z, x); return clear.hit(p.x, p.z, p.h + low, p.h + high, radius); };
   const crossings = town.crossings.filter((s) => s > start - 5 && s < end + 5).map((s) => s - start);
   const atCrossing = (z) => crossings.some((c) => Math.abs(c - z) < 4.5);
   const low = (z) => lines.at(lines.right, start + z), high = (z) => lines.at(lines.left, start + z);
@@ -434,7 +445,7 @@ function buildChunk(town, index) {
     track.ribbon(-0.6, 0.33, 0, run, (z) => high(z) + 2.3, (z) => low(z) - 2.3, "#8b8781", { kind: "ballast" });
     lay(() => 0, 0, run);
     lay((z) => lines.downAt(start + z), 0, run);
-    for (const e of lines.extras) {
+    for (const e of lines.sidings) {
       const from = Math.max(0, e.s[0] - start), to = Math.min(run, e.s.at(-1) - start);
       if (to - from > 1) lay((z) => lines.extraAt(e, Math.min(e.s.at(-1), Math.max(e.s[0], start + z))) ?? 0, from, to);
     }
@@ -447,17 +458,24 @@ function buildChunk(town, index) {
     const width = left - right;
     if (h > 5.5) {
       track.ribbon(-1.7, 1.12, z - 2.5, z + 2.5, (t) => l(t) + 0.25, (t) => r(t) - 0.25, "#b3b6b8", { under: true });
-      if (z % 10 === 2.5) for (let k = 0, n = Math.max(2, Math.round(width / 7)); k < n; k++) land.box(right + 2.2 + ((width - 4.4) * k) / (n - 1), GROUND, z, 1.1, h - 1, 1.1, "#a9a7a0");
+      if (z % 10 === 2.5) for (let k = 0, n = Math.max(2, Math.round(width / 7)); k < n; k++) {
+        const x = right + 2.2 + ((width - 4.4) * k) / (n - 1);
+        if (hits(x, z, GROUND - h, -1.6, 2.2)) continue; // 下を通る線路の上には立てない
+        const p = clear.at(start + z, x), foot = water.at(p.x, p.z) ? DEEP : 0; // 川の中では水底から立てる
+        land.box(x, GROUND - foot, z, 1.1, h - 1 + foot, 1.1, "#a9a7a0");
+      }
     } else if (h > 0.3) {
       track.ribbon(-h - 0.7, h + 0.13, z - 2.5, z + 2.5, (t) => l(t) + 0.25, (t) => r(t) - 0.25, "#a9adb0");
     }
+    // 川を渡る所は橋げたで支える
+    if (h <= 0.3 && [-2.5, 0, 2.5].some((dz) => [0, lines.downAt(start + z)].some((d) => { const p = clear.at(start + z + dz, d); return water.at(p.x, p.z); }))) track.ribbon(-1.25, 0.66, z - 2.5, z + 2.5, (t) => high(t) + 2.3, (t) => low(t) - 2.3, "#6f7f7c", { under: true, caps: true });
     if (atCrossing(z)) continue;
     for (const [x, at] of [[left, l], [right, r]]) {
       const open = station?.platforms.some((p) => {
         const s = start + z - station.middle, edge = lines.edge(x === left ? p.left : p.right, start + z);
         return s > p.from - 3 && s < p.to + 3 && Math.abs(edge - x) < 0.6;
       });
-      if (open) continue;
+      if (open || [-2.5, -1.25, 0, 1.25, 2.5].some((dz) => hits(at(z + dz), z + dz, -0.6, 1.1, 1.55))) continue;
       if (h > 0.3) track.ribbon(-0.6, 1.7, z - 2.5, z + 2.5, (t) => at(t) + 0.09, (t) => at(t) - 0.09, "#c0c4c6");
       else {
         for (const y of [0, 0.6]) fine.ribbon(y, 0.06, z - 2.5, z + 2.5, (t) => at(t) + 0.025, (t) => at(t) - 0.025, "#d8dbdb");
@@ -475,18 +493,19 @@ function buildChunk(town, index) {
   // 架線柱
   if (!atCrossing(2) && run > 2 && !lines.covered(start + 2)) {
     const { left, right } = lines.bounds(start + 2);
-    for (const x of [left, right]) track.box(x, -0.6, 2, 0.26, 7.6, 0.26, "#9da3a4");
+    for (const x of [left, right]) if (!hits(x, 2, -0.6, 7, 1.6)) track.box(x, -0.6, 2, 0.26, 7.6, 0.26, "#9da3a4");
     track.box((left + right) / 2, 6.5, 2, left - right, 0.26, 0.26, "#9da3a4");
-    const wires = [0, lines.downAt(start + 2), ...lines.extras.map((e) => lines.extraAt(e, start + 2)).filter((v) => v !== null)];
+    const wires = [0, lines.downAt(start + 2), ...lines.sidings.map((e) => lines.extraAt(e, start + 2)).filter((v) => v !== null)];
     for (const x of wires) track.box(x, 5.7, 2, 0.08, 0.9, 0.08, "#7d8485");
   }
 
   // 建物。データの無い区画だけ自動生成する
   const list = town.buildings[index] ?? [];
-  realBuildings(real, rng, list);
+  realBuildings(real, rng, list, town.clear, origin);
   let made = 0;
   const filler = new Builder();
   const blocked = (x, z, w, length) => {
+    for (let a = -w / 2 - 1; a <= w / 2 + 1; a += 2) for (let c = -length / 2; c <= length / 2; c += 2) if (hits(x + a, z + c, -1, 40, 2.6)) return true;
     for (const dx of [-0.5, 0, 0.5]) {
       for (const dz of [-0.5, 0, 0.5]) {
         const p = route.at(start + z + dz * length), angle = route.angle(start + z + dz * length), d = x + dx * w;
@@ -601,8 +620,8 @@ function dispose(group) {
 
 export class Town {
   /** world: 街を入れるグループ。stations: [{ name, at, middle }]（at は停止位置の距離程） */
-  constructor(world, route, buildings, lines, land, buildStation) {
-    Object.assign(this, { world, route, buildings, lines, stations: lines.stations, land, buildStation, gaps: route.gaps, chunks: new Map(), platforms: new Map() });
+  constructor(world, route, buildings, lines, land, buildStation, clear, water) {
+    Object.assign(this, { world, route, buildings, lines, clear, water, stations: lines.stations, land, buildStation, gaps: route.gaps, chunks: new Map(), platforms: new Map() });
     this.crossings = route.crossings;
     this.real = this.made = 0;
     this.minutes = 600; // いまの時刻（0 時からの分）。発車標に使う

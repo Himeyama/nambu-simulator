@@ -1,5 +1,6 @@
 // 地面。全体をアスファルトにし、OpenStreetMap の道路の位置に白線・歩道・横断歩道を描く。
-// 地面どうしは同じ高さなので、奥行きを書かずに renderOrder の順で塗り重ね、最後に奥行きだけを書く。
+// 地面どうしは同じ高さなので、道路などは奥行きを書かずに renderOrder の順で塗り重ねる。
+// 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
 import * as THREE from "three";
 import { detail } from "./surface.js";
 
@@ -99,7 +100,7 @@ class Ribbons {
 
 const CELL = 8;
 export class Ground {
-  constructor(world, { roads, zebras }) {
+  constructor(world, { roads, zebras }, water, clear) {
     this.taken = new Set(); // 車道が通るマス目
     const walks = new Ribbons(), lanes = new Ribbons(), marks = new Ribbons();
     for (const [kind, w, count, oneway, a, b, ...steps] of roads) {
@@ -132,11 +133,12 @@ export class Ground {
     const base = new THREE.Mesh(sheet, paint("base"));
     base.renderOrder = -0.9;
     base.receiveShadow = true;
-    const depth = new THREE.Mesh(sheet, new THREE.MeshBasicMaterial({ colorWrite: false }));
-    depth.renderOrder = -0.3;
+    const depth = new THREE.Mesh(sheet, new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }));
+    depth.renderOrder = -0.85;
     const layers = [base, walks.build("walk", -0.6), lanes.build("road", -0.5), marks.build("zebra", -0.4)];
-    world.add(...layers, depth);
-    this.materials = layers.map((mesh) => mesh.material);
+    const river = water.build((x, z) => this.hasRoad(x, z) || clear.hit(x, z, GROUND, 2, 3.4));
+    world.add(...layers, depth, ...river);
+    this.materials = [...layers, ...river].map((mesh) => mesh.material);
   }
 
   cell(x, z) { return `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; }
