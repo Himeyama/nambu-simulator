@@ -14,6 +14,7 @@ import { doorways, Gates } from "./gates.js?v=27";
 import { Mascon } from "./mascon.js?v=27";
 import { Lots } from "./lots.js?v=27";
 import { Overpasses } from "./overpasses.js?v=27";
+import { People } from "./people.js?v=27";
 import { Post } from "./post.js?v=27";
 import { Props } from "./props.js?v=27";
 import { Rails } from "./rails.js?v=27";
@@ -22,8 +23,10 @@ import { MATERIALS, Town } from "./scenery.js?v=27";
 import { Signals } from "./signals.js?v=27";
 import { Signs } from "./signs.js?v=27";
 import { CHANNELS, Sound } from "./sound.js?v=27";
+import { Site } from "./site.js?v=27";
 import { buildStation } from "./stations.js?v=27";
 import { shadow, Traffic } from "./trains.js?v=27";
+import { Utility } from "./utility.js?v=27";
 import { Water } from "./water.js?v=27";
 import { Yards } from "./yards.js?v=27";
 
@@ -84,6 +87,10 @@ const streetcars = new Cars(world, streets, crossings, { shapes: greens.shapes.c
 others.reset(0);
 light.adopt(...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...grass.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials, ...lots.materials, ...overpasses.materials, ...yards.materials);
 const town = new Town(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain, roofs, overpasses);
+const site = new Site({ route, lines, buildings, roads: roads.roads, props, streets, layout, clear, water, overpasses, lots, crossings, terrain, streetcars, land }); // 人や電柱を立ててよい所
+const people = new People(world, site);
+const utility = new Utility(world, site); // 電柱と電線
+light.adopt(...people.materials, ...utility.materials);
 
 let position = stations[0].at; // 先頭の距離程 (m)
 const UP = new THREE.Vector3(0, 1, 0);
@@ -868,6 +875,8 @@ renderer.setAnimationLoop((now) => {
   rails.update(here, time);
   signals.update(position, [...others.list, { center: position - HALF, way: 1 }]);
   greens.update(route.at(position + 150), SIGHT);
+  people.update(here, town.platforms);
+  utility.update(route.at(position + 100));
   signs.update(position);
   crossings.update(position, dt, [...others.list, { head: position, way: 1 }]);
   streetcars.update(route.at(position + 60), dt, sight()); // 踏切の開閉が決まってから動かす
