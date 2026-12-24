@@ -102,13 +102,49 @@ const plate = (text, { width = 512, height = 128, back = "#16344d", ink = "#fff"
   g.fillStyle = ink; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `bold ${size}px ${GOTHIC}`;
   g.fillText(text, width / 2, height / 2, width - 30);
 }, false), 0.5);
-const numberSign = (number, way) => glowing(picture(640, 160, (g) => {
-  g.fillStyle = "#f7f8f6"; g.fillRect(0, 0, 640, 160);
-  g.fillStyle = "#f2c91c"; g.fillRect(0, 136, 640, 24);
-  g.fillStyle = "#1b1b1b"; g.beginPath(); g.arc(80, 68, 54, 0, 7); g.fill();
-  g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "bold 80px Arial"; g.fillText(number, 80, 96);
-  g.fillStyle = "#1b1b1b"; g.textAlign = "left"; g.font = `bold 50px ${GOTHIC}`; g.fillText("南武線", 156, 62); g.fillText(way, 156, 118, 460);
+/** 案内の矢印。中心 (x, y) から上向き（down なら下向き）に描く。 */
+function arrow(g, x, y, size, down = false) {
+  g.save();
+  g.translate(x, y);
+  if (down) g.scale(1, -1);
+  g.lineWidth = size * 0.17;
+  g.lineJoin = "miter";
+  g.beginPath();
+  g.moveTo(0, size / 2); g.lineTo(0, -size * 0.4);
+  g.moveTo(-size * 0.4, 0); g.lineTo(0, -size * 0.4); g.lineTo(size * 0.4, 0);
+  g.stroke();
+  g.restore();
+}
+// 番線の案内に載せる主な駅。[駅の番号, 駅名, ローマ字]。立川は登戸より先
+const MAJOR = [[-1, "立川", "Tachikawa"], [0, "登戸", "Noborito"], [4, "武蔵溝ノ口", "Musashi-Mizonokuchi"], [7, "武蔵小杉", "Musashi-Kosugi"], [13, "川崎", "Kawasaki"]];
+/** 番線の案内。白地に、矢印・ラインカラーの帯・番号・行き先。up は川崎方面。 */
+const numberSign = (number, i, up) => glowing(picture(1024, 256, (g) => {
+  const ahead = up ? MAJOR.filter(([at]) => at > i) : MAJOR.filter(([at]) => at < i).reverse();
+  const names = ahead.map(([, name]) => name), roman = ahead.map(([, , name]) => name);
+  const last = names.length > 3 ? names.splice(-2) : names.splice(-1); // 2行目に書く駅
+  const lines = names.length ? [names.join("・"), `${last.join("・")}方面`] : [`${last[0]}方面`];
+  g.fillStyle = "#f7f8f6"; g.fillRect(0, 0, 1024, 256);
+  g.fillStyle = "#ffd400"; g.fillRect(172, 24, 60, 208);
+  g.fillStyle = g.strokeStyle = "#1b1b1b";
+  arrow(g, 92, 128, 124);
+  g.textAlign = "center"; g.font = "170px Arial"; g.fillText(number, 318, 160, 130);
+  g.textAlign = "left";
+  g.font = `bold 52px ${GOTHIC}`; g.fillText("南武線", 412, 60);
+  g.font = "bold 30px Arial"; g.fillText("Nambu Line", 412, 94);
+  g.font = `bold 52px ${GOTHIC}`; lines.forEach((text, k) => g.fillText(text, 412, 148 + k * 54, 596));
+  const tail = roman.pop();
+  g.font = "bold 26px Arial"; g.fillText(`for ${roman.length ? `${roman.join(", ")} & ` : ""}${tail}`, 412, lines.length > 1 ? 238 : 190, 596);
 }, false), 0.55);
+/** 出口の案内。黄色地に黒。ratio は板の縦横比。 */
+const exitSign = (ratio, down) => glowing(picture(Math.round(128 * ratio), 128, (g) => {
+  const width = 128 * ratio;
+  g.fillStyle = "#ffd400"; g.fillRect(0, 0, width, 128);
+  g.fillStyle = g.strokeStyle = "#1b1b1b";
+  const left = Math.max(12, (width - 440) / 2); // 広い板では中央に寄せる
+  arrow(g, left + 46, 64, 84, down);
+  g.font = `bold 62px ${GOTHIC}`; g.fillText("出口・改札", left + 108, 70, width - left - 120);
+  g.font = "bold 30px Arial"; g.fillText("Exit / Ticket gates", left + 110, 110, width - left - 122);
+}, false), 0.6);
 const POSTERS = ["#d7e3ea", "#f0d9c4", "#cfe3cf", "#ecd0d6", "#f1ecc9"];
 
 // ---------- 組み立て ----------
@@ -257,7 +293,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
           b.face("pane", [[x(a), TOP + 1.05, a], [x(c), TOP + rise + 1.05, c], [x(c), TOP + rise + 2.6, c], [x(a), TOP + 1.05, a], [x(c), TOP + rise + 2.6, c], [x(a), TOP + 2.6, a]], [side, 0, 0], null, "#ffffff");
         }
         slab(b, [cx(foot) - half - 0.2, TOP + 3.2, foot], [cx(head) - half - 0.2, TOP + rise + 2.65, head], [cx(head) + half + 0.2, TOP + rise + 2.65, head], [cx(foot) + half + 0.2, TOP + 3.2, foot], "#dfe3e1", "ribs", 0.1, [[0, 0], [0, 40], [2, 40], [2, 0]]);
-        b.box(cx(foot), TOP + 2.75, foot, half * 2 + 0.2, 0.42, 0.1, "#16344d");
+        b.box(cx(foot), TOP + 2.75, foot, half * 2 + 0.2, 0.42, 0.1, "#2c3032");
       } else {
         // 高架下へ降りる口。黒い開口と、三方の腰壁
         const m = (foot + head) / 2;
@@ -265,9 +301,9 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         for (let i = 0; i < 6; i++) b.box(cx(m), TOP + 0.034, foot + dir * (0.4 + i * 0.4), half * 2 - 0.3, 0.004, 0.24, ["#9b9a95", "#84837f", "#6b6b68", "#52524f", "#3b3b3a", "#292a2a"][i]);
         for (const side of [-1, 1]) b.box(cx(m) + side * half, TOP, m, 0.1, 1.15, span, "#dfe3e2");
         b.box(cx(head), TOP, head, half * 2, 1.15, 0.1, "#dfe3e2");
-        b.box(cx(foot), TOP + 2.6, foot, half * 2 + 0.2, 0.42, 0.1, "#16344d");
+        b.box(cx(foot), TOP + 2.6, foot, half * 2 + 0.2, 0.42, 0.1, "#2c3032");
       }
-      const exit = own(plate(way > 0 ? "↑ 出口・改札" : "↓ 出口・改札", { height: 84, size: 50 }));
+      const exit = own(exitSign((half * 2) / 0.4, way < 0));
       put(exit, half * 2, 0.4, cx(foot), TOP + (way > 0 ? 2.96 : 2.81), foot - dir * 0.07, dir > 0 ? "z-" : "z+");
     }
 
@@ -299,7 +335,8 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       const over = (z) => edge(z) + inward * Math.min(1.9, wide(z) * 0.36);
       const roofed = (z) => under(z) || p.roofs.some(([a, c]) => z > a + 1 && z < c - 1);
       const list = way === "川崎方面" ? (station.name === "川崎" ? coming(lines.timetable, "立川") : coming(lines.ups, "川崎")) : coming(lines.timetable, "立川");
-      const board = own(departures(number, way, list)), sign = own(numberSign(number, way));
+      const up = way === "川崎方面" && station.name !== "川崎"; // 川崎では、どの番線も立川方面へ折り返す
+      const board = own(departures(number, up ? way : station.i === 0 || station.name === "川崎" ? "立川方面" : "登戸・立川方面", list)), sign = own(numberSign(number, station.i, up));
       const names = [own(stationSign(station.name, before, next, "right")), own(stationSign(station.name, next, before, "left"))];
       for (const z of [-34, 26]) {
         if (!roofed(z) || onStairs(z, 1) || z < p.from + 4 || z > p.to - 4) continue;

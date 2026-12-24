@@ -18,7 +18,7 @@ import { MATERIALS, Town } from "./scenery.js?v=5";
 import { Signals } from "./signals.js?v=1";
 import { Signs } from "./signs.js?v=2";
 import { CHANNELS, Sound } from "./sound.js?v=5";
-import { buildStation } from "./stations.js?v=4";
+import { buildStation } from "./stations.js?v=5";
 import { shadow, Traffic } from "./trains.js?v=2";
 
 const $ = (selector) => document.querySelector(selector);
