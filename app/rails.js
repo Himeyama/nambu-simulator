@@ -68,6 +68,42 @@ function portal(b, [x, y, z, turn]) {
   }
 }
 
+/** ホームの縁に沿う点字ブロックとホームドア。停まる列車の扉の位置に合わせ、10両分を y の高さのホームに立てる。 */
+function gates(b, { pts, stops }, y, inside) {
+  /** 線路に沿って s 進み、横へ d 離れた点。 */
+  const at = (s, d) => {
+    for (let i = 3; ; i += 3) {
+      const [ax, , az, bx, , bz] = pts.slice(i - 3, i + 3), l = Math.hypot(bx - ax, bz - az);
+      if (s > l && i + 3 < pts.length) { s -= l; continue; }
+      const u = [(bx - ax) / l, (bz - az) / l];
+      return [ax + u[0] * s + u[1] * d, y, az + u[1] * s - u[0] * d];
+    }
+  };
+  const HALF = 1; // 開口の幅の半分
+  for (const stop of stops) for (const side of [1, -1]) {
+    /** 縁に平行な帯。s は停止位置の中心から、d は線路の中心からの距離。 */
+    const strip = (from, to, d, half, low, h, tint) => {
+      const line = [at(stop + from, side * d), at(stop + to, side * d)];
+      if (line.every(([x, , z]) => inside(x, z))) along(b, line, half, -half, low, h, tint);
+    };
+    const doors = Array.from({ length: 10 }, (_, car) => [-7.3, -2.45, 2.45, 7.3].map((d) => (car - 4.5) * 20 + d)).flat();
+    doors.forEach((s, i) => {
+      const last = i ? doors[i - 1] + HALF : s - HALF - 1.5;
+      strip(last, s + HALF, 2.75, 0.15, 1.1, 0.012, "#d9b13a"); // 点字ブロック
+      strip(last, s - HALF, 2, 0.1, 1.1, 1.3, "#e9ecec");
+      strip(last + 0.35, s - HALF - 0.35, 2, 0.106, 1.72, 0.5, "#53656d");
+      strip(last, s - HALF, 2, 0.107, 1.42, 0.1, "#f2c91c");
+      strip(s - HALF, s + HALF, 2, 0.05, 1.13, 1.24, "#dfe4e4"); // 閉じた扉
+      strip(s - HALF + 0.12, s - 0.1, 2, 0.054, 1.72, 0.5, "#5f737c");
+      strip(s + 0.1, s + HALF - 0.12, 2, 0.054, 1.72, 0.5, "#5f737c");
+      for (const end of [-HALF, HALF]) {
+        const [x, , z] = at(stop + s + end, side * 2);
+        if (inside(x, z)) b.box(x, y + 1.1, z, 0.22, 1.32, 0.22, "#eef0ef");
+      }
+    });
+  }
+}
+
 // ---------- 車両 ----------
 // [車体, 窓の下の帯, 上の帯, 1両の長さ, 扉の数]
 const LOOKS = {
@@ -205,10 +241,27 @@ export class Rails {
       plate(y - terrain.at(...ring[0]) > 3 ? y - 0.9 : y - 1.4, y + 1.1, "#c4c2ba");
       plate(y + 4.7, y + 4.9, "#dfe3e1");
       // 屋根を支える柱。輪郭の向かい合う点の中ほどに並べる
-      const long = ring.reduce((best, p, i) => { const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return l > best[0] ? [l, p, q] : best; }, [0]);
-      const u = [(long[2][0] - long[1][0]) / long[0], (long[2][1] - long[1][1]) / long[0]], c = ring.reduce((o, p) => [o[0] + p[0] / ring.length, o[1] + p[1] / ring.length], [0, 0]);
+      const c = ring.reduce((o, p) => [o[0] + p[0] / ring.length, o[1] + p[1] / ring.length], [0, 0]);
+      const u = ring.reduce((best, p) => { const l = Math.hypot(p[0] - c[0], p[1] - c[1]); return l > best[2] ? [(p[0] - c[0]) / l, (p[1] - c[1]) / l, l] : best; }, [0, 0, 0]);
+      /** 中心から長手に k 進んだ所の、幅の中ほど。 */
+      const middle = (k) => {
+        const x = c[0] + u[0] * k, z = c[1] + u[1] * k, cuts = ring.flatMap((p, i) => {
+          const q = ring[(i + 1) % ring.length], f = (p[0] - x) * u[0] + (p[1] - z) * u[1], g = (q[0] - x) * u[0] + (q[1] - z) * u[1], t = f / (f - g);
+          return f > 0 === g > 0 ? [] : [(p[0] + (q[0] - p[0]) * t - x) * u[1] - (p[1] + (q[1] - p[1]) * t - z) * u[0]];
+        });
+        const d = (Math.min(...cuts) + Math.max(...cuts)) / 2;
+        return cuts.length ? [x + u[1] * d, z - u[0] * d] : [x, z];
+      };
       const inside = (x, z) => ring.reduce((odd, p, i) => { const q = ring[(i + ring.length - 1) % ring.length]; return (p[1] > z) !== (q[1] > z) && x < ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]) + p[0] ? !odd : odd; }, false);
-      for (let k = -140; k <= 140; k += 10) if (inside(c[0] + u[0] * k, c[1] + u[1] * k) && !clear.hit(c[0] + u[0] * k, c[1] + u[1] * k, y + 1.1, y + 4.7, 1.6)) b.box(c[0] + u[0] * k, y + 1.1, c[1] + u[1] * k, 0.25, 3.6, 0.25, "#7f8b8d");
+      const gated = paths.filter((p) => p.gates);
+      for (const p of gated) gates(b, p, y, inside);
+      const legs = gated.some((p) => p.pts.some((v, i) => i % 3 === 0 && Math.hypot(v - c[0], p.pts[i + 2] - c[1]) < 30)); // 高架の駅は、下からも支える
+      for (let k = -140; k <= 140; k += 10) {
+        const [x, z] = middle(k), foot = floor(x, z) - 0.3;
+        if (!inside(x, z)) continue;
+        if (!clear.hit(x, z, y + 1.1, y + 4.7, 1.6)) b.box(x, y + 1.1, z, 0.25, 3.6, 0.25, "#7f8b8d");
+        if (legs && k % 20 === 0 && !clear.hit(x, z, foot, y - 0.9, 4)) b.box(x, foot, z, 1.2, y - 0.9 - foot, 1.2, "#aaaba6");
+      }
     }
     for (const [x, y, z, turn, side] of poles) {
       if (clear.hit(x, z, y - 0.6, y + 6.7, 1.65)) continue;

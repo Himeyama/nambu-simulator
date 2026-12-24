@@ -6,7 +6,7 @@ import { Buffers } from "./buffers.js?v=27";
 import { Cars } from "./cars.js?v=27";
 import { Clearance } from "./clear.js?v=27";
 import { Crossings } from "./crossings.js?v=27";
-import { Desk } from "./desk.js?v=27";
+import { clockText, Desk, START } from "./desk.js?v=27";
 import { Ground } from "./ground.js?v=27";
 import { Grass } from "./grass.js?v=27";
 import { Lines } from "./lines.js?v=27";
@@ -28,6 +28,7 @@ import { buildStation } from "./stations.js?v=27";
 import { shadow, Traffic } from "./trains.js?v=27";
 import { Utility } from "./utility.js?v=27";
 import { Water } from "./water.js?v=27";
+import { Yards } from "./yards.js?v=27";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -65,14 +66,16 @@ const post = new Post(renderer, scene, camera);
 const world = new THREE.Group();
 scene.add(world);
 const water = new Water(rivers);
-const land = new Ground(world, roads, water, clear, terrain);
+const land = new Ground(world, roads, water, clear, terrain, stations.map(({ middle }) => route.at(middle)));
 const lots = new Lots(world, terrain, route, stations); // 取り壊しの跡地と運動場
 const overpasses = new Overpasses(world, bridges, { route, lines, terrain, water, clear, land }); // 線路をまたぐ高架の道路
 /** (x, z) の地面から low〜high (m) の高さの物が、radius 以内を通る車両に当たるか。 */
 const strikes = (x, z, low, high, radius) => { const y = terrain.at(x, z); return clear.hit(x, z, y + low, y + high, radius); };
 const dry = ([x, z]) => !water.at(x / 10, z / 10) && !strikes(x / 10, z / 10, -0.6, 3, 2.4) && !overpasses.over(x / 10, z / 10, 2) && !lots.has(x / 10, z / 10); // 川と線路の上には木や車を置かない
 const greens = new Props(world, { trees: props.trees.filter(dry), cars: props.cars.filter(dry) }, terrain);
-const grass = new Grass(world, terrain, (x, z) => !land.hasRoad(x, z) && !water.at(x, z) && !strikes(x, z, -0.6, 1, 3.4) && !overpasses.over(x, z) && !lots.has(x, z));
+const grass = new Grass(world, terrain, (x, z) => !land.onRoad(x, z, 0.5) && !water.at(x, z) && !strikes(x, z, -0.6, 1, 3.4) && !overpasses.over(x, z) && !lots.has(x, z));
+const parked = new Set(props.cars.map(([x, z]) => `${Math.round(x / 30)},${Math.round(z / 30)}`)); // 止めてある車のある 3 m のマス目
+const yards = new Yards(world, { route, buildings, lines, terrain }, (x, z) => land.onRoad(x, z, 0.4) || water.at(x, z) || strikes(x, z, -0.6, 2, 3.4) || overpasses.over(x, z, 1.5) || lots.has(x, z) || parked.has(`${Math.round(x / 3)},${Math.round(z / 3)}`)); // 建物の敷地と塀
 const crossings = new Crossings(world, route, lines, roads.roads, clear);
 const gates = new Gates(world, route, lines); // ホームドア
 const buffers = new Buffers(world, route, layout);
@@ -82,7 +85,7 @@ const rails = new Rails(world, { ...layout, tracks: [...layout.tracks, layout.ta
 const others = new Traffic(world, route, lines); // 南武線のほかの列車
 const streetcars = new Cars(world, streets, crossings, { shapes: greens.shapes.cars, paint: greens.paint, trim: greens.trim }, (x, z) => strikes(x, z, -0.6, 1.5, 1.2), terrain, overpasses);
 others.reset(0);
-light.adopt(...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...grass.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials, ...lots.materials, ...overpasses.materials);
+light.adopt(...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...grass.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials, ...lots.materials, ...overpasses.materials, ...yards.materials);
 const town = new Town(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain, roofs, overpasses);
 const site = new Site({ route, lines, buildings, roads: roads.roads, props, streets, layout, clear, water, overpasses, lots, crossings, terrain, streetcars, land }); // 人や電柱を立ててよい所
 const people = new People(world, site);
@@ -120,9 +123,9 @@ function placeCars() {
 }
 
 let message = 0;
-function say(text) {
+function say(text, seconds = 6) {
   $("#message").textContent = text;
-  message = 6;
+  message = seconds;
 }
 
 // ---------- 視点 ----------
@@ -403,8 +406,11 @@ for (const name of Object.keys(MODES)) $(`#${name}`).onclick = () => { openPopup
 const doors = { phase: "waiting", time: 0 };
 const LENGTHS = { opening: [3.2, 1], announce: [1, 2], melody: [0.5, 2], closing: [2.4, 2.4] }; // [音あり, 音なし] の秒数。駅名とメロディーは、音ありなら流し終わるまで待つ
 const ANNOUNCE_MAX = 10; // 読み上げの終わりを検知できないときに打ち切る秒数
+const BEFORE = { announce: [25, 4.4], melody: [2.4, 2.4] }; // [音あり, 音なし] 発車時刻の何秒前に次へ進むか
+const WAIT_MAX = 40; // 早く着きすぎたときは、発車時刻のこの秒数前まで時計を進める
 const FOLLOWING = { opening: "announce", announce: "melody", melody: "closing", closing: "closed" };
 function setDoors(phase) {
+  if (doors.phase === "waiting" && phase === "announce") clock = 0; // 操作が始まるまでの時間は数えない
   doors.phase = phase;
   doors.time = 0;
   if (phase !== "melody") sound.stopMelody();
@@ -435,27 +441,42 @@ function moveDoors(dt) {
   const side = stations[Math.min(next, stations.length - 1)].open === "left" ? 1 : -1;
   for (const open of doorsOf) open(side, doorWidth);
 }
+/** 発車時刻までの秒数。時刻を過ぎたら 0。速いモードでは時刻を待たない。 */
+const untilLeave = () => (mode ? 0 : Math.max(0, desk.plan[next].leave - START - clock));
 function runDoors(dt) {
   if (doors.phase === "closed" || doors.phase === "waiting") return;
   if (next >= stations.length - 1 && arrived && doors.phase !== "opening") return; // 終点では開けたまま
   doors.time += dt;
   if (doors.phase === "closing" && doorWidth > 0) return; // 閉まりきるまでは発車できない
-  if (doors.time > LENGTHS[doors.phase][sound.ready ? 0 : 1] && !stillPlaying()) setDoors(FOLLOWING[doors.phase]);
+  const quiet = sound.ready ? 0 : 1;
+  if (doors.time <= LENGTHS[doors.phase][quiet] || stillPlaying()) return;
+  if (BEFORE[doors.phase]) {
+    clock += Math.max(0, untilLeave() - WAIT_MAX);
+    if (untilLeave() > BEFORE[doors.phase][quiet]) return;
+  }
+  setDoors(FOLLOWING[doors.phase]);
 }
-/** 駅メロの途中で加速側に入れたら、メロディーを切り上げて閉める。 */
+/** 駅メロの途中で加速側に入れたら、メロディーを切り上げて閉める。発車時刻より前には閉めない。 */
 function hurryDoors() {
   if (doors.phase === "closed" || (next >= stations.length - 1 && arrived)) return;
-  if (doors.phase === "announce" && doors.time > 2) setDoors("melody"); // 駅名の案内を切り上げる
+  const early = untilLeave() - BEFORE.melody[0];
+  if (early > 0 && BEFORE[doors.phase] && !run.fresh) say(waitText());
+  else if (early > 0 && BEFORE[doors.phase] && doors.time > 2) { // 走り始めの駅では待たせず、時計のほうを進める
+    clock += early;
+    setDoors("closing");
+  } else if (doors.phase === "announce" && doors.time > 2) setDoors("melody"); // 駅名の案内を切り上げる
   else if (doors.phase === "melody" && doors.time > 2.5) setDoors("closing");
   else say("ドアが閉まると発車します");
 }
 
 // ---------- ATS ----------
 // 制限速度を 1 km/h 超えたら弱く効かせ、制限速度に戻ったらすぐ緩める。
-// 停止信号と停止位置には、そこで止まれる上限の速さ（パターン）を計算し続け、超えたら止まるのに必要な段だけ効かせる。どちらも非常ブレーキは使わない
+// 停止信号と停止位置には、そこで止まれる上限の速さ（パターン）を計算し続ける。
+// 停止信号では、超えたら止まるのに必要な段だけ効かせる。停止位置では、行き過ぎを防ぐだけなので、B8 で手前に止めて運転士に返す。どちらも非常ブレーキは使わない
 const PATTERN_BRAKE = 1; // パターンの減速度 (m/s²)。B8 より少し緩い
 const NOTCH_BRAKE = 4.2 / 8 / 3.6; // ブレーキ1段ぶんの減速度 (m/s²)
-const ats = { off: false, pattern: SPEED_LIMIT, near: false, braking: false, slowing: false, stopping: false, level: 0, slowed: -Infinity };
+const MARGIN = 3; // 停止位置をここまで過ぎるのは許す (m)
+const ats = { off: false, pattern: SPEED_LIMIT, near: false, braking: false, slowing: false, stopping: false, catching: false, level: 0, slowed: -Infinity };
 /** 赤信号までの距離 (m)。手前 12 m で止まるように見込む。赤がなければ Infinity。 */
 function toRed() {
   const signal = signals.nextRed(position);
@@ -463,10 +484,10 @@ function toRed() {
 }
 function watchSpeed() {
   if (ats.off) return;
-  const station = stations[next], red = toRed();
-  const rest = Math.min(station && !arrived ? station.at - position : Infinity, red);
-  const room = rest === red || rest > -5 ? Math.max(0, rest + 1) : Infinity;
-  const stopping = 3.6 * Math.sqrt(2 * PATTERN_BRAKE * room);
+  const rest = arrived ? Infinity : stations[next].at - position, room = Math.max(0, toRed() + 1);
+  const within = (distance) => 3.6 * Math.sqrt(2 * PATTERN_BRAKE * Math.max(0, distance)); // distance (m) で止まれる速さ
+  const toSignal = within(room), toStation = rest > -5 ? within(rest + MARGIN) : Infinity;
+  const stopping = Math.min(toSignal, toStation);
   ats.pattern = Math.min(SPEED_LIMIT, stopping);
 
   const near = speed > 12 && speed > stopping - 5;
@@ -482,25 +503,29 @@ function watchSpeed() {
   } else if (ats.slowing && speed <= SPEED_LIMIT) ats.slowing = false;
   if (ats.slowing) ats.slowed = clock;
 
-  if (!ats.stopping && speed > stopping) {
+  const freed = speed === 0 && notch <= NEUTRAL; // 止まったあとは、力行を切るまで緩めない
+  if (!ats.stopping && speed > toSignal) {
     ats.stopping = true;
     sound.bell(3);
-    say(`ATS-P：${rest === red ? "停止信号" : "停止位置"}に合わせて減速します`);
-  } else if (ats.stopping && (speed < stopping - 5 || (speed === 0 && notch <= NEUTRAL))) { // 止まったあとは、力行を切るまで緩めない
-    ats.stopping = false;
-  }
+    say("ATS-P：停止信号に合わせて減速します");
+  } else if (ats.stopping && (speed < toSignal - 5 || freed)) ats.stopping = false;
+  if (!ats.catching && speed > toStation) {
+    ats.catching = true;
+    sound.bell(3);
+    say("ATS-P：停止位置を行き過ぎないよう、ブレーキをかけます");
+  } else if (ats.catching && ((speed < toStation - 5 && notch < NEUTRAL) || freed)) ats.catching = false; // 自分でブレーキをかけていれば、途中で返す
 
-  ats.braking = ats.slowing || ats.stopping;
+  ats.braking = ats.slowing || ats.stopping || ats.catching;
   const slow = ats.slowing ? Math.ceil(speed - SPEED_LIMIT) + 1 : 0;
   const stop = ats.stopping ? Math.max(4, Math.ceil((speed / 3.6) ** 2 / 2 / Math.max(room, 0.1) / NOTCH_BRAKE)) : 0;
-  ats.level = Math.min(8, Math.max(slow, stop));
+  ats.level = ats.catching ? 8 : Math.min(8, Math.max(slow, stop));
 }
 
 /** ATS を切ると、制限速度と停止信号・停止位置の自動ブレーキが効かなくなる。 */
 function setAts(on, text = on ? "ATS を入れました" : `ATS を切りました。最高 ${TOP_SPEED.off} km/h まで出せます`) {
   mode = null;
   showMode();
-  Object.assign(ats, { off: !on, near: false, braking: false, slowing: false, stopping: false, level: 0, pattern: on ? SPEED_LIMIT : TOP_SPEED.off });
+  Object.assign(ats, { off: !on, near: false, braking: false, slowing: false, stopping: false, catching: false, level: 0, pattern: on ? SPEED_LIMIT : TOP_SPEED.off });
   $("#ats-off").setAttribute("aria-pressed", !on);
   say(text);
 }
@@ -637,6 +662,70 @@ function warnStop() {
   sound.speak("急停車します。ご注意ください。", true);
 }
 
+// ---------- 評価 ----------
+// 駅ごとに、停止位置 40 点・時刻 30 点・ブレーキ 30 点。自動運転と速いモードで走った駅は数えない
+const FULL_MARKS = [40, 30, 30], PASSED = [0, 0, 0];
+/** 1駅ぶんの走りの記録。fresh は、始発や移動した駅からまだ発車していないこと。 */
+const newRun = (fresh = false) => ({ fresh, helped: false, emergency: false, ats: false, braking: false, applied: 0, jolt: 0 });
+let run = newRun(true);
+let marks = []; // 駅ごとの点。通過した駅は 0 点
+const share = (v) => 1 - THREE.MathUtils.clamp(v, 0, 1);
+const total = (list) => list.reduce((sum, v) => sum + v, 0);
+const rank = (score) => `${score >= 90 ? "A" : score >= 75 ? "B" : score >= 60 ? "C" : "D"} ${score}点`;
+function watchRun(before) {
+  if (auto.on || mode) run.helped = true;
+  if (ats.stopping || ats.catching) run.ats = true;
+  if (notch === 0 && before > 0) run.emergency = true;
+  const braking = notch < NEUTRAL;
+  if (braking && !run.braking && speed > 5) run.applied++;
+  run.braking = braking;
+  if (before > 0 && speed === 0) run.jolt = -force / (4.2 / 8); // 止まる瞬間のブレーキの段数
+}
+/** 着いた駅を採点し、画面に出す文を返す。gap は停止位置とのずれ (m)。 */
+function judge(gap) {
+  const late = Math.round(clock + START - desk.plan[next].arrive), much = Math.abs(late);
+  const rough = Math.max(0, run.jolt - 3) * 4 + Math.max(0, run.applied - 2) * 4;
+  const points = [share((gap - 0.5) / 4.5), share((late - 10) / 60), run.emergency || run.ats ? 0 : share(rough / 30)].map((v, i) => Math.round(v * FULL_MARKS[i]));
+  marks.push(points);
+  const span = much < 60 ? `${much}秒` : `${Math.floor(much / 60)}分${much % 60}秒`;
+  const time = much <= 5 ? "定刻" : span + (late > 0 ? "遅れ" : "早着");
+  const brake = run.ats ? "ATS 動作" : run.emergency ? "非常ブレーキ" : run.jolt > 3.5 ? "止まり際が強い" : run.applied > 2 ? "ブレーキの入れ直しが多い" : "なめらか";
+  return `${rank(total(points))}（ずれ ${gap.toFixed(1)} m・${time}・${brake}）`;
+}
+/** 終点での、走り始めてからの平均。採点した駅がなければ空。 */
+function summary() {
+  if (!marks.length) return "";
+  const [place, time, brake] = FULL_MARKS.map((full, i) => Math.round(total(marks.map((m) => m[i])) / marks.length)), passed = marks.filter((m) => m === PASSED).length;
+  return `この運転の評価は ${rank(place + time + brake)}です（${marks.length}駅の平均。停止位置 ${place}/40・時刻 ${time}/30・ブレーキ ${brake}/30${passed ? `・通過 ${passed}駅` : ""}）`;
+}
+
+// ---------- 停車中の案内 ----------
+const waitText = () => `発車時刻 ${clockText(desk.plan[next].leave)} まで待ちます${run.fresh && !auto.on ? "。加速側に入れると、待たずに発車できます" : ""}`;
+let still = 0; // 止まってからの秒数
+/** ほかに出す文がない間、画面に出し続ける案内。なければ空。 */
+function guidance() {
+  if (arrived) {
+    if (next === stations.length - 1) return summary();
+    if (doors.phase === "closed" && ats.braking) return "ATS で止まりました。ハンドルを一度 N に戻すと発車できます";
+    return BEFORE[doors.phase] && untilLeave() > BEFORE.melody[0] ? waitText() : "";
+  }
+  if (still < 1) return "";
+  const { at, name } = stations[next], rest = at - position;
+  if (toRed() < Math.min(30, rest)) return "停止信号で止まっています。信号が変わるまで待ってください";
+  if (auto.on) return "";
+  const go = ats.braking ? "ハンドルを一度 N に戻してから、" : "";
+  if (rest <= 0) return `停止位置を ${(-rest).toFixed(0)} m 行き過ぎました。戻れないので、${go}加速して発車してください（${name}は通過になります）`;
+  if (rest < 200) return `停止位置の ${rest.toFixed(0)} m 手前です。${go}ゆっくり前へ進んでください`;
+  return `駅の間で止まっています。${go}加速して発車してください`;
+}
+function showMessage(dt) {
+  still = speed > 0 ? 0 : still + dt;
+  if ((message -= dt) > 0) return;
+  message = 0;
+  const text = guidance();
+  if ($("#message").textContent !== text) $("#message").textContent = text;
+}
+
 /** 実際に効いている段数。ATS が動作中なら、ハンドルより強いブレーキになる。 */
 const acting = () => (ats.braking ? Math.min(-ats.level, notch - NEUTRAL) : notch - NEUTRAL);
 
@@ -654,24 +743,31 @@ function drive(dt) {
   const before = speed;
   speed = Math.min(Math.max(mode?.top ?? (ats.off ? TOP_SPEED.off : TOP_SPEED.on), before), Math.max(0, speed + (force - drag) * dt));
   position += ((before + speed) / 2 / 3.6) * dt;
+  watchRun(before);
   // 終点の先は車止め。先頭の連結器が当たる所で止まる
   const bumped = position >= route.end - 0.9;
   if (bumped) {
-    if (speed > 0) say("車止めに当たりました");
+    if (speed > 0) {
+      say("車止めに当たりました");
+      run.jolt = 9;
+    }
     position = route.end - 0.9;
     speed = force = 0;
   }
 
-  const station = stations[next];
-  if (!station) return;
+  const station = stations[next], end = next === stations.length - 1;
   const rest = station.at - position;
-  if (!arrived && speed === 0 && (Math.abs(rest) < 5 || bumped)) {
+  if (!arrived && speed === 0 && (Math.abs(rest) < 5 || (end && rest < 0))) { // 終点では、行き過ぎても通過にしない
     arrived = true;
     setDoors("opening");
-    const gap = Math.abs(rest).toFixed(1);
-    say(next === stations.length - 1 ? `終点、${station.name}です（ずれ ${gap} m）` : `${station.name}に到着（ずれ ${gap} m）`);
-  } else if (arrived ? rest < -8 || speed > 8 : rest < -25) {
-    if (!arrived) say(`${station.name}を通過しました`);
+    const gap = Math.abs(rest);
+    say(`${end ? `終点、${station.name}です` : `${station.name}に到着`}${run.helped ? `（ずれ ${gap.toFixed(1)} m）` : `　${judge(gap)}`}`, 8);
+  } else if (!(end && arrived) && (arrived ? rest < -8 || speed > 8 : rest < -25)) {
+    if (!arrived) {
+      say(`${station.name}を通過しました`);
+      if (!run.helped) marks.push(PASSED);
+    }
+    run = newRun();
     arrived = announced = nearing = false;
     next++;
   }
@@ -706,7 +802,11 @@ function warp(index) {
   position = stations[index].at;
   speed = force = 0;
   arrived = true;
-  announced = nearing = ats.braking = ats.slowing = ats.stopping = ats.near = auto.braking = auto.coasting = false;
+  clock = desk.plan[index].arrive - START; // 移った駅の時刻表に合わせる
+  warned = ats.slowed = -Infinity;
+  run = newRun(true);
+  marks = [];
+  announced = nearing = ats.braking = ats.slowing = ats.stopping = ats.catching = ats.near = auto.braking = auto.coasting = false;
   steer(NEUTRAL);
   window.speechSynthesis?.cancel();
   others.reset(index);
@@ -770,6 +870,7 @@ renderer.setAnimationLoop((now) => {
   town.update(position);
   land.update(here);
   overpasses.update(here);
+  yards.update(position);
   grass.update(route.at(position + 40));
   rails.update(here, time);
   signals.update(position, [...others.list, { center: position - HALF, way: 1 }]);
@@ -789,7 +890,7 @@ renderer.setAnimationLoop((now) => {
     const [x, y, z] = views.cab.position;
     camera.position.set(x + Math.sin(position * 0.21) * shake, y + Math.sin(position * 0.5) * shake, z);
   } else controls.update();
-  if (message > 0 && (message -= dt) <= 0) $("#message").textContent = "";
+  showMessage(dt);
   light.update(clock, world.rotation.y);
   showGauges(dt, crossing);
   post.render();
