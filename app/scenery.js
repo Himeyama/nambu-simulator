@@ -2,9 +2,10 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
+import { FRONTS, frontage } from "./fronts.js?v=27";
 import { SIGHT } from "./light.js?v=27";
 import { ballast, plain, steel, wall } from "./surface.js?v=27";
-import { SKINS, lefront, toshiba } from "./towers.js?v=27";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=27";
 import { DEEP } from "./water.js?v=27";
 
 export const CHUNK = 50; // 1区画の長さ (m)
@@ -28,16 +29,16 @@ const pick = (rng, list) => list[Math.floor(rng() * list.length)];
 const range = (rng, lo, hi) => lo + rng() * (hi - lo);
 
 // 壁の絵と、窓の所だけ黒い「つや」の絵。1枚が「1階分 × 1部屋分」で、白地に建物ごとの色を掛ける
-function wallTexture(draw) {
+function wallTexture(draw, size = 128) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
+  canvas.width = canvas.height = size;
   const g = canvas.getContext("2d");
   g.fillStyle = "#fff";
-  g.fillRect(0, 0, 128, 128);
+  g.fillRect(0, 0, size, size);
   draw(g);
   const gloss = document.createElement("canvas");
-  gloss.width = gloss.height = 128;
-  const pixels = g.getImageData(0, 0, 128, 128);
+  gloss.width = gloss.height = size;
+  const pixels = g.getImageData(0, 0, size, size);
   for (let i = 0; i < pixels.data.length; i += 4) pixels.data.fill(pixels.data[i] < 0x68 ? 20 : 255, i, i + 3);
   gloss.getContext("2d").putImageData(pixels, 0, 0);
   return [canvas, gloss].map((image) => {
@@ -91,6 +92,15 @@ const WALLS = {
     rect(g, "#3b4952", 39, 39, 24, 44);
     rect(g, "#4d5d67", 66, 39, 23, 44);
   }),
+  /** 倉庫や工場。縦に継ぎ目の並ぶ板と、上の方の小さな窓。 */
+  shed: wallTexture((g) => {
+    for (let x = 0; x < 128; x += 8) rect(g, "#dcdedd", x, 0, 2, 128);
+    rect(g, "#b3b7b6", 0, 0, 128, 3);
+    rect(g, "#c3c7c6", 0, 0, 3, 128);
+    rect(g, "#e9ebea", 34, 20, 60, 26);
+    for (const x of [37, 65]) rect(g, "#4b5a62", x, 23, 26, 20);
+  }),
+  front: wallTexture(FRONTS, 1024), // 1階だけの絵。fronts.js で作る
 };
 export const MATERIALS = { plain: plain(), ballast: ballast(), steel: steel() };
 for (const [name, [map, mask]] of Object.entries(WALLS)) MATERIALS[name] = wall(map, mask);
@@ -164,9 +174,9 @@ export class Builder {
   }
 
   /** 実在の建物。ring は上から見て反時計回りの輪郭。 */
-  building(ring, height, { wall, roof, kind, bay, peak }) {
-    const floors = Math.max(1, Math.round(height / bay[1]));
-    const top = GROUND + height;
+  building(ring, height, { wall, roof, kind, bay, peak, low = 0, front }) {
+    const floors = Math.max(1, Math.round((height - low) / bay[1])), foot = GROUND + low;
+    const top = GROUND + height, story = foot + (height - low) / floors;
     let turns = 0;
     ring.forEach((p, i) => {
       const q = ring[(i + 1) % ring.length], r = ring[(i + 2) % ring.length];
@@ -174,8 +184,10 @@ export class Builder {
       if (dx * (r[1] - q[1]) - dz * (r[0] - q[0]) > 0) turns++; // へこんだ角
       const count = Math.round(length / bay[0]);
       const u = count || 0.01, v = count ? floors : 0.01;
-      const a = [p[0], GROUND, p[1]], b = [q[0], GROUND, q[1]], c = [q[0], top, q[1]], d = [p[0], top, p[1]];
-      this.face(count ? kind : "plain", [a, b, c, a, c, d], [-dz / length, 0, dx / length], [[0, 0], [u, 0], [u, v], [0, 0], [u, v], [0, v]], wall);
+      const under = count > 0 && front?.(this, i, count, foot, story, wall) ? 1 : 0, y = under ? story : foot; // 1階を別に描いた壁は、2階から上だけ
+      if (under === floors) return;
+      const a = [p[0], y, p[1]], b = [q[0], y, q[1]], c = [q[0], top, q[1]], d = [p[0], top, p[1]];
+      this.face(count ? kind : "plain", [a, b, c, a, c, d], [-dz / length, 0, dx / length], [[0, under], [u, under], [u, v], [0, under], [u, v], [0, v]], wall);
     });
     if (peak && turns === 0) {
       // 角錐形の屋根をのせる（屋根の形はデータに無いので見た目だけのもの）
@@ -188,7 +200,7 @@ export class Builder {
       });
     } else {
       // 平らな屋根は、壁の上端より少し下げて縁を残す
-      const rim = height > 5 ? 0.55 : 0;
+      const rim = height - low > 5 ? 0.55 : 0;
       if (rim) ring.forEach((p, i) => {
         const q = ring[(i + 1) % ring.length], dx = q[0] - p[0], dz = q[1] - p[1], length = Math.hypot(dx, dz);
         const a = [p[0], top - rim, p[1]], b = [q[0], top - rim, q[1]], c = [q[0], top, q[1]], d = [p[0], top, p[1]];
@@ -197,6 +209,7 @@ export class Builder {
       const contour = ring.map(([x, z]) => new THREE.Vector2(x, -z));
       for (const face of THREE.ShapeUtils.triangulateShape(contour, [])) {
         this.face("plain", face.map((i) => [ring[i][0], top - rim, ring[i][1]]), [0, 1, 0], null, roof);
+        if (low) this.face("plain", face.toReversed().map((i) => [ring[i][0], foot, ring[i][1]]), [0, -1, 0], null, "#a9aba7");
       }
     }
     return turns === 0;
@@ -363,19 +376,30 @@ const ZONES = [
 ];
 
 // 建物の種類ごとの見た目。番号は scripts/build_route.py と同じ
+// front は、線路に近い建物の1階の絵の組（fronts.js）
 const LOOKS = [
-  { kind: "house", bay: [3.6, 2.8], walls: HOUSE_WALLS, roofs: HOUSE_ROOFS },
-  { kind: "apartment", bay: [3.2, 3], walls: APARTMENT_WALLS, roofs: ["#aaa9a4", "#b9b6ae", "#9b9d9c"] },
-  { kind: "office", bay: [3.4, 3.6], walls: OFFICE_WALLS, roofs: ["#a9adae", "#bdbbb4", "#8f9596"] },
-  { kind: "plain", bay: [6, 5], walls: ["#b9c2c4", "#c9c6bb", "#a3b1b8", "#d4d3cc"], roofs: ["#7f8c93", "#8f8b82", "#6d7f86"] },
-  { kind: "office", bay: [4, 3.7], walls: ["#e6dfcf", "#d9d3c5", "#e9e8e3"], roofs: ["#a9a79f", "#94999a"] },
+  { kind: "house", bay: [3.6, 2.8], walls: HOUSE_WALLS, roofs: HOUSE_ROOFS, front: "house" },
+  { kind: "apartment", bay: [3.2, 3], walls: APARTMENT_WALLS, roofs: ["#aaa9a4", "#b9b6ae", "#9b9d9c"], front: "apartment" },
+  { kind: "office", bay: [3.4, 3.6], walls: OFFICE_WALLS, roofs: ["#a9adae", "#bdbbb4", "#8f9596"], front: "office" },
+  { kind: "shed", bay: [6, 5], walls: ["#b9c2c4", "#c9c6bb", "#a3b1b8", "#d4d3cc"], roofs: ["#7f8c93", "#8f8b82", "#6d7f86"], front: "shed" }, // 倉庫や工場
+  { kind: "office", bay: [4, 3.7], walls: ["#e6dfcf", "#d9d3c5", "#e9e8e3"], roofs: ["#a9a79f", "#94999a"], front: "office" },
   { kind: "glass", bay: [3, 4.3], walls: ["#ffffff"], roofs: ["#a5abad"] }, // ガラス張りの高層ビル
-  { kind: "ribbon", bay: [3.2, 4.2], walls: ["#eef0ef"], roofs: ["#a9adae"] }, // 横長の窓が並ぶ事業所
-  { kind: "office", bay: [7, 5.5], walls: ["#e8e3d8"], roofs: ["#b9bcba"] }, // 商業施設
+  { kind: "ribbon", bay: [3.2, 4.2], walls: ["#eef0ef"], roofs: ["#a9adae"], front: "office" }, // 横長の窓が並ぶ事業所
+  { kind: "office", bay: [7, 5.5], walls: ["#e8e3d8"], roofs: ["#b9bcba"], front: "shop" }, // 商業施設
   { build: headquarters }, // 富士通本社
   { build: toshiba }, // ラゾーナ川崎の隣の、東芝のビル
   { build: lefront }, // 川崎ルフロン
+  { build: tamagawa }, // 向河原の NEC玉川ソリューションセンター
 ];
+const PLAIN = { ...LOOKS[3], kind: "plain", front: null }; // 煙突のような細い塔
+const SLAB = { ...PLAIN, walls: ["#c9cdca"], roofs: ["#b9bdba"] }; // デッキの床と屋根
+
+/** 種類3は、用途の分からない建物も含む。高くて広いものは事業所、細いものは塔とみなす。 */
+function lookOf(type, height, area) {
+  if (type !== 3) return LOOKS[type];
+  if (height > 2.2 * Math.sqrt(area)) return PLAIN;
+  return height < 18 || area < 180 ? LOOKS[3] : { ...LOOKS[area > 2000 ? 6 : 2], walls: LOOKS[3].walls };
+}
 
 /** 富士通本社。角の丸い淡い藤色の壁に、18階分の帯のような窓が回り、上に窓のない幅広の壁が載る。 */
 function headquarters(b, corners, height) {
@@ -411,16 +435,24 @@ const onTrack = (clear, ring, x, z, low, top) => ring.some((p, i) => {
   return false;
 });
 
-function realBuildings(b, rng, list, clear, origin, terrain, tops) {
-  for (const [index, [type, size, ...steps]] of list.entries()) {
-    const height = size / 10, look = LOOKS[type];
+const NEAR = 60; // 1階を作り込むのは、線路からこの距離までの建物 (m)
+const DOWNTOWN = 350; // 駅からこの距離までの事務所は、1階を店にする (m)
+
+function realBuildings(b, rng, list, { clear, terrain, land, route, stations }, origin, tops, start) {
+  const track = [0, 25, 50].map((d) => route.at(start + d)).map((p) => [p.x - origin.x, p.z - origin.z]), downtown = stations.some((s) => Math.abs(s.middle - start) < DOWNTOWN);
+  const road = (x, z) => land.hasRoad(origin.x + x, origin.z + z);
+  let last = null; // 1つ前の建物の見た目
+  for (const [index, [code, size, ...steps]] of list.entries()) {
+    const type = code % 100, low = Math.floor(code / 100) / 10, height = size / 10; // low は、道をまたぐ建物の床の下の高さ (scripts/clear_roads.py)
     const ring = [];
     let x = 0, z = 0;
     for (let i = 0; i < steps.length; i += 2) ring.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);
+    const area = Math.abs(ring.reduce((n, p, i) => { const q = ring[(i + 1) % ring.length]; return n + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+    const look = low && height - low < 2 ? SLAB : lookOf(type, height, area);
     // 坂では、建物の周りの平均の高さに床を合わせ、低い側は基礎を地面まで伸ばす
     const feet = ring.map(([px, pz]) => terrain.at(origin.x + px, origin.z + pz)), base = feet.reduce((a, v) => a + v) / feet.length, drop = base - Math.min(...feet);
-    if (onTrack(clear, ring, origin.x, origin.z, GROUND + base, GROUND + base + height)) continue;
-    if (drop > 0.03) ring.forEach((p, i) => {
+    if (onTrack(clear, ring, origin.x, origin.z, GROUND + base + low, GROUND + base + height)) continue;
+    if (drop > 0.03 && !low) ring.forEach((p, i) => {
       const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, low = GROUND - drop - 0.2;
       b.face("plain", [[p[0], low, p[1]], [q[0], low, q[1]], [q[0], GROUND, q[1]], [p[0], low, p[1]], [q[0], GROUND, q[1]], [p[0], GROUND, p[1]]], [-(q[1] - p[1]) / l, 0, (q[0] - p[0]) / l], null, "#a7a49c");
     });
@@ -429,14 +461,31 @@ function realBuildings(b, rng, list, clear, origin, terrain, tops) {
       b.settle(base);
       continue;
     }
-    const peak = type === 0 && ring.length <= 8 && height < 11 && rng() < 0.8 ? range(rng, 1.1, 1.8) : 0;
-    const simple = b.building(ring, Math.max(2.4, height - peak), { ...look, wall: pick(rng, look.walls), roof: tops?.[index] || pick(rng, look.roofs), peak }); // tops は、航空写真から取った屋根の色
-    if (simple && !peak && height > 12) {
+    const near = ring.some((p) => track.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < NEAR));
+    const set = low || !(near || look.front === "shed") ? null : look.front === "office" && type === 2 && downtown ? "shop" : look.front;
+    const peak = type === 0 && !low && ring.length <= 8 && height < 11 && rng() < 0.8 ? range(rng, 1.1, 1.8) : 0;
+    // 道で切り分けた建物は、続けて並んでいる。同じ色にそろえる
+    const [wall, roof] = low && last?.type === type && last.size === size ? last.tints : [pick(rng, look.walls), tops?.[index] || pick(rng, look.roofs)]; // tops は、航空写真から取った屋根の色
+    last = { type, size, tints: [wall, roof] };
+    const simple = b.building(ring, Math.max(2.4, height - peak), { ...look, wall, roof, peak, low, front: set && frontage(set, ring, look.bay[0], road, rng) });
+    if (simple && !peak && !low && height > 12) {
       const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length, cz = ring.reduce((n, p) => n + p[1], 0) / ring.length;
       b.box(cx, GROUND + height - 0.55, cz, 3, 2.8, 3, "#c9cac6"); // 屋上の設備
     }
+    if (look === SLAB) posts(b, ring, low, (x, z) => road(x, z) || clear.hit(origin.x + x, origin.z + z, GROUND + base, GROUND + base + low, 2.2));
     b.settle(base);
   }
+}
+
+/** 宙に浮いた床や屋根を支える柱。車道と線路は避ける。 */
+function posts(b, ring, low, blocked) {
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz), n = Math.round(l / 9);
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n, x = p[0] + dx * t + (dz / l) * 0.5, z = p[1] + dz * t - (dx / l) * 0.5;
+      if (!blocked(x, z)) b.box(x, GROUND - 0.5, z, 0.34, low + 0.5, 0.34, "#a9adab");
+    }
+  });
 }
 
 function buildChunk(town, index) {
@@ -572,7 +621,7 @@ function buildChunk(town, index) {
 
   // 建物。データの無い区画だけ自動生成する
   const list = town.buildings[index] ?? [];
-  realBuildings(real, rng, list, town.clear, origin, town.terrain, town.roofs[index]);
+  realBuildings(real, rng, list, town, origin, town.roofs[index], start);
   let made = 0;
   const filler = new Builder();
   const blocked = (x, z, w, length) => {
