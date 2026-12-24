@@ -9,6 +9,29 @@ export const NOISE = `
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
   }`;
 
+/** 地面の色。道路のアスファルト、敷地（種類 kind ごとの色とざらつき）、草地。kind は 0〜1、レンガ敷きは 2。 */
+export const SOIL = `
+  // 原点から遠いと、細かい模様が計算の誤差で縞になるので、80 m ごとに繰り返す
+  vec2 fold(vec2 place) { return mod(place, 80.0); }
+  float grains(vec2 place, float depth) {
+    return mix(0.5, noise(fold(place) * 9.0) * 0.5 + noise(fold(place) * 31.0) * 0.5, smoothstep(60.0, 8.0, depth));
+  }
+  float stains(vec2 place) { return noise(place * 0.11) * 0.5 + noise(place * 0.6) * 0.3 + noise(place * 0.023) * 0.2; }
+  vec3 asphalt(vec2 place, float depth) { return vec3(0.062, 0.062, 0.064) * (0.56 + 0.5 * stains(place) + 0.4 * grains(place, depth)); }
+  vec4 tone(float kind) {
+    if (kind < 0.38) return vec4(0.128, 0.125, 0.120, 0.5);  // 古びた舗装
+    if (kind < 0.66) return vec4(0.225, 0.215, 0.195, 0.3);  // コンクリート
+    if (kind < 0.86) return vec4(0.200, 0.182, 0.152, 1.1);  // 砂利
+    if (kind < 1.5) return vec4(0.158, 0.126, 0.092, 0.7);   // 土
+    return vec4(0.215, 0.150, 0.118, 0.3);                   // レンガ敷き
+  }
+  vec3 yard(vec4 look, vec2 place, float depth) { return look.rgb * (1.0 + 0.7 * (stains(place) - 0.5) + look.a * (grains(place, depth) - 0.5)); }
+  vec3 meadow(vec2 place) {
+    return mix(vec3(0.062, 0.088, 0.026), vec3(0.17, 0.165, 0.068), noise(place * 0.045) * 0.6 + noise(fold(place) * 3.1) * 0.4);
+  }`;
+/** 地面には、周りの壁や空から回り込む光を足し、日陰が黒くつぶれないようにする。 */
+export const BOUNCE = "reflectedLight.indirectDiffuse *= 1.7;";
+
 /** 頂点の座標を渡し（foot があれば、高さはその足元の地面から測る）、色を決める GLSL (paint) と、間接光を弱める GLSL (shade) を差し込む。 */
 export function detail(material, name, { head = "", vertex = "", tail = "", pars = "", paint = "", shade = "" }) {
   material.onBeforeCompile = (shader) => {
