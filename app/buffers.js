@@ -67,6 +67,20 @@ export class Buffers {
       place.add(wall);
     }
     world.add(this.group);
+    // 側線の行き止まり
+    const spot = new THREE.Object3D();
+    for (const [geometry, material] of [[frame, body], [light, lamp]]) {
+      const mesh = new THREE.InstancedMesh(geometry, material, lines.stops.length);
+      lines.stops.forEach(([x, y, z, turn], i) => {
+        spot.position.set(x, y, z);
+        spot.rotation.y = turn / 1000;
+        spot.updateMatrix();
+        mesh.setMatrixAt(i, spot.matrix);
+      });
+      mesh.castShadow = mesh.receiveShadow = material === body;
+      mesh.frustumCulled = false;
+      world.add(mesh);
+    }
   }
 
   update(position) { this.group.visible = this.end - position < SHOWN; }

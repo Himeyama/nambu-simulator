@@ -1,5 +1,5 @@
 // 上り線（横位置 0）に対する、下り線・側線の横位置。左が正。5 m ごとの値を補間する。
-import { STATIONS } from "./stations-data.js?v=3";
+import { STATIONS } from "./stations-data.js?v=4";
 
 export const SPREAD = 2.95; // 端の線路の中心から、架線柱や柵まで
 
@@ -42,7 +42,7 @@ export class Lines {
       const moves = list.map((s) => {
         const d = this.extraAt(e, s);
         for (const t of this.stations) for (const p of t.platforms) {
-          if (s < t.middle + p.from - STEP || s > t.middle + p.to + STEP) continue;
+          if (s < t.middle + p.from - 2 || s > t.middle + p.to + 2) continue;
           const left = this.edge(p.left, s), right = this.edge(p.right, s);
           if (d > left + GAP - 0.05 || d < right - GAP + 0.05) continue;
           const to = d > left ? left + GAP : d < right ? right - GAP : null;
@@ -75,6 +75,7 @@ export class Lines {
   edge(spec, s) {
     if (typeof spec === "number") return spec;
     const [kind, a, b] = spec;
+    if (kind === "within") return this.extras.reduce((n, e) => { const v = this.extraAt(e, s); return v !== null && Math.abs(v - a) < 2 ? Math.max(n, v + b) : n; }, a);
     return kind === "up" ? a : kind === "down" ? this.downAt(s) + a : this.nearest(s, a) + b;
   }
 

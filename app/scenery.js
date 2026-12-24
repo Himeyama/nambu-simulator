@@ -425,8 +425,12 @@ function buildChunk(town, index) {
   const { lines, clear, water } = town;
   /** 横位置 x・区画の中の位置 z に、線路の高さから low〜high の物を置くと車両に当たるか。 */
   const hits = (x, z, low, high, radius) => { const p = clear.at(start + z, x); return clear.hit(p.x, p.z, p.h + low, p.h + high, radius); };
-  const crossings = town.crossings.filter((s) => s > start - 5 && s < end + 5).map((s) => s - start);
-  const atCrossing = (z) => crossings.some((c) => Math.abs(c - z) < 4.5);
+  const crossings = town.crossings.filter(({ s }) => s > start - 25 && s < end + 25).map((c) => ({ ...c, at: c.s - start }));
+  /** 横位置 x・区画の中の位置 z が、踏切の道の中か。道は斜めのこともある。 */
+  const atCrossing = (z, x) => crossings.some((c) => {
+    const t = (c.middle + c.half - x) / (2 * c.half), edge = (k) => c.at + c.spans[0][k] + (c.spans[1][k] - c.spans[0][k]) * t;
+    return z > edge(0) - 0.9 && z < edge(1) + 0.9;
+  });
   const low = (z) => lines.at(lines.right, start + z), high = (z) => lines.at(lines.left, start + z);
 
   // 線路。車止めの少し先で終わる
@@ -469,8 +473,8 @@ function buildChunk(town, index) {
     }
     // 川を渡る所は橋げたで支える
     if (h <= 0.3 && [-2.5, 0, 2.5].some((dz) => [0, lines.downAt(start + z)].some((d) => { const p = clear.at(start + z + dz, d); return water.at(p.x, p.z); }))) track.ribbon(-1.25, 0.66, z - 2.5, z + 2.5, (t) => high(t) + 2.3, (t) => low(t) - 2.3, "#6f7f7c", { under: true, caps: true });
-    if (atCrossing(z)) continue;
     for (const [x, at] of [[left, l], [right, r]]) {
+      if ([-2.5, -1.25, 0, 1.25, 2.5].some((dz) => atCrossing(z + dz, at(z + dz)))) continue;
       const open = station?.platforms.some((p) => {
         const s = start + z - station.middle, edge = lines.edge(x === left ? p.left : p.right, start + z);
         return s > p.from - 3 && s < p.to + 3 && Math.abs(edge - x) < 0.6;
@@ -486,13 +490,22 @@ function buildChunk(town, index) {
 
   // 踏切の路面。警報機と遮断機は crossings.js で作る
   for (const c of crossings) {
-    if (c < 0 || c >= CHUNK) continue;
-    track.ribbon(-0.14, 0.12, c - 3.2, c + 3.2, (z) => high(z) + 3.9, (z) => low(z) - 3.9, "#46494c", { caps: true });
+    if (c.at < 0 || c.at >= CHUNK) continue;
+    // 斜めに渡る道は、舗装も斜めにする。両端の線 from・to は、左右の端での位置を結んだもの
+    const edges = [0, 1].map((k) => ({ middle: c.at + (c.spans[0][k] + c.spans[1][k]) / 2, lean: (c.spans[0][k] - c.spans[1][k]) / (2 * c.half) }));
+    const top = (z) => Math.max(high(z) + 3.9, c.middle + c.half + 0.4), bottom = (z) => Math.min(low(z) - 3.9, c.middle - c.half - 0.4);
+    const reach = (z, side) => edges.reduce((x, { middle, lean }, k) => {
+      if (Math.abs(lean) < 0.02 || (lean > 0) === (k === 0) !== side > 0) return x;
+      const cut = c.middle + (z - middle) / lean;
+      return side > 0 ? Math.max(bottom(z), Math.min(x, cut)) : Math.min(top(z), Math.max(x, cut));
+    }, side > 0 ? top(z) : bottom(z));
+    const span = c.spans.flat(), far = [0, 1].map((k) => Math.abs(edges[k].lean) * 3.9);
+    track.ribbon(-0.14, 0.12, c.at + Math.min(...span) - far[0], c.at + Math.max(...span) + far[1], (z) => reach(z, 1), (z) => reach(z, -1), "#46494c", { step: 0.5 });
   }
 
   // 架線柱
-  if (!atCrossing(2) && run > 2 && !lines.covered(start + 2)) {
-    const { left, right } = lines.bounds(start + 2);
+  const { left, right } = lines.bounds(start + 2);
+  if (![left, 0, right].some((x) => atCrossing(2, x)) && run > 2 && !lines.covered(start + 2)) {
     for (const x of [left, right]) if (!hits(x, 2, -0.6, 7, 1.6)) track.box(x, -0.6, 2, 0.26, 7.6, 0.26, "#9da3a4");
     track.box((left + right) / 2, 6.5, 2, left - right, 0.26, 0.26, "#9da3a4");
     const wires = [0, lines.downAt(start + 2), ...lines.sidings.map((e) => lines.extraAt(e, start + 2)).filter((v) => v !== null)];
@@ -620,9 +633,9 @@ function dispose(group) {
 
 export class Town {
   /** world: 街を入れるグループ。stations: [{ name, at, middle }]（at は停止位置の距離程） */
-  constructor(world, route, buildings, lines, land, buildStation, clear, water) {
+  constructor(world, route, buildings, lines, land, buildStation, clear, water, crossings) {
     Object.assign(this, { world, route, buildings, lines, clear, water, stations: lines.stations, land, buildStation, gaps: route.gaps, chunks: new Map(), platforms: new Map() });
-    this.crossings = route.crossings;
+    this.crossings = crossings.list; // 踏切の距離程 s と、道の幅 span
     this.real = this.made = 0;
     this.minutes = 600; // いまの時刻（0 時からの分）。発車標に使う
     this.seen = new Set();
@@ -639,7 +652,7 @@ export class Town {
   /** 最寄りの踏切までの距離 (m)。前方が正。 */
   nearestCrossing(position) {
     let best = Infinity;
-    for (const s of this.crossings) if (Math.abs(s - position) < Math.abs(best)) best = s - position;
+    for (const { s } of this.crossings) if (Math.abs(s - position) < Math.abs(best)) best = s - position;
     return best;
   }
 

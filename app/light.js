@@ -1,6 +1,7 @@
 // 空・太陽・環境光。空と同じ光を車体やガラスへ映り込ませる。
 import * as THREE from "three";
 import { CSM } from "three/addons/csm/CSM.js";
+import { NOISE } from "./surface.js";
 
 const SUN = new THREE.Vector3(-0.74, 0.56, 0.44).normalize(); // 午後の、西南西からの日差し（x = 東、z = 南）
 const HAZE = new THREE.Color("#b9cfe0");
@@ -130,14 +131,54 @@ export function setupLight(renderer, scene, camera) {
   };
 }
 
+/** 磨いたステンレスの車体。細い横筋の入った金属に、空・街並み・地面を映し、板のわずかな歪みで映り込みを揺らす。 */
+const STEEL = {
+  normal: `
+    vec3 grain_ = normalize(steelNormal);
+    float flank_ = smoothstep(0.55, 0.9, abs(grain_.x)); // 側面だけに筋と歪みを付ける
+    float close_ = smoothstep(60.0, 6.0, vViewPosition.z);
+    float wave_ = noise(steelPlace.zy * vec2(0.9, 1.6)) - 0.5 + 0.5 * (noise(steelPlace.zy * vec2(2.7, 0.7) + 9.0) - 0.5);
+    float line_ = noise(vec2(steelPlace.z * 2.0, steelPlace.y * 260.0)) - 0.5;
+    normal = normalize(normal + normalize(steelUp) * flank_ * (0.045 * wave_ + 0.05 * line_ * close_));`,
+  rough: `
+    float hair_ = noise(vec2(steelPlace.z * 1.3, steelPlace.y * 190.0));
+    roughnessFactor = clamp(roughnessFactor + (hair_ - 0.5) * 0.12 + (noise(steelPlace.zy * vec2(0.5, 1.3)) - 0.5) * 0.1, 0.08, 1.0);`,
+  // 空だけの映り込みに、向かいの街並みと地面を足す。向きは画面の座標から街の座標へ戻す
+  mirror: `
+    vec3 bounce_ = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+    float turn_ = atan(bounce_.x, bounce_.z) * 7.0 + steelPlace.z * 0.16;
+    float roof_ = 0.1 + 0.2 * noise(vec2(floor(turn_ * 1.6), 3.0)) + 0.06 * noise(vec2(turn_ * 3.0, 8.0));
+    float town_ = smoothstep(roof_ + 0.07, roof_ - 0.05, bounce_.y) * smoothstep(-0.12, 0.02, bounce_.y);
+    float road_ = smoothstep(0.02, -0.16, bounce_.y);
+    float front_ = 0.62 + 0.4 * noise(vec2(floor(turn_ * 1.6), 17.0));
+    reflectedLight.indirectSpecular *= mix(1.0, front_, town_) * mix(1.0, 1.25, road_);`,
+};
+function steel(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 steelPlace, steelNormal, steelUp;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nsteelPlace = position; steelNormal = normal; steelUp = normalMatrix * vec3(0.0, 1.0, 0.0);");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\nvarying vec3 steelPlace, steelNormal, steelUp;${NOISE}`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n{${STEEL.rough}}`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n{${STEEL.normal}}`)
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n{${STEEL.mirror}}`);
+  };
+  material.customProgramCacheKey = () => "steel";
+}
+
 /** 車両の材質を、空の映り込みに合わせて整える。 */
 export function tuneTrain(material) {
+  const film = { roughness: 0.2, envMapIntensity: 1.3 }; // 帯は、つやのあるフィルム
   const looks = {
-    stainless: { metalness: 0.85, roughness: 0.36, color: "#cfd2d4", envMapIntensity: 1.5 },
-    front_pillar: { metalness: 0.35, roughness: 0.38 },
-    front_lower: { metalness: 0.7, roughness: 0.4, color: "#a9acad", envMapIntensity: 1.4 },
-    window: { roughness: 0.05, metalness: 0.0, envMapIntensity: 1.8 },
-    front_glass: { roughness: 0.03, envMapIntensity: 1.7 },
+    stainless: { metalness: 0.9, roughness: 0.27, color: "#e6e8e9", envMapIntensity: 2.9 },
+    front_pillar: { metalness: 0.45, roughness: 0.26, envMapIntensity: 1.5 },
+    front_lower: { metalness: 0.85, roughness: 0.28, color: "#b4b7b8", envMapIntensity: 1.8 },
+    front_panel: { roughness: 0.16, envMapIntensity: 1.5 },
+    band_yellow: film, band_orange: film, band_brown: film,
+    window: { roughness: 0.04, metalness: 0.0, envMapIntensity: 2.2 },
+    front_glass: { roughness: 0.03, envMapIntensity: 2 },
+    tread: { roughness: 0.22, envMapIntensity: 1.6 },
     headlight: { emissiveIntensity: 5 },
     taillight_on: { emissiveIntensity: 2.5 },
     display: { emissiveIntensity: 1.6 },
@@ -145,4 +186,5 @@ export function tuneTrain(material) {
   const { color, ...look } = looks[material.name] ?? {};
   Object.assign(material, look);
   if (color) material.color.set(color);
+  if (material.name === "stainless") steel(material);
 }

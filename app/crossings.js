@@ -2,6 +2,7 @@
 // 1組を線路の左側の向きで作り、反対側には 180 度回して置く。座標は x = 線路から外向き、z = 進行方向、y = レール面から。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { SPREAD } from "./lines.js?v=5";
 
 const OUT = 5.6; // 部品を作るときの、中央から遮断機までの距離 (m)。置くときに線路の本数に合わせてずらす
 const POST = -4; // 道路の中心から警報機の柱までの距離 (m)
@@ -13,7 +14,25 @@ const CLOSE_AT = 500, OPEN_AT = -150; // 踏切までの距離がこの間なら
 const MOVE = 5; // 上げ下げにかかる秒数
 const BLINK = 0.6; // 片方の灯が光っている秒数
 const SHOWN = 800;
+const REACH = BOOM + 0.25; // 1本の遮断かんでふさげる幅 (m)
 
+/** 距離程 s の踏切を渡る道。横位置 d での道の中央は、s から middle + d * lean だけ進んだ所。half は線路に沿って測った幅の半分。 */
+function ways({ x, z }, angle, roads) {
+  const sin = Math.sin(angle), cos = Math.cos(angle), list = [];
+  for (const [kind, w, , , , , ...steps] of roads) {
+    if (kind === 0) continue;
+    let px = 0, pz = 0, a = null;
+    for (let i = 0; i < steps.length; i += 2) {
+      const dx = (px += steps[i]) / 10 - x, dz = (pz += steps[i + 1]) / 10 - z, b = [dx * cos - dz * sin, dx * sin + dz * cos]; // [横, 線路に沿う向き]
+      if (a && a[0] * b[0] <= 0 && a[0] !== b[0]) {
+        const lean = (b[1] - a[1]) / (b[0] - a[0]), middle = a[1] - a[0] * lean;
+        if (Math.abs(middle) < 9 && Math.abs(lean) < 1.4) list.push({ middle, lean, half: (w / 20) * Math.hypot(1, lean) + 0.3 });
+      }
+      a = b;
+    }
+  }
+  return list.length ? list : [{ middle: 0.2, lean: 0, half: 3.4 }];
+}
 const YELLOW = "#f2c21a", BLACK = "#1b1c1e", GRAY = "#a7adae", DARK = "#54595b", RED = "#c22a20", WHITE = "#eceeec";
 
 function paint(geometry, value) {
@@ -87,7 +106,7 @@ function arrow(way, y) {
 }
 
 export class Crossings {
-  constructor(world, route, lines) {
+  constructor(world, route, lines, roads, clear) {
     const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide });
     this.dark = new THREE.MeshStandardMaterial({ color: "#4a0f0c", roughness: 0.25, side: THREE.DoubleSide });
     this.lit = new THREE.MeshStandardMaterial({ color: "#d01208", emissive: "#ff0a00", emissiveIntensity: 1.5, roughness: 0.3, side: THREE.DoubleSide });
@@ -97,30 +116,51 @@ export class Crossings {
     this.list = route.crossings.map((s) => {
       const { x, z, h } = route.at(s), angle = route.angle(s), group = new THREE.Group();
       const booms = [], lamps = [[], []], arrows = [[], []];
-      const { left, right } = lines.bounds(s), middle = (left + right) / 2, out = (left - right) / 2 + 0.6;
+      // 道が横切る線路のうち、いちばん外側の線路のすぐ外に遮断機を置く。手前で終わる側線は数えない
+      const paths = ways({ x, z }, angle, roads);
+      const reach = (way) => Math.max(...paths.map(({ middle: m, lean }) => {
+        let far = 0;
+        for (const track of [() => 0, (at) => lines.downAt(at), ...lines.sidings.map((e) => (at) => lines.extraAt(e, at))]) {
+          let d = track(s + m);
+          for (let k = 0; k < 3 && d !== null; k++) d = track(s + m + d * lean);
+          if (d !== null) far = Math.max(far, d * way);
+        }
+        far += SPREAD;
+        // すぐ隣を同じ高さで並んで走る、ほかの路線も内側に入れる
+        for (let d = 0, edge = far; d < 7; d += 0.25) { const to = (edge + d) * way, p = clear.at(s + m + to * lean, to); if (clear.hit(p.x, p.z, h - 0.6, h + 0.6, 0.3)) far = edge + d + 2.6; }
+        return far;
+      }));
+      const left = reach(1), right = -reach(-1), middle = (left + right) / 2, out = (left - right) / 2 + 0.6;
+      const spans = [middle + out, middle - out].map((d) => [Math.min(...paths.map((p) => p.middle + d * p.lean - p.half)), Math.max(...paths.map((p) => p.middle + d * p.lean + p.half))]);
       const add = (parent, geometry, material, shadow = true) => {
         const mesh = new THREE.Mesh(geometry, material);
         mesh.castShadow = mesh.receiveShadow = shadow;
         parent.add(mesh);
         return mesh;
       };
-      for (const turn of [0, 1]) {
-        const half = new THREE.Group();
+      const center = { x: x + Math.cos(angle) * middle, z: z - Math.sin(angle) * middle };
+      // 左右に1組ずつ。1本でふさげない広い道は、両側から下ろす
+      for (const [turn, flip] of [[0, 1], [1, 1], [0, -1], [1, -1]]) {
+        const [from, to] = spans[turn], wide = to - from;
+        if (flip < 0 && wide <= REACH) continue;
+        const half = new THREE.Group(), way = turn ? -flip : flip; // way は遮断かんの伸びる向き
         half.rotation.y = turn * Math.PI;
-        half.position.x = (turn ? -1 : 1) * (out - OUT);
+        half.scale.z = flip;
+        half.position.set((turn ? -1 : 1) * (out - OUT), 0, (way > 0 ? from : to) - way * (POST + 0.75));
         add(half, shapes.fixed, body);
         const bar = add(half, shapes.boom, body);
         bar.position.set(OUT - 0.36, HINGE, POST + 0.62);
+        bar.scale.z = Math.min(1.2, wide > REACH ? (wide / 2 - 0.1) / REACH : 1);
         booms.push(bar);
         lamps[0].push(add(half, shapes.left, this.dark, false));
         lamps[1].push(add(half, shapes.right, this.dark, false));
-        shapes.arrows[turn].forEach((shape, way) => arrows[way].push(add(half, shape, this.dark, false))); // 回した側は矢印を逆にして、同じ向きを指す
+        shapes.arrows[flip > 0 ? turn : 1 - turn].forEach((shape, way) => arrows[way].push(add(half, shape, this.dark, false))); // 回した側は矢印を逆にして、同じ向きを指す
         group.add(half);
       }
-      group.position.set(x + Math.cos(angle) * middle, h, z - Math.sin(angle) * middle);
+      group.position.set(center.x, h, center.z);
       group.rotation.y = angle;
       world.add(group);
-      return { s, group, booms, lamps, arrows, down: null, closed: false, half: out, middle, x, z, angle };
+      return { s, group, booms, lamps, arrows, down: null, closed: false, half: out, middle, x, z, angle, spans };
     });
   }
 
@@ -131,8 +171,8 @@ export class Crossings {
     for (const c of this.list) {
       const rest = c.s - position, coming = [1, -1].map((way) => trains.some((t) => t.way === way && (c.s - t.head) * way < CLOSE_AT && (c.s - t.head) * way > OPEN_AT));
       const closed = (c.closed = coming[0] || coming[1]);
-      if (!c.group.visible) { c.down = null; continue; }
       c.group.visible = Math.abs(rest) < SHOWN;
+      if (!c.group.visible) { c.down = null; continue; }
       const goal = closed ? 1 : 0;
       c.down = c.down === null ? goal : c.down + THREE.MathUtils.clamp(goal - c.down, -dt / MOVE, dt / MOVE);
       const angle = -UP * (1 - THREE.MathUtils.smoothstep(c.down, 0, 1));

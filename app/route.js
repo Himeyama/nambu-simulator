@@ -22,7 +22,7 @@ export class Route {
 
 export async function loadRoute() {
   const read = async (name) => {
-    const response = await fetch(new URL(`data/${name}?v=5`, import.meta.url));
+    const response = await fetch(new URL(`data/${name}?v=6`, import.meta.url));
     if (!response.ok) throw new Error(`${name}: ${response.status}`);
     return response.json();
   };

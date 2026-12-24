@@ -1,6 +1,6 @@
 // 各駅の造り。ホームの形は OpenStreetMap、屋根・駅舎・跨線橋の位置は国土地理院の空中写真から読み取った。
 // 長さの単位は m。s は駅の中心からの距離（＋が川崎側）、横位置は上り線の中心から左が正。
-// ホームの端は数値か、線路からの離れ：["up", 1.6] は上り線、["down", -1.6] は下り線、["x", 9.4, -1.6] は横位置 9.4 付近の側線から。
+// ホームの端は数値か、線路からの離れ（"within" は数値のうち、すぐ外の側線にかかる分だけ引っ込める）：["up", 1.6] は上り線、["down", -1.6] は下り線、["x", 9.4, -1.6] は横位置 9.4 付近の側線から。
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], side = (d, n) => ["x", d, n];
 
@@ -43,7 +43,7 @@ export const STATIONS = {
     open: "left", down: 23, doors: "wall",
     platforms: [
       { from: -64, to: 64, left: 7.6, right: up(G), number: ["1"], roofs: [[-64, 64, "slope"]], stairs: [[18, 3], [-48, -34]] },
-      { from: -60, to: 106, left: down(-G), right: side(-14, G), number: ["2", "3"], roofs: [[-60, 100, "wing"]], stairs: [[24, 9], [-48, -34]] },
+      { from: -60, to: 106, left: down(-G), right: side(-11.4, G), number: ["2", "3"], roofs: [[-60, 100, "wing"]], stairs: [[24, 9], [-48, -34]] },
     ],
     halls: [
       { s: [-62, -46], d: [-35, 12], y: [6.6, 14], wall: "#c9cdcb", roof: "#a3a8a6", glass: true },
@@ -61,7 +61,7 @@ export const STATIONS = {
     logos: [[131.6, 77.1, -278.2, 12.4, -0.853, 0.521]],
     open: "right", down: 0, doors: "bar",
     platforms: [
-      { from: -85, to: 85, left: up(-G), right: side(-10, G), number: ["1", "2"], roofs: [[-84, -67, "flat", "#8f9593"], [-67, 57, "flat"], [57, 84, "flat", "#8f9593"]], stairs: [[-32, -18, -1], [34, 20, -1]] },
+      { from: -85, to: 85, left: up(-G), right: side(-9, G), number: ["1", "2"], roofs: [[-84, -67, "flat", "#8f9593"], [-67, 57, "flat"], [57, 84, "flat", "#8f9593"]], stairs: [[-32, -18, -1], [34, 20, -1]] },
       { from: -86, to: 86, left: side(-15.5, -G), right: down(G), number: ["3", "4"], roofs: [[-84, -67, "flat", "#8f9593"], [-67, 57, "flat"], [57, 84, "flat", "#8f9593"]], stairs: [[-32, -18, -1], [34, 20, -1]] },
     ],
     canopy: [[-67, 57, 2.9, -2.9]],
@@ -114,7 +114,7 @@ export const STATIONS = {
     open: "left", down: 56, doors: "bar",
     platforms: [
       { from: -75, to: 75, left: 6.1, right: up(G), number: ["1"], roofs: [[18, 77, "slope", "#5c6062"]], stairs: [[44, 30, -1]] },
-      { from: -16, to: 129, left: down(-G), right: -11.4, number: ["2", "3"], roofs: [[8, 34, "wing"], [49, 57, "wing"]], stairs: [[44, 30, -1]] },
+      { from: -16, to: 129, left: down(-G), right: ["within", -11.4, G], number: ["2", "3"], roofs: [[8, 34, "wing"], [49, 57, "wing"]], stairs: [[44, 30, -1]] },
     ],
   },
   川崎: {

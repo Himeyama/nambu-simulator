@@ -29,7 +29,7 @@ function unseen(sight, x, z, margin) {
 
 export class Cars {
   /** shapes は、駐車中の車と共通の形と材質（props.js）。 */
-  constructor(world, { nodes, edges, signals }, crossings, { shapes, paint, trim }) {
+  constructor(world, { nodes, edges, signals }, crossings, { shapes, paint, trim }, onRail) {
     this.crossings = crossings;
     this.nodes = nodes.map(([x, z, signal]) => ({ x: x / 10, z: z / 10, signal, out: [], arms: 0, holder: null, big: 0 }));
     this.lanes = [];
@@ -68,6 +68,8 @@ export class Cars {
       lane.line_ = Math.max(1, lane.length - (lane.light ? Math.min(lane.length * 0.5, end.big + 5.5) : Math.min(lane.length * 0.4, end.big + 1.5)));
     }
     this.findGates();
+    // 踏切でない所で線路と重なる道は、実際には立体交差。平らに描いているので、車は通さない
+    for (const lane of this.lanes) for (let s = 0; !lane.gates.length && !lane.dead && s < lane.length; s++) lane.dead = onRail(...this.spot(lane, s));
     // 行き止まりにしか行けない道には、車を入れない
     for (let again = true; again;) {
       again = false;

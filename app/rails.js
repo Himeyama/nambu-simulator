@@ -1,11 +1,12 @@
 // 南武線と並んだり交わったりする、ほかの路線。線路・高架橋・ホームと、その上を走る列車。
 // 車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=6";
+import { Builder } from "./scenery.js?v=7";
 import { Journey } from "./motion.js?v=1";
 import { DEEP } from "./water.js?v=1";
+import { SIGHT } from "./light.js";
 
-const GROUND = -0.6, CELL = 400, SHOWN = 1100;
+const GROUND = -0.6, CELL = 400, SHOWN = SIGHT + 300; // かすんで見えなくなる所まで描く
 const REACH = 800; // 列車を描く距離 (m)
 
 /** 折れ線に沿う帯。横位置 left〜right、高さ y〜y+h（線路の高さから）。 */
@@ -47,6 +48,24 @@ function besides(clear, pts, side, low, high) {
   const runs = [];
   fine.forEach((p, i) => { if (free[i]) (free[i - 1] ? runs.at(-1) : (runs[runs.length] = [])).push(p); });
   return runs.filter((r) => r.length > 1);
+}
+
+/** 地下へ入る所。暗い口を開けたコンクリートの箱を、線路の先に置く。 */
+function portal(b, [x, y, z, turn]) {
+  const u = [Math.sin(turn / 1000), Math.cos(turn / 1000)], at = (d) => [x + u[0] * d, y, z + u[1] * d], gray = "#a3a5a0", W = 2.05, T = 0.3, H = 6.1;
+  for (const side of [1, -1]) along(b, [at(-3), at(16)], side * (W + T / 2) + T / 2, side * (W + T / 2) - T / 2, -0.6, H + 1.3, gray);
+  along(b, [at(0), at(16)], W, -W, H, 0.7, gray, { under: true });
+  /** 線路を横切る面。横 -w〜w、高さ low〜high */
+  const wall = (d, left, right, low, high, tint, way) => {
+    const p = at(d), q = (s, h) => [p[0] + u[1] * s, y + h, p[2] - u[0] * s], f = [q(left, low), q(right, low), q(right, high), q(left, low), q(right, high), q(left, high)];
+    b.face("plain", way < 0 ? [f[0], f[2], f[1], f[3], f[5], f[4]] : f, [u[0] * way, 0, u[1] * way], null, tint);
+  };
+  for (const way of [1, -1]) {
+    wall(2.5, W, -W, -0.6, H, "#050606", way);
+    wall(0, W, -W, H, H + 0.7, gray, way);
+    wall(16, W + T, -W - T, -0.6, H + 0.7, gray, way);
+    for (const side of [1, -1]) wall(-3, side > 0 ? W + T : -W, side > 0 ? W : -W - T, -0.6, H + 0.7, gray, way);
+  }
 }
 
 // ---------- 車両 ----------
@@ -125,7 +144,7 @@ function shell(length, nose) {
 }
 
 export class Rails {
-  constructor(world, { tracks, paths, platforms, poles }, clear, water) {
+  constructor(world, { tracks, paths, platforms, poles, portals }, clear, water) {
     this.cells = new Map();
     const cell = (x, z) => {
       const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
@@ -196,6 +215,7 @@ export class Rails {
       b.box(x, y - 0.6, z, 0.24, 7.3, 0.24, "#9da3a4");
       for (let k = 0; k < 6; k++) b.box(x + nx * (0.25 + k * 0.45), y + 5.75, z + nz * (0.25 + k * 0.45), 0.5, 0.09, 0.5, "#7d8485");
     }
+    for (const p of portals) portal(cell(p[0], p[2]), p);
     for (const c of this.cells.values()) {
       c.group = c.b.build(false);
       c.b = null;

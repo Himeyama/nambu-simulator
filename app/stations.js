@@ -1,7 +1,7 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=6";
-import { fujitsu, nakahara } from "./nakahara.js?v=2";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=7";
+import { fujitsu, nakahara } from "./nakahara.js?v=3";
 import { kawasaki } from "./plaza.js?v=2";
 import { fixedDoors } from "./gates.js?v=2";
 import { BOARD, PIXELS, drawBoard } from "./led.js?v=1";
@@ -183,7 +183,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
 
   station.platforms.forEach((p, index) => {
     const l = (z) => lines.edge(p.left, middle + z), r = (z) => lines.edge(p.right, middle + z);
-    const isTrack = (spec) => typeof spec !== "number";
+    const isTrack = (spec) => typeof spec !== "number" && spec[0] !== "within";
     const faces = [[isTrack(p.left), l, -1, p.left], [isTrack(p.right), r, 1, p.right]]; // [線路に面するか, 端, 端から内側への向き, 指定]
     const island = faces.every(([track]) => track);
     // 本体と床。線路側の下は待避できるように少し引っ込んで見える色にする

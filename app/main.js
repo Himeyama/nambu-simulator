@@ -2,24 +2,24 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { SIGHT, setupLight, tuneTrain } from "./light.js";
-import { Buffers } from "./buffers.js?v=2";
-import { Cars } from "./cars.js?v=3";
+import { Buffers } from "./buffers.js?v=3";
+import { Cars } from "./cars.js?v=4";
 import { Clearance } from "./clear.js?v=1";
-import { Crossings } from "./crossings.js?v=3";
+import { Crossings } from "./crossings.js?v=4";
 import { Desk } from "./desk.js?v=4";
 import { Ground } from "./ground.js?v=2";
-import { Lines } from "./lines.js?v=4";
+import { Lines } from "./lines.js?v=5";
 import { doorways, Gates } from "./gates.js?v=2";
 import { Mascon } from "./mascon.js?v=1";
 import { Post } from "./post.js";
 import { Props } from "./props.js?v=1";
-import { Rails } from "./rails.js?v=4";
-import { loadRoute } from "./route.js?v=5";
-import { MATERIALS, Town } from "./scenery.js?v=6";
+import { Rails } from "./rails.js?v=5";
+import { loadRoute } from "./route.js?v=6";
+import { MATERIALS, Town } from "./scenery.js?v=7";
 import { Signals } from "./signals.js?v=2";
 import { Signs } from "./signs.js?v=2";
 import { CHANNELS, Sound } from "./sound.js?v=5";
-import { buildStation } from "./stations.js?v=6";
+import { buildStation } from "./stations.js?v=7";
 import { shadow, Traffic } from "./trains.js?v=2";
 import { Water } from "./water.js?v=1";
 
@@ -52,19 +52,19 @@ const world = new THREE.Group();
 scene.add(world);
 const water = new Water(rivers);
 const land = new Ground(world, roads, water, clear);
-const dry = ([x, z]) => !water.at(x / 10, z / 10); // 川の上には木や車を置かない
+const dry = ([x, z]) => !water.at(x / 10, z / 10) && !clear.hit(x / 10, z / 10, -0.6, 3, 2.4); // 川と線路の上には木や車を置かない
 const greens = new Props(world, { trees: props.trees.filter(dry), cars: props.cars.filter(dry) });
-const crossings = new Crossings(world, route, lines);
+const crossings = new Crossings(world, route, lines, roads.roads, clear);
 const gates = new Gates(world, route, lines); // ホームドア
 const buffers = new Buffers(world, route, layout);
 const signs = new Signs(world, route, stations, SPEED_LIMIT);
 const signals = new Signals(world, route, lines);
 const rails = new Rails(world, { ...layout, tracks: [...layout.tracks, layout.tail] }, clear, water); // 並行・交差するほかの路線
 const others = new Traffic(world, route, lines); // 南武線のほかの列車
-const streetcars = new Cars(world, streets, crossings, { shapes: greens.shapes.cars, paint: greens.paint, trim: greens.trim });
+const streetcars = new Cars(world, streets, crossings, { shapes: greens.shapes.cars, paint: greens.paint, trim: greens.trim }, (x, z) => clear.hit(x, z, -0.6, 1.5, 1.2));
 others.reset(0);
 light.adopt(...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials);
-const town = new Town(world, route, buildings, lines, land, buildStation, clear, water);
+const town = new Town(world, route, buildings, lines, land, buildStation, clear, water, crossings);
 
 let position = stations[0].at; // 先頭の距離程 (m)
 const UP = new THREE.Vector3(0, 1, 0);
@@ -422,7 +422,7 @@ function hurryDoors() {
 }
 
 // ---------- ATS ----------
-// 次の停止位置で止まれる上限の速さ（パターン）を計算し続け、超えたら自動で最大の常用ブレーキをかける。力行に入れたままでは解除しない
+// 次の停止位置で止まれる上限の速さ（パターン）を計算し続け、超えたら自動で最大の常用ブレーキをかける。非常ブレーキは使わず、パターンの内側まで下がれば自動で緩む
 const PATTERN_BRAKE = 1; // パターンの減速度 (m/s²)。B8 より少し緩い
 const ats = { pattern: SPEED_LIMIT + 5, near: false, braking: false };
 /** 赤信号までの距離 (m)。手前 12 m で止まるように見込む。赤でなければ Infinity。 */
@@ -443,10 +443,10 @@ function watchSpeed() {
   if (!ats.braking && speed > ats.pattern) {
     ats.braking = true;
     sound.bell(3);
-    if (stopping < SPEED_LIMIT && rest === red) say("ATS：停止信号です。自動でブレーキをかけます");
-    else if (stopping < SPEED_LIMIT && speed > 25) warnStop();
-    else say("ATS：速度超過のため、自動でブレーキをかけます。ハンドルを N に戻してください");
-  } else if (ats.braking && notch <= NEUTRAL && (speed === 0 || speed < ats.pattern - 6)) {
+    if (stopping < SPEED_LIMIT && rest === red) say("ATS-P：停止信号に合わせて減速します");
+    else if (stopping < SPEED_LIMIT) say("ATS-P：停止位置に合わせて減速します");
+    else say("ATS-P：制限速度まで減速します");
+  } else if (ats.braking && (speed < ats.pattern - 5 || (speed === 0 && notch <= NEUTRAL))) { // 止まったあとは、力行を切るまで緩めない
     ats.braking = false;
   }
 }
@@ -559,9 +559,8 @@ function readMascon() {
 
 let clock = 0; // 出発からの秒数
 let warned = -Infinity;
-/** 急停車の車内案内。案内は音声だけで流し、画面には出さない。続けて何度も流れないようにする。 */
+/** 非常ブレーキをかけたときの車内案内。案内は音声だけで流し、画面には出さない。続けて何度も流れないようにする。 */
 function warnStop() {
-  if (notch !== 0) say("ATS ブレーキ動作");
   if (clock - warned < 12) return;
   warned = clock;
   sound.speak("急停車します。ご注意ください。", true);
