@@ -1,4 +1,4 @@
-// 川崎駅前の、壁まで作り込んだビル。scenery.js の建物の種類から呼ぶ。看板は plaza.js で付ける。
+// 川崎駅前と向河原の、壁まで作り込んだビル。scenery.js の建物の種類から呼ぶ。看板は plaza.js で付ける。
 import * as THREE from "three";
 
 const GROUND = -0.6;
@@ -11,6 +11,12 @@ export const SKINS = {
   for (let x = 0; x < 128; x += 8) { rect(g, "#e9eae8", x, 0, 8, 128); rect(g, "#a9adad", x + 5, 0, 2, 128); }
   rect(g, "#c3c6c5", 0, 0, 128, 3);
 },
+  /** 窓の前に、日を遮る縦のリブが並ぶ壁。 */
+  ribs: (g) => {
+    rect(g, "#3b474f", 0, 0, 128, 128);
+    rect(g, "#aeb3b3", 0, 0, 128, 34);
+    for (let x = 0; x < 128; x += 32) { rect(g, "#e2e5e4", x, 0, 15, 128); rect(g, "#9aa0a1", x + 15, 0, 4, 128); }
+  },
   /** 目地の入った白い外壁の板。 */
   panel: (g) => { rect(g, "#b9bfc3", 0, 0, 128, 2); rect(g, "#b9bfc3", 0, 0, 2, 128); rect(g, "#dfe2e4", 64, 0, 1, 128); },
   /** 白緑のガラス。 */
@@ -26,6 +32,28 @@ export const SKINS = {
   for (const [x, w] of [[1, 3], [8, 2], [13, 4], [22, 2], [31, 3], [36, 2], [46, 4], [53, 2], [58, 3], [70, 2], [76, 4], [83, 2], [93, 3], [98, 2], [104, 4], [114, 2], [121, 3]]) { rect(g, "#e4e6e4", x, 0, w, 128); rect(g, "#8b9296", x + w, 0, 1, 128); }
 },
 };
+
+/** NEC玉川ソリューションセンター。長い面は横長の窓が12階分並び、短い面は縦のリブで日を遮る。長い面から張り出した所は、窓のない板張りの塔になり、屋上より高い。写真と資料に合わせた。 */
+export function tamagawa(b, ring, height) {
+  const FLOORS = 12, top = GROUND + height, crown = top - 3, TALL = 9.3; // 塔屋までで 64.5 m
+  const edges = ring.map((p, i) => { const q = ring[(i + 1) % ring.length], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz); return { p, q, l, u: [dx / l, dz / l], n: [-dz / l, dx / l] }; });
+  const long = edges.reduce((a, e) => (e.l > a.l ? e : a)).u;
+  const quad = (kind, p, q, y0, y1, n, uv, tint) => b.face(kind, [[p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y0, p[1]], [q[0], y1, q[1]], [p[0], y1, p[1]]], [n[0], 0, n[1]], uv && [[0, 0], [uv[0], 0], uv, [0, 0], uv, [0, uv[1]]], tint);
+  const lid = (points, y, tint) => { for (const f of THREE.ShapeUtils.triangulateShape(points.map(([x, z]) => new THREE.Vector2(x, -z)), [])) b.face("plain", f.map((i) => [points[i][0], y, points[i][1]]), [0, 1, 0], null, tint); };
+  for (const { p, q, l, u, n } of edges) {
+    const along = Math.abs(u[0] * long[0] + u[1] * long[1]) > 0.9, kind = l < 6 ? "panel" : along ? "ribbon" : "ribs";
+    quad(kind, p, q, GROUND, crown, n, [Math.max(1, Math.round(l / 3.6)), FLOORS], kind === "ribbon" ? "#e3e6e5" : "#c9cdcd");
+    quad("plain", p, q, crown, top, n, null, kind === "ribs" ? "#aeb3b4" : "#6d6c70"); // 上の端の暗い帯
+  }
+  lid(ring, top - 0.4, "#a5a59f");
+  for (const { p, q, l, u, n } of edges) {
+    if (l < 9.8 || l > 10.6 || Math.abs(u[0] * long[0] + u[1] * long[1]) < 0.9) continue;
+    const at = (a, d) => [p[0] + u[0] * a + n[0] * d, p[1] + u[1] * a + n[1] * d], box = [at(-0.2, 0.2), at(l + 0.2, 0.2), at(l + 0.2, -11), at(-0.2, -11)];
+    box.forEach((c, i) => { const e = box[(i + 1) % 4], w = Math.hypot(e[0] - c[0], e[1] - c[1]); quad("panel", c, e, GROUND, top + TALL, [-(e[1] - c[1]) / w, (e[0] - c[0]) / w], [Math.round(w / 3.5), 14], "#e6e8e7"); });
+    lid(box, top + TALL, "#b9bcba");
+    quad("plain", at(l * 0.35, 0.24), at(l * 0.35 + 0.7, 0.24), GROUND + 4, top + TALL, n, null, "#7e8588"); // 縦の細い溝
+  }
+}
 
 /** 東芝のビル。暗いガラスと縦格子の壁の前に、縦の羽根の白い板を市松にずらして張り出す。corners[0] が駅に近い角で、そこから左右へ見える2面を写真に合わせた。 */
 export function toshiba(b, corners, height) {
