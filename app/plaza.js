@@ -2,10 +2,24 @@
 // ルフロン・ラゾーナ・川崎タワーへ続く歩行者デッキ、北口の通路とバス乗り場の屋根。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は OSM と航空写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import shape from "./plaza-data.js?v=25";
+import shape from "./plaza-data.js?v=26";
 
 const GROUND = -0.6, DECK = 6.4;
 export const STEEL = "#e3e7e7", STONE = "#c3c4bf", FRAME = "#d9dedd";
+
+/** app/logos の画像を描く板。画像が届いたら draw(g, 画像) で描く。draw が無ければ全体に広げる。 */
+function logo(file, width, height, draw = (g, image) => g.drawImage(image, 0, 0, width, height)) {
+  const canvas = Object.assign(document.createElement("canvas"), { width, height }), map = new THREE.CanvasTexture(canvas), g = canvas.getContext("2d");
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  if (file) {
+    const image = new Image();
+    image.onload = () => { draw(g, image); map.needsUpdate = true; };
+    image.src = new URL(`logos/${file}?v=1`, import.meta.url);
+  } else draw(g);
+  return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, color: new THREE.Color().setScalar(0.9) });
+}
+const write = (g, text, x, y, font, fill, width) => { Object.assign(g, { font: `${font} "BIZ UDPGothic", "Yu Gothic", sans-serif`, fillStyle: fill, textBaseline: "middle" }); g.fillText(text, x, y, width); };
 
 const area = (p) => p.reduce((n, a, i) => { const b = p[(i + 1) % p.length]; return n + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
 export const inside = ([x, z], p) => {
@@ -268,5 +282,75 @@ export function* kawasaki(b, sign, plate, onRoad) {
   const n = Math.hypot(90, 108);
   sign(plate("ラゾーナ川崎プラザ", { width: 1024, back: "#f5f4ef", ink: "#b5452c", size: 92 }), 30, 3.6, 137, 17.5, 15.2, [-90 / n, -108 / n]);
   sign(plate("川崎ルフロン", { back: "#f5f4ef", ink: "#27405e", size: 80 }), 20, 4.6, -81.4, 39, -226, [1, 0]);
-  sign(plate("川崎ルフロン", { back: "#f5f4ef", ink: "#27405e", size: 80 }), 20, 4.6, -165, 39, -158.6, [0, 1]);
+
+  yield;
+  // ---- ルフロンの正面。ロゴは Wikimedia Commons の公有のもの。無いものは似た文字で描く ----
+  const face = [0, 1], wall0 = -159.95;
+  sign(logo("yodobashi.svg", 1024, 130), 14.5, 1.85, -180.2, 42.6, -159, face);
+  /** 左の壁に縦に並ぶ店の名前。左端をそろえる。 */
+  const shop = (material, w, h, y) => sign(material, w, h, -186.7 + w / 2, GROUND + y, wall0, face);
+  shop(logo(null, 1000, 110, (g) => { write(g, "カワスイ", 0, 58, "bold 104px", "#1f9e86", 500); write(g, "川崎水族館", 450, 66, "bold 78px", "#8f989b", 440); }), 12.5, 1.4, 32.6);
+  shop(logo("life.svg", 780, 200, (g, image) => { // 四つ葉は Commons の画像、文字は写真に合わせて描く
+    g.drawImage(image, 0, 0, 410, 326, 0, 0, 252, 200);
+    write(g, "LIFE", 262, 108, "900 168px Arial Black, Arial,", "#ee5a2a", 510);
+  }), 6.2, 1.6, 30.6);
+  shop(logo("xebio.png", 900, 190, (g, image) => {
+    write(g, "SUPER", 60, 70, "italic bold 84px Arial,", "#1d4fa8", 330);
+    write(g, "SPORTS", 0, 146, "italic bold 84px Arial,", "#d0263a", 370);
+    for (const [x, y] of [[0, 0], [5, 0], [0, 4], [5, 4]]) g.drawImage(image, 56, 0, 368, 193, 415 + x, y - 4, 368, 190); // 遠くからも読めるよう、線を太らせる
+  }), 8.2, 1.73, 28.8);
+  shop(logo(null, 1000, 120, (g) => write(g, "DECO HOME", 0, 64, "900 122px Arial Black, Arial,", "#ee5a2a", 990)), 10.6, 1.3, 26.9);
+  shop(logo(null, 640, 120, (g) => {
+    g.strokeStyle = "#3b9cd0"; g.lineWidth = 14; g.strokeRect(10, 40, 52, 72); g.strokeRect(76, 58, 40, 54);
+    write(g, "パシオス", 136, 64, "bold 112px", "#3b9cd0", 500);
+  }), 6.7, 1.26, 25);
+  shop(logo("montbell.svg", 1040, 208), 7.4, 1.5, 23);
+  shop(logo(null, 560, 120, (g) => {
+    g.fillStyle = "#2f7fc4"; g.beginPath(); g.arc(60, 60, 54, 0, 7); g.fill();
+    g.strokeStyle = "#fff"; g.lineWidth = 12; g.beginPath(); g.arc(66, 52, 28, 0.6, 3.6); g.stroke();
+    write(g, "西松屋", 136, 64, "bold 124px", "#c8374a", 420);
+  }), 5.8, 1.24, 21.1);
+  // 開口に吊るす「Le FRONT」。Commons の黒い文字を、写真に合わせて白と橙に塗り直す
+  sign(logo("lefront.png", 800, 330, (g, image) => {
+    g.imageSmoothingQuality = "high";
+    g.drawImage(image, 22, 28, 160, 38, 20, 0, 760, 181);
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = "#fff"; g.fillRect(0, 0, 800, 330);
+    g.fillStyle = "#f0792a"; g.beginPath(); g.moveTo(195, 108); g.lineTo(300, 62); g.lineTo(330, 90); g.lineTo(240, 122); g.fill();
+    g.globalCompositeOperation = "source-over";
+    write(g, "ルフロン", 215, 262, "bold 120px", "#ffffff", 420);
+  }), 8.6, 3.55, -142.9, 20, -166, face);
+
+  // ---- ルフロンの前のデッキと、赤い彫刻、街路樹 ----
+  const front = [[-194.6, -160], [-157.2, -160.4], [-157.2, -163.2], [-126.6, -164], [-126.6, -153.6], [-194.6, -153.6]];
+  prism(b, front, DECK - 1.1, DECK, "#c8c6be", { side: "#eef0ee" });
+  for (const [p, q, n] of [[[-194.6, -153.6], [-126.6, -153.6], [0, 1]], [[-194.6, -160], [-194.6, -153.6], [-1, 0]]]) {
+    upright(b, p, q, DECK, DECK + 1.05, n, "#ffffff", "pane");
+    bar(b, p, q, 0.09, DECK + 1.05, DECK + 1.14, STEEL);
+    for (let i = 0, k = Math.round(gap(p, q) / 3); i <= k; i++) { const c = lerp(p, q, i / k); b.box(c[0], DECK, c[1], 0.07, 1.1, 0.07, STEEL); }
+  }
+  for (let x = -192; x < -128; x += 9) if (!onRoad(x, -154.6)) b.box(x, GROUND, -154.6, 0.8, DECK - 1.1 - GROUND, 0.8, "#dcdfdd");
+  const [sx, sz] = [-139, -146];
+  prism(b, Array.from({ length: 16 }, (_, i) => [sx + Math.cos((i / 8) * Math.PI) * 4.2, sz + Math.sin((i / 8) * Math.PI) * 2.6]), GROUND, GROUND + 0.45, "#6f7476", { under: false });
+  // 三日月のようにねじれた2枚の帯
+  for (const [dx, from, to, lean] of [[-1.5, 0.75, 1.62, 0.3], [1.2, -0.55, 1.25, -0.35]]) {
+    const at = (t, s) => { const a = (from + (to - from) * t) * Math.PI, w = 1.15 * Math.sin(Math.PI * Math.min(0.99, Math.max(0.02, t))) ** 0.7, r = 2.3 + s * w * 0.78; return [sx + dx + Math.cos(a) * r, GROUND + 3.4 + Math.sin(a) * r, sz + s * w * (0.6 + lean) + Math.cos(a * 0.7) * 0.7]; };
+    for (let i = 0; i < 22; i++) {
+      const [p, q, r, s] = [at(i / 22, -1), at((i + 1) / 22, -1), at((i + 1) / 22, 1), at(i / 22, 1)], a = (from + ((to - from) * (i + 0.5)) / 22) * Math.PI, n = [-Math.cos(a) * 0.6, -Math.sin(a) * 0.6, 0.8];
+      b.face("plain", [p, q, r, p, r, s], n, null, "#e8432a");
+      b.face("plain", [p, r, q, p, s, r], n.map((v) => -v), null, "#d63a24");
+    }
+  }
+  for (const [x, size, tint] of [[-200, 4.6, "#5c8a3a"], [-190, 5, "#4f7d34"], [-181, 4.7, "#5c8a3a"], [-171, 4.4, "#548236"], [-161, 5, "#4f7d34"], [-151, 4.8, "#5c8a3a"]]) {
+    if (onRoad(x, -147)) continue;
+    const part = b.part("plain"), begin = part.position.length;
+    b.tree(x, -147, size, tint);
+    for (const [dx, dz, k] of [[1.6, 0.8, 0.82], [-1.7, -0.5, 0.8], [0.3, -1.6, 0.9], [-0.4, 1.5, 0.74]]) b.tree(x + dx, -147 + dz, size * k, tint);
+    for (let i = begin + 1; i < part.position.length; i += 3) part.position[i] += GROUND;
+  }
+
+  // ---- 東芝のビルの看板 ----
+  const toshiba = logo("toshiba.svg", 1024, 156);
+  sign(toshiba, 14.6, 2.22, 127.43, GROUND + 66.3, -86.25, [-0.7579, 0.6524]);
+  sign(toshiba, 14.6, 2.22, 179.25, GROUND + 66.3, -138.25, [-0.6242, -0.7813]);
 }

@@ -2,9 +2,10 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=25";
-import { ballast, plain, steel, wall } from "./surface.js?v=25";
-import { DEEP } from "./water.js?v=25";
+import { SIGHT } from "./light.js?v=26";
+import { ballast, plain, steel, wall } from "./surface.js?v=26";
+import { SKINS, lefront, toshiba } from "./towers.js?v=26";
+import { DEEP } from "./water.js?v=26";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -93,6 +94,8 @@ const WALLS = {
 };
 export const MATERIALS = { plain: plain(), ballast: ballast(), steel: steel() };
 for (const [name, [map, mask]] of Object.entries(WALLS)) MATERIALS[name] = wall(map, mask);
+
+for (const [name, draw] of Object.entries(SKINS)) MATERIALS[name] = wall(...wallTexture(draw));
 
 const BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 const LEAF = new THREE.IcosahedronGeometry(1, 1);
@@ -369,7 +372,9 @@ const LOOKS = [
   { kind: "glass", bay: [3, 4.3], walls: ["#ffffff"], roofs: ["#a5abad"] }, // ガラス張りの高層ビル
   { kind: "ribbon", bay: [3.2, 4.2], walls: ["#eef0ef"], roofs: ["#a9adae"] }, // 横長の窓が並ぶ事業所
   { kind: "office", bay: [7, 5.5], walls: ["#e8e3d8"], roofs: ["#b9bcba"] }, // 商業施設
-  { headquarters: true }, // 富士通本社
+  { build: headquarters }, // 富士通本社
+  { build: toshiba }, // ラゾーナ川崎の隣の、東芝のビル
+  { build: lefront }, // 川崎ルフロン
 ];
 
 /** 富士通本社。角の丸い淡い藤色の壁に、18階分の帯のような窓が回り、上に窓のない幅広の壁が載る。 */
@@ -406,8 +411,8 @@ const onTrack = (clear, ring, x, z, low, top) => ring.some((p, i) => {
   return false;
 });
 
-function realBuildings(b, rng, list, clear, origin, terrain) {
-  for (const [type, size, ...steps] of list) {
+function realBuildings(b, rng, list, clear, origin, terrain, tops) {
+  for (const [index, [type, size, ...steps]] of list.entries()) {
     const height = size / 10, look = LOOKS[type];
     const ring = [];
     let x = 0, z = 0;
@@ -419,13 +424,13 @@ function realBuildings(b, rng, list, clear, origin, terrain) {
       const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, low = GROUND - drop - 0.2;
       b.face("plain", [[p[0], low, p[1]], [q[0], low, q[1]], [q[0], GROUND, q[1]], [p[0], low, p[1]], [q[0], GROUND, q[1]], [p[0], GROUND, p[1]]], [-(q[1] - p[1]) / l, 0, (q[0] - p[0]) / l], null, "#a7a49c");
     });
-    if (look.headquarters) {
-      headquarters(b, ring, height);
+    if (look.build) {
+      look.build(b, ring, height);
       b.settle(base);
       continue;
     }
     const peak = type === 0 && ring.length <= 8 && height < 11 && rng() < 0.8 ? range(rng, 1.1, 1.8) : 0;
-    const simple = b.building(ring, Math.max(2.4, height - peak), { ...look, wall: pick(rng, look.walls), roof: pick(rng, look.roofs), peak });
+    const simple = b.building(ring, Math.max(2.4, height - peak), { ...look, wall: pick(rng, look.walls), roof: tops?.[index] || pick(rng, look.roofs), peak }); // tops は、航空写真から取った屋根の色
     if (simple && !peak && height > 12) {
       const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length, cz = ring.reduce((n, p) => n + p[1], 0) / ring.length;
       b.box(cx, GROUND + height - 0.55, cz, 3, 2.8, 3, "#c9cac6"); // 屋上の設備
@@ -441,6 +446,9 @@ function buildChunk(town, index) {
   const origin = route.at(Math.min((route.x.length - 1) * route.step, Math.max(0, start)));
   const track = new Builder(), fine = new Builder(), land = new Builder(), real = new Builder();
   const { lines, clear, water } = town;
+  const yard = new Builder(), yardFine = new Builder(); // 地上に降りた側線
+  /** 坂の途中の側線の、地面からの高さ。地上では 0。 */
+  const slope = lines.sidings.find((e) => e.low && e.low[0] < 9e4), climb = (z) => (slope ? lines.deckAt(slope, start + z, route.at(start + z).deck) : 0);
   /** 横位置 x・区画の中の位置 z に、線路の高さから low〜high の物を置くと車両に当たるか。 */
   const hits = (x, z, low, high, radius) => { const p = clear.at(start + z, x); return clear.hit(p.x, p.z, p.h + low, p.h + high, radius); };
   const crossings = town.crossings.filter(({ s }) => s > start - 25 && s < end + 25).map((c) => ({ ...c, at: c.s - start }));
@@ -453,7 +461,7 @@ function buildChunk(town, index) {
 
   // 線路。車止めの少し先で終わる
   const run = Math.min(CHUNK, route.end + 2.5 - start), bare = run <= 0;
-  const lay = (at, from, to) => {
+  const lay = (at, from, to, [track, fine]) => {
     const strip = (builder, shift, half, y, h, tint, kind) => builder.ribbon(y, h, from, to, (z) => at(z) + shift + half, (z) => at(z) + shift - half, tint, { kind });
     for (const side of [-0.565, 0.565]) {
       strip(fine, side, 0.06, -0.165, 0.02, "#5a4438", "plain");
@@ -464,13 +472,43 @@ function buildChunk(town, index) {
     for (let z = from + 0.3; z < to; z += 0.625) fine.box(at(z), -0.27, z, 2.1, 0.12, 0.24, "#a6a8a9");
   };
   if (!bare) {
-    track.ribbon(-0.6, 0.33, 0, run, (z) => high(z) + 2.3, (z) => low(z) - 2.3, "#8b8781", { kind: "ballast" });
-    lay(() => 0, 0, run);
-    lay((z) => lines.downAt(start + z), 0, run);
+    if ([0, 25, 50].every((z) => !lines.split(start + z))) track.ribbon(-0.6, 0.33, 0, run, (z) => high(z) + 2.3, (z) => low(z) - 2.3, "#8b8781", { kind: "ballast" });
+    else for (let z = 0; z < run; z += 5) {
+      const cut = lines.split(start + z + 2.5), at = (t, k) => (lines.split(start + t) ?? cut)[k];
+      for (const [l, r] of cut ? [[(t) => high(t) + 2.3, (t) => at(t, 0) + 0.1], [(t) => at(t, 1) - 0.1, (t) => low(t) - 2.3]] : [[(t) => high(t) + 2.3, (t) => low(t) - 2.3]]) track.ribbon(-0.6, 0.33, z, z + 5, l, r, "#8b8781", { kind: "ballast" });
+    }
+    layYard();
+    lay(() => 0, 0, run, [track, fine]);
+    lay((z) => lines.downAt(start + z), 0, run, [track, fine]);
     for (const e of lines.sidings) {
       const from = Math.max(0, e.s[0] - start), to = Math.min(run, e.s.at(-1) - start);
-      if (to - from > 1) lay((z) => lines.extraAt(e, Math.min(e.s.at(-1), Math.max(e.s[0], start + z))) ?? 0, from, to);
+      const at = (z) => lines.extraAt(e, Math.min(e.s.at(-1), Math.max(e.s[0], start + z))) ?? 0;
+      if (to - from > 1) lay(at, from, to, e.low ? [yard, yardFine] : [track, fine]);
+      // 高架から地上へ降りる坂
+      if (to - from > 1 && e.low && e.s.at(-1) > e.low[0] + 1) {
+        yard.ribbon(-0.6, 0.33, from, to, (z) => at(z) + 2, (z) => at(z) - 2, "#8b8781", { kind: "ballast" });
+        yard.ribbon(-1.6, 1, from, to, (z) => at(z) + 2.2, (z) => at(z) - 2.2, "#b3b6b8", { under: true });
+        for (const side of [2.15, -2.15]) yard.ribbon(-0.6, 1.2, from, to, (z) => at(z) + side + 0.08, (z) => at(z) + side - 0.08, "#c0c4c6");
+        for (let z = from + 5; z < to; z += 10) if (!hits(at(z), z, GROUND - 9, -9 + 0.1, 0) && climb(z) > 1.7) land.box(at(z), GROUND, z, 1.2, climb(z) - 1, 1.2, "#a9a7a0");
+      }
     }
+  }
+
+  /** 地上の電車区。砕石を敷き、外側の柵と、線路をまたぐ架線の柱を立てる。 */
+  function layYard() {
+    for (let z = 0; z < run; z += 5) {
+      const spans = [z, z + 5].map((t) => lines.yard(start + t));
+      if (!spans[0] || !spans[1]) continue;
+      const at = (t, side) => spans[t > z ? 1 : 0][side];
+      yard.ribbon(-0.6, 0.33, z, z + 5, (t) => at(t, "left") + 2.6, (t) => at(t, "right") - 2.6, "#8b8781", { kind: "ballast" });
+      for (const y of [0, 0.6]) yardFine.ribbon(y, 0.06, z, z + 5, (t) => at(t, "right") - 3.4, (t) => at(t, "right") - 3.45, "#d8dbdb");
+      for (const t of [z + 1.2, z + 3.7]) yardFine.box(spans[0].right + ((spans[1].right - spans[0].right) * (t - z)) / 5 - 3.42, GROUND, t, 0.07, 1.3, 0.07, "#c4c8c8");
+    }
+    const here = lines.yard(start + 2);
+    if (!here) return;
+    const edge = lines.bounds(start + 2).right, a = Math.min(here.left + 2.6, edge), c = here.right - 2.6; // 高架橋にかかる側は、橋の横腹で支える
+    for (const x of a < edge ? [a, c] : [c]) yard.box(x, GROUND, 2, 0.26, 7.6, 0.26, "#9da3a4");
+    yard.box((a + c) / 2, 6.5, 2, a - c, 0.26, 0.26, "#9da3a4");
   }
 
   // 高架・盛土・柵
@@ -479,9 +517,11 @@ function buildChunk(town, index) {
     const l = (t) => lines.bounds(start + t).left, r = (t) => lines.bounds(start + t).right;
     const width = left - right;
     if (h > 5.5) {
-      track.ribbon(-1.7, 1.12, z - 2.5, z + 2.5, (t) => l(t) + 0.25, (t) => r(t) - 0.25, "#b3b6b8", { under: true });
-      if (z % 10 === 2.5) for (let k = 0, n = Math.max(2, Math.round(width / 7)); k < n; k++) {
-        const x = right + 2.2 + ((width - 4.4) * k) / (n - 1);
+      const cut = lines.split(start + z), inner = (t, k) => (lines.split(start + t) ?? cut)[k];
+      for (const [a, c] of cut ? [[(t) => l(t) + 0.25, (t) => inner(t, 0)], [(t) => inner(t, 1), (t) => r(t) - 0.25]] : [[(t) => l(t) + 0.25, (t) => r(t) - 0.25]]) track.ribbon(-1.7, 1.12, z - 2.5, z + 2.5, a, c, "#b3b6b8", { under: true });
+      if (cut && !lines.split(start + z - 5)) track.box((cut[0] + cut[1]) / 2, -1.7, z - 2.5, cut[0] - cut[1], 2.5, 0.16, "#c0c4c6"); // 橋げたが分かれ始める所
+      if (cut) for (const k of [0, 1]) track.ribbon(-0.6, 1.4, z - 2.5, z + 2.5, (t) => inner(t, k) + 0.08, (t) => inner(t, k) - 0.08, "#c0c4c6");
+      if (z % 10 === 2.5) for (const x of cut ? [left - 2.2, (cut[0] + left) / 2 - 0.9, (cut[1] + right) / 2 + 0.9, right + 2.2] : Array.from({ length: Math.max(2, Math.round(width / 7)) }, (_, k) => right + 2.2 + ((width - 4.4) * k) / (Math.max(2, Math.round(width / 7)) - 1))) {
         if (hits(x, z, GROUND - h, -1.6, 2.2)) continue; // 下を通る線路の上には立てない
         const p = clear.at(start + z, x), foot = water.at(p.x, p.z) ? DEEP : 0; // 川の中では水底から立てる
         land.box(x, GROUND - foot, z, 1.1, h - 1 + foot, 1.1, "#a9a7a0");
@@ -523,16 +563,16 @@ function buildChunk(town, index) {
 
   // 架線柱
   const { left, right } = lines.bounds(start + 2);
-  if (![left, 0, right].some((x) => atCrossing(2, x)) && run > 2 && !lines.covered(start + 2)) {
+  if (![left, 0, right].some((x) => atCrossing(2, x)) && run > 2 && !lines.covered(start + 2) && !town.overpasses.over(origin.x, origin.z, 7)) {
     for (const x of [left, right]) if (!hits(x, 2, -0.6, 7, 1.6)) track.box(x, -0.6, 2, 0.26, 7.6, 0.26, "#9da3a4");
     track.box((left + right) / 2, 6.5, 2, left - right, 0.26, 0.26, "#9da3a4");
-    const wires = [0, lines.downAt(start + 2), ...lines.sidings.map((e) => lines.extraAt(e, start + 2)).filter((v) => v !== null)];
+    const wires = [0, lines.downAt(start + 2), ...lines.sidings.map((e) => (e.low ? null : lines.extraAt(e, start + 2))).filter((v) => v !== null)];
     for (const x of wires) track.box(x, 5.7, 2, 0.08, 0.9, 0.08, "#7d8485");
   }
 
   // 建物。データの無い区画だけ自動生成する
   const list = town.buildings[index] ?? [];
-  realBuildings(real, rng, list, town.clear, origin, town.terrain);
+  realBuildings(real, rng, list, town.clear, origin, town.terrain, town.roofs[index]);
   let made = 0;
   const filler = new Builder();
   const blocked = (x, z, w, length) => {
@@ -554,10 +594,14 @@ function buildChunk(town, index) {
     made += row(filler, rng, side, edge + side * 38, 14, zone, rng() < 0.35, blocked);
   }
 
+  // 坂では、地面から測った高さに持ち上げる
+  const raise = (part) => { if (slope) for (const { position } of Object.values(part.parts)) for (let i = 0; i < position.length; i += 3) if (onSlope(position[i], position[i + 2])) position[i + 1] += climb(position[i + 2]); return part; };
+  const onSlope = (x, z) => { const d = lines.extraAt(slope, start + z) ?? slopeEnd(z); return d !== null && Math.abs(x - d) < 2.4; };
+  const slopeEnd = (z) => lines.sidings.reduce((n, e) => (e.low && e.low[0] < 9e4 ? n ?? lines.extraAt(e, start + z) : n), null);
   const group = track.bend(route, start, origin, true)
-    .take(land.bend(route, start, origin, false), filler.bend(route, start, origin, false, GROUND), real)
+    .take(raise(yard).bend(route, start, origin, false), land.bend(route, start, origin, false), filler.bend(route, start, origin, false, GROUND), real)
     .build();
-  const near = fine.bend(route, start, origin, true).build(false);
+  const near = fine.bend(route, start, origin, true).take(raise(yardFine).bend(route, start, origin, false)).build(false);
   group.add(near);
   group.position.set(origin.x, 0, origin.z);
   return { group, near, real: list.length, made };
@@ -651,8 +695,8 @@ function dispose(group) {
 
 export class Town {
   /** world: 街を入れるグループ。stations: [{ name, at, middle }]（at は停止位置の距離程） */
-  constructor(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain) {
-    Object.assign(this, { world, route, buildings, lines, clear, water, terrain, stations: lines.stations, land, buildStation, gaps: route.gaps, chunks: new Map(), platforms: new Map() });
+  constructor(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain, roofs, overpasses) {
+    Object.assign(this, { world, route, buildings, lines, clear, water, terrain, roofs, overpasses, stations: lines.stations, land, buildStation, gaps: route.gaps, chunks: new Map(), platforms: new Map() });
     this.crossings = crossings.list; // 踏切の距離程 s と、道の幅 span
     this.real = this.made = 0;
     this.minutes = 600; // いまの時刻（0 時からの分）。発車標に使う

@@ -29,18 +29,19 @@ function unseen(sight, x, z, margin) {
 
 export class Cars {
   /** shapes は、駐車中の車と共通の形と材質（props.js）。 */
-  constructor(world, { nodes, edges, signals }, crossings, { shapes, paint, trim }, onRail, terrain) {
+  constructor(world, { nodes, edges, signals }, crossings, { shapes, paint, trim }, onRail, terrain, overpasses) {
     this.terrain = terrain;
+    this.overpasses = overpasses;
     this.crossings = crossings;
     this.nodes = nodes.map(([x, z, signal]) => ({ x: x / 10, z: z / 10, signal, out: [], arms: 0, holder: null, big: 0 }));
     this.lanes = [];
-    for (const [a, b, kind, width, count, oneway, , ...steps] of edges) {
+    for (const [id, [a, b, kind, width, count, oneway, , ...steps]] of edges.entries()) {
       const pts = [];
       let x = 0, z = 0;
       for (let i = 0; i < steps.length; i += 2) pts.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);
       this.nodes[a].arms++; this.nodes[b].arms++;
       for (const n of [a, b]) this.nodes[n].big = Math.max(this.nodes[n].big, width / 20);
-      const w = width / 10, twin = [];
+      const w = width / 10, twin = [], [deck = null, fast = 0] = overpasses.edges.get(id) ?? []; // 高架の道の番号と、自動車専用の道の速さ
       for (const back of oneway ? [false] : [false, true]) {
         const line = back ? [...pts].reverse() : pts, at = [0];
         for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
@@ -51,11 +52,15 @@ export class Cars {
           speed: kind === 2 ? 11.5 : w >= 6 ? 8 : 5.5,
           gates: [], // この道が渡る踏切。stop は手前で止まる位置、exit は渡り終える位置
         };
-        this.nodes[lane.from].out.push(this.lanes.length);
-        this.lanes.push(lane);
-        twin.push(lane);
+        lane.deck = deck;
+        // 自動車専用の道は、車線ごとに列を分ける。左の車線ほど遅い
+        for (const each of fast ? Array.from({ length: count }, (_, k) => ({ ...lane, cars: [], gates: [], fast: true, offset: ((count - 1) / 2 - k) * 3.5, speed: fast * (0.84 + 0.12 * k) })) : [lane]) {
+          this.nodes[each.from].out.push(this.lanes.length);
+          this.lanes.push(each);
+          twin.push(each);
+        }
       }
-      if (twin.length === 2) { twin[0].twin = twin[1]; twin[1].twin = twin[0]; }
+      if (twin.length === 2 && !oneway) { twin[0].twin = twin[1]; twin[1].twin = twin[0]; }
       const mid = pts[pts.length >> 1], from = pts[0], to = pts.at(-1);
       for (const lane of twin) lane.box = [(from[0] + to[0] + mid[0]) / 3, (from[1] + to[1] + mid[1]) / 3, lane.length / 2];
     }
@@ -70,7 +75,7 @@ export class Cars {
     }
     this.findGates();
     // 踏切でない所で線路と重なる道は、実際には立体交差。平らに描いているので、車は通さない
-    for (const lane of this.lanes) for (let s = 0; !lane.gates.length && !lane.dead && s < lane.length; s++) lane.dead = onRail(...this.spot(lane, s));
+    for (const lane of this.lanes) for (let s = 0; !lane.gates.length && !lane.dead && lane.deck === null && s < lane.length; s++) lane.dead = onRail(...this.spot(lane, s));
     // 行き止まりにしか行けない道には、車を入れない
     for (let again = true; again;) {
       again = false;
@@ -108,6 +113,7 @@ export class Cars {
     for (const crossing of this.crossings.list) {
       const { half, middle } = crossing, cos = Math.cos(crossing.angle), sin = Math.sin(crossing.angle);
       for (const lane of this.lanes) {
+        if (lane.deck !== null) continue; // 高架の道は踏切を渡らない
         if (Math.hypot(lane.box[0] - crossing.x, lane.box[1] - crossing.z) > lane.length + 40) continue;
         // 線路の中央からの距離。踏切から離れた所は対象にしない
         const depth = (s, reach = 40) => {
@@ -227,7 +233,7 @@ export class Cars {
 
   // ---------- 車 ----------
   spawn(id) {
-    const lane = this.lanes[id], gap = lane.kind === 2 ? 42 : 170;
+    const lane = this.lanes[id], gap = lane.fast ? 130 : lane.kind === 2 ? 42 : 170;
     if (lane.length < 14 || lane.dead) return;
     for (let s = 8 + this.rng() * gap; s < lane.length - 8; s += gap * (0.45 + this.rng() * 1.1)) {
       if (this.cars.length >= MOST) return;
@@ -269,7 +275,7 @@ export class Cars {
       for (let i = 0; i < lane.cars.length; i++) {
         const car = lane.cars[i], nose = car.s + car.half;
         const next = car.next >= 0 ? this.lanes[car.next] : null;
-        let room = 80; // 前に進める距離
+        let room = lane.fast ? 200 : 80; // 前に進める距離
         const ahead = i ? lane.cars[i - 1] : next?.cars.at(-1);
         const force = !i && this.clock < (car.force ?? 0); // 交差点で互いに詰まったときは、間を縫って抜ける
         if (ahead && !force) room = Math.min(room, (i ? ahead.s : lane.length + ahead.s) - ahead.half - nose - 1.8);
@@ -302,7 +308,7 @@ export class Cars {
           }
         }
         const bend = next && lane.length - car.s < 14 ? Math.max(0, Math.cos(next.start - lane.end)) : 1; // 曲がる手前で減速
-        const limit = Math.min(lane.speed * car.pace, 2.8 + 9 * bend, car.creep ?? 99, Math.sqrt(2 * 2.4 * Math.max(0, room - 0.4)));
+        const limit = Math.min(lane.speed * car.pace, lane.fast ? 99 : 2.8 + 9 * bend, car.creep ?? 99, Math.sqrt(2 * 2.4 * Math.max(0, room - 0.4)));
         car.creep = undefined;
         car.v = limit > car.v ? Math.min(limit, car.v + 1.7 * dt) : Math.max(limit, car.v - 6 * dt, 0);
         if (room < 0.4) car.v = 0;
@@ -373,7 +379,7 @@ export class Cars {
       this.cars = this.cars.filter((c) => !c.gone);
       fresh.sort((a, b) => (this.lanes[a[1]].kind === 2 ? 0 : 200) + a[0] - ((this.lanes[b[1]].kind === 2 ? 0 : 200) + b[0]));
       for (const [, id] of fresh) this.spawn(id);
-      this.goal = Math.min(MOST, [...this.live].reduce((n, id) => n + (this.lanes[id].dead ? 0 : this.lanes[id].length / (this.lanes[id].kind === 2 ? 44 : 175)), 0));
+      this.goal = Math.min(MOST, [...this.live].reduce((n, id) => n + (this.lanes[id].dead ? 0 : this.lanes[id].length / (this.lanes[id].fast ? 130 : this.lanes[id].kind === 2 ? 44 : 175)), 0));
       if (far) for (let i = 0; i < 40; i++) this.step(0.1); // 置いた直後の不自然な並びをならす
     }
     this.step(Math.min(dt, 0.1));
@@ -385,6 +391,10 @@ export class Cars {
         const last = lane.cars.at(-1);
         if (!last || last.s > 22) this.put(id, 7);
       }
+      for (const i of ids) { // 自動車専用の道は速く走り去るので、間を空けて足し続ける
+        const lane = this.lanes[i], last = lane.cars.at(-1);
+        if (lane.fast && this.cars.length < MOST && (!last || last.s > 60) && this.rng() < 0.05) this.put(i, 7);
+      }
     }
     const { dummy } = this, count = [0, 0, 0, 0];
     for (const car of this.cars) {
@@ -394,8 +404,8 @@ export class Cars {
       const f = this.point(car, car.s + car.half * 0.6);
       if (unseen(sight, f[0], f[1], 20)) continue;
       const r = this.point(car, car.s - car.half * 0.6), i = count[car.type]++;
-      const nose = this.terrain.at(...f), tail = this.terrain.at(...r);
-      dummy.position.set((f[0] + r[0]) / 2, GROUND + (nose + tail) / 2, (f[1] + r[1]) / 2);
+      const level = (p) => (lane.deck === null ? null : this.overpasses.height(lane.deck, ...p)) ?? this.terrain.at(...p) + GROUND, nose = level(f), tail = level(r);
+      dummy.position.set((f[0] + r[0]) / 2, (nose + tail) / 2, (f[1] + r[1]) / 2);
       dummy.rotation.set(-Math.atan2(nose - tail, car.half * 1.2), Math.hypot(f[0] - r[0], f[1] - r[1]) > 0.3 ? Math.atan2(f[0] - r[0], f[1] - r[1]) : lane.start, 0);
       dummy.scale.setScalar(1);
       dummy.updateMatrix();

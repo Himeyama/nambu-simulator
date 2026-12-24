@@ -1,38 +1,47 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=25";
-import { Buffers } from "./buffers.js?v=25";
-import { Cars } from "./cars.js?v=25";
-import { Clearance } from "./clear.js?v=25";
-import { Crossings } from "./crossings.js?v=25";
-import { Desk } from "./desk.js?v=25";
-import { Ground } from "./ground.js?v=25";
-import { Grass } from "./grass.js?v=25";
-import { Lines } from "./lines.js?v=25";
-import { doorways, Gates } from "./gates.js?v=25";
-import { Mascon } from "./mascon.js?v=25";
-import { Post } from "./post.js?v=25";
-import { Props } from "./props.js?v=25";
-import { Rails } from "./rails.js?v=25";
-import { loadRoute } from "./route.js?v=25";
-import { MATERIALS, Town } from "./scenery.js?v=25";
-import { Signals } from "./signals.js?v=25";
-import { Signs } from "./signs.js?v=25";
-import { CHANNELS, Sound } from "./sound.js?v=25";
-import { buildStation } from "./stations.js?v=25";
-import { shadow, Traffic } from "./trains.js?v=25";
-import { Water } from "./water.js?v=25";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=26";
+import { Buffers } from "./buffers.js?v=26";
+import { Cars } from "./cars.js?v=26";
+import { Clearance } from "./clear.js?v=26";
+import { Crossings } from "./crossings.js?v=26";
+import { Desk } from "./desk.js?v=26";
+import { Ground } from "./ground.js?v=26";
+import { Grass } from "./grass.js?v=26";
+import { Lines } from "./lines.js?v=26";
+import { doorways, Gates } from "./gates.js?v=26";
+import { Mascon } from "./mascon.js?v=26";
+import { Lots } from "./lots.js?v=26";
+import { Overpasses } from "./overpasses.js?v=26";
+import { Post } from "./post.js?v=26";
+import { Props } from "./props.js?v=26";
+import { Rails } from "./rails.js?v=26";
+import { loadRoute } from "./route.js?v=26";
+import { MATERIALS, Town } from "./scenery.js?v=26";
+import { Signals } from "./signals.js?v=26";
+import { Signs } from "./signs.js?v=26";
+import { CHANNELS, Sound } from "./sound.js?v=26";
+import { buildStation } from "./stations.js?v=26";
+import { shadow, Traffic } from "./trains.js?v=26";
+import { Water } from "./water.js?v=26";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
 const SPEED_LIMIT = 95;
 const TOP_SPEED = { on: 110, off: 120 }; // 出せる速さの上限 (km/h)。ATS を切ると、E233系の設計最高速度まで出せる
+// 速さだけを変える遊びのモード。top は最高速度 (km/h)、pull は加速、brake はブレーキの強さ、knee はここから加速が鈍る速さ、drag は走行抵抗の割合
+const MODES = {
+  shinkansen: { label: "新幹線モード", top: 300, pull: 4.5, brake: 1.2, knee: 240, drag: 0.4 }, // のぞみの最高速度
+  linear: { label: "リニアモード", top: 500, pull: 9, brake: 2.2, knee: 420, drag: 0.25 }, // 中央新幹線の計画の最高速度
+};
+const PLAIN = { pull: 2.6, brake: 1, knee: 42, drag: 1 };
+let mode = null; // 選んでいるモード
 const HALF = 60; // 編成の長さの半分
 
 // 登戸発・川崎行き。middle はホーム中央、at は先頭の停止位置の距離程 (m)
 const READINGS = { 登戸: "のぼりと", 宿河原: "しゅくがわら", 久地: "くじ", 津田山: "つだやま", 武蔵溝ノ口: "むさしみぞのくち", 武蔵新城: "むさししんじょう", 武蔵中原: "むさしなかはら", 武蔵小杉: "むさしこすぎ", 向河原: "むかいがわら", 平間: "ひらま", 鹿島田: "かしまだ", 矢向: "やこう", 尻手: "しって", 川崎: "かわさき" };
-const { route, buildings, roads, props, lines: layout, traffic: streets, water: rivers, terrain } = await loadRoute().catch((error) => {
+const { route, buildings, roads, props, lines: layout, traffic: streets, water: rivers, terrain, overpasses: bridges, roofs } = await loadRoute().catch((error) => {
   $("#message").textContent = "沿線のデータを読み込めませんでした。ローカルサーバー経由で開いてください";
   throw error;
 });
@@ -54,11 +63,13 @@ const world = new THREE.Group();
 scene.add(world);
 const water = new Water(rivers);
 const land = new Ground(world, roads, water, clear, terrain);
+const lots = new Lots(world, terrain, route, stations); // 取り壊しの跡地と運動場
+const overpasses = new Overpasses(world, bridges, { route, lines, terrain, water, clear, land }); // 線路をまたぐ高架の道路
 /** (x, z) の地面から low〜high (m) の高さの物が、radius 以内を通る車両に当たるか。 */
 const strikes = (x, z, low, high, radius) => { const y = terrain.at(x, z); return clear.hit(x, z, y + low, y + high, radius); };
-const dry = ([x, z]) => !water.at(x / 10, z / 10) && !strikes(x / 10, z / 10, -0.6, 3, 2.4); // 川と線路の上には木や車を置かない
+const dry = ([x, z]) => !water.at(x / 10, z / 10) && !strikes(x / 10, z / 10, -0.6, 3, 2.4) && !overpasses.over(x / 10, z / 10, 2) && !lots.has(x / 10, z / 10); // 川と線路の上には木や車を置かない
 const greens = new Props(world, { trees: props.trees.filter(dry), cars: props.cars.filter(dry) }, terrain);
-const grass = new Grass(world, terrain, (x, z) => !land.hasRoad(x, z) && !water.at(x, z) && !strikes(x, z, -0.6, 1, 3.4));
+const grass = new Grass(world, terrain, (x, z) => !land.hasRoad(x, z) && !water.at(x, z) && !strikes(x, z, -0.6, 1, 3.4) && !overpasses.over(x, z) && !lots.has(x, z));
 const crossings = new Crossings(world, route, lines, roads.roads, clear);
 const gates = new Gates(world, route, lines); // ホームドア
 const buffers = new Buffers(world, route, layout);
@@ -66,10 +77,10 @@ const signs = new Signs(world, route, stations, SPEED_LIMIT);
 const signals = new Signals(world, route, lines);
 const rails = new Rails(world, { ...layout, tracks: [...layout.tracks, layout.tail] }, clear, water, terrain); // 並行・交差するほかの路線
 const others = new Traffic(world, route, lines); // 南武線のほかの列車
-const streetcars = new Cars(world, streets, crossings, { shapes: greens.shapes.cars, paint: greens.paint, trim: greens.trim }, (x, z) => strikes(x, z, -0.6, 1.5, 1.2), terrain);
+const streetcars = new Cars(world, streets, crossings, { shapes: greens.shapes.cars, paint: greens.paint, trim: greens.trim }, (x, z) => strikes(x, z, -0.6, 1.5, 1.2), terrain, overpasses);
 others.reset(0);
-light.adopt(...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...grass.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials);
-const town = new Town(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain);
+light.adopt(...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...grass.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials, ...lots.materials, ...overpasses.materials);
+const town = new Town(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain, roofs, overpasses);
 
 let position = stations[0].at; // 先頭の距離程 (m)
 const UP = new THREE.Vector3(0, 1, 0);
@@ -377,7 +388,8 @@ addEventListener("keydown", (e) => { if (e.key === "Escape") openPopup(null); })
 $("#show-licenses").onclick = () => { openPopup(null); $("#licenses").showModal(); };
 $("#licenses").onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }; // 枠の外を押したら閉じる
 $("#auto").onclick = () => { openPopup(null); setAuto(!auto.on); };
-$("#ats-off").onclick = () => { openPopup(null); setAts(ats.off); };
+$("#ats-off").onclick = () => { openPopup(null); setAts(ats.off && !mode); };
+for (const name of Object.keys(MODES)) $(`#${name}`).onclick = () => { openPopup(null); setMode(mode === MODES[name] ? null : MODES[name]); };
 
 // ---------- ドア ----------
 // 到着 → プシュー・キンコン×3で開く → 「駅名、駅名」 → 発車メロディー×2 → キンコン×3 と同時に閉まる → 閉まりきったら発車できる
@@ -478,16 +490,33 @@ function watchSpeed() {
 }
 
 /** ATS を切ると、制限速度と停止信号・停止位置の自動ブレーキが効かなくなる。 */
-function setAts(on) {
+function setAts(on, text = on ? "ATS を入れました" : `ATS を切りました。最高 ${TOP_SPEED.off} km/h まで出せます`) {
+  mode = null;
+  showMode();
   Object.assign(ats, { off: !on, near: false, braking: false, slowing: false, stopping: false, level: 0, pattern: on ? SPEED_LIMIT : TOP_SPEED.off });
   $("#ats-off").setAttribute("aria-pressed", !on);
-  say(on ? "ATS を入れました" : `ATS を切りました。最高 ${TOP_SPEED.off} km/h まで出せます`);
+  say(text);
+}
+
+/** 新幹線モードやリニアモードにする。null なら元の電車に戻し、ATS を入れる。その間 ATS は切り、前を走る列車は出さない。 */
+function setMode(value) {
+  if (!value) return setAts(true, `${mode.label}を終わります`);
+  setAts(false, `${value.label}：最高 ${value.top} km/h。車両はそのままです`);
+  mode = value;
+  ats.pattern = mode.top;
+  $("#ats-off").setAttribute("aria-pressed", false);
+  others.lead = null;
+  showMode();
+}
+function showMode() {
+  for (const name of Object.keys(MODES)) $(`#${name}`).setAttribute("aria-pressed", mode === MODES[name]);
+  desk.setMode(mode);
 }
 
 // ---------- 自動運転 ----------
 // ドアが閉まったら加速し、制限速度の手前で惰行、次の駅の停止位置に合わせてブレーキをかける。終点で終わる
 const auto = { on: false, steering: false, coasting: false, braking: false, trim: 0, wait: 0, think: 0, goal: NEUTRAL };
-const CRUISE = [SPEED_LIMIT - 1.8, SPEED_LIMIT - 0.7]; // 加速し直す速さと、惰行に移る速さ (km/h)
+const cruise = () => { const top = mode?.top ?? SPEED_LIMIT; return [top - 1.8, top - 0.7]; }; // 加速し直す速さと、惰行に移る速さ (km/h)
 // ブレーキは B6 が主体。遅くなったら段を緩めて、揺り戻しなく止まる [この速さ以上で, 段]
 const EASING = [[8, 6], [3, 4], [0, 2]];
 const FINAL = 8; // これより遅くなったら、止まる位置が停止位置に合う段を選び続ける (km/h)
@@ -510,9 +539,10 @@ function setAuto(on, text = on ? "自動運転を始めます" : "自動運転�
 /** 今からブレーキをかけたとき、止まるまでに進む距離 (m)。levelAt は速さから段を決める関数。 */
 function stoppingDistance(levelAt = easing, dt = 0.05) {
   let v = speed, f = force, d = 0;
-  while (v > 0 && d < 2000) {
-    f += (-4.2 * levelAt(v) / 8 - f) * dt * 2.5;
-    const slower = Math.max(0, v + (f - 0.05 - 0.000016 * v * v) * dt);
+  const { brake, drag } = mode ?? PLAIN;
+  while (v > 0 && d < 20000) {
+    f += (-4.2 * brake * levelAt(v) / 8 - f) * dt * 2.5;
+    const slower = Math.max(0, v + (f - 0.05 - 0.000016 * drag * v * v) * dt);
     d += ((v + slower) / 2 / 3.6) * dt;
     v = slower;
   }
@@ -544,8 +574,9 @@ function autoLevel() {
     return -Math.max(1, easing(speed) + auto.trim);
   }
   if (rest < 60) return speed < 8 ? 1 : 0;
-  if (speed >= CRUISE[1]) auto.coasting = true;
-  else if (speed < CRUISE[0]) auto.coasting = false;
+  const [again, enough] = cruise();
+  if (speed >= enough) auto.coasting = true;
+  else if (speed < again) auto.coasting = false;
   return auto.coasting ? 0 : 5;
 }
 function runAuto(dt) {
@@ -605,15 +636,16 @@ const acting = () => (ats.braking ? Math.min(-ats.level, notch - NEUTRAL) : notc
 function drive(dt) {
   watchSpeed();
   const level = acting();
+  const { pull, brake, knee, drag: air } = mode ?? PLAIN;
   let wanted = 0;
   if (level > 0 && doors.phase !== "closed") wanted = 0; // ドアが開いている間は動かない
-  else if (level > 0) wanted = 2.6 * (level / 5) * Math.min(1, 42 / Math.max(speed, 1));
-  else if (level === -9) wanted = -5;
-  else if (level < 0) wanted = 4.2 * (level / 8);
+  else if (level > 0) wanted = pull * (level / 5) * Math.min(1, knee / Math.max(speed, 1));
+  else if (level === -9) wanted = -5 * brake;
+  else if (level < 0) wanted = 4.2 * brake * (level / 8);
   force += (wanted - force) * Math.min(1, dt * 2.5); // 効き始めの遅れ
-  const drag = speed > 0 ? 0.05 + 0.000016 * speed * speed : 0;
+  const drag = speed > 0 ? 0.05 + 0.000016 * air * speed * speed : 0;
   const before = speed;
-  speed = Math.min(ats.off ? TOP_SPEED.off : Math.max(TOP_SPEED.on, before), Math.max(0, speed + (force - drag) * dt));
+  speed = Math.min(Math.max(mode?.top ?? (ats.off ? TOP_SPEED.off : TOP_SPEED.on), before), Math.max(0, speed + (force - drag) * dt));
   position += ((before + speed) / 2 / 3.6) * dt;
   // 終点の先は車止め。先頭の連結器が当たる所で止まる
   const bumped = position >= route.end - 0.9;
@@ -643,13 +675,13 @@ function drive(dt) {
     announced = true;
     const last = next === stations.length - 1;
     const line = (name) => `次は${last ? "終点、" : ""}${name}、次は${last ? "終点、" : ""}${name}。お出口は${coming.open === "left" ? "左" : "右"}側です。`;
-    sound.speak(line(READINGS[coming.name]));
+    sound.speak(line(READINGS[coming.name]), Boolean(mode)); // 速いモードでは、前の駅の案内を切り上げる
   }
   // 駅に近づいたら、到着を案内する
   if (coming && !arrived && !nearing && speed > 0 && coming.at - position < NEARING) {
     nearing = true;
     const line = (name) => `まもなく、${name}、${name}です。`;
-    sound.speak(line(READINGS[coming.name]));
+    if (speed < 150) sound.speak(line(READINGS[coming.name])); // それより速ければ通過する
   }
 }
 
@@ -671,6 +703,7 @@ function warp(index) {
   steer(NEUTRAL);
   window.speechSynthesis?.cancel();
   others.reset(index);
+  if (mode) others.lead = null;
   town.update(position, 99);
   land.update(route.at(position), 999);
   grass.update(route.at(position + 40), 999);
@@ -725,10 +758,11 @@ renderer.setAnimationLoop((now) => {
     const gap = Math.max(0, Math.abs(t.center - position) - HALF);
     return t.way < 0 ? Math.max(most, Math.min(1, (t.speed + speed / 3.6) / 45) / (1 + (gap / 14) ** 2)) : most;
   }, 0);
-  sound.update({ speed, force, position, moved: position - before, dt, crossing, passing });
+  sound.update({ speed: Math.min(speed, 120 + Math.max(0, speed - 120) * 0.2), force, position, moved: position - before, dt, crossing, passing });
   town.minutes = time / 60;
   town.update(position);
   land.update(here);
+  overpasses.update(here);
   grass.update(route.at(position + 40));
   rails.update(here, time);
   signals.update(position, [...others.list, { center: position - HALF, way: 1 }]);

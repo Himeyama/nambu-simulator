@@ -20,10 +20,11 @@ export class Clearance {
     });
     for (let s = 0; s <= route.end; s++) {
       const a = route.angle(s);
-      for (const d of [0, lines.downAt(s), ...lines.sidings.map((e) => lines.extraAt(e, s))]) {
+      const { deck } = route.at(s);
+      for (const [d, y] of [[0, deck], [lines.downAt(s), deck], ...lines.sidings.map((e) => [lines.extraAt(e, s), lines.deckAt(e, s, deck)])]) {
         if (d === null) continue;
         const { x, z, h } = this.at(s, d);
-        this.#add(x, h, z, Math.sin(a), Math.cos(a));
+        this.#add(x, h - deck + y, z, Math.sin(a), Math.cos(a));
       }
     }
   }

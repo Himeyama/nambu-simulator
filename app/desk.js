@@ -20,6 +20,8 @@ function ticks(x, y, r, from, to, count, each, long, short) {
 
 // ---------- 左：計器画面 ----------
 const DIAL = { x: 348, y: 230, r: 96, from: -122, to: 122, max: 140 };
+// 目盛りの細かさ。[最大, 1目盛り, 太い目盛りの間隔, 数字の間隔] (km/h)
+const SCALES = { normal: [140, 2, 10, 20], shinkansen: [320, 10, 40, 40], linear: [550, 10, 50, 100] };
 const dialAngle = (v) => DIAL.from + (v / DIAL.max) * (DIAL.to - DIAL.from);
 const SMALL = [-118, 82]; // 小さいメーターの針の範囲
 const TUBE = { top: 158, bottom: 322 };
@@ -51,8 +53,21 @@ function scale(x, low, high, small, big) {
   return out;
 }
 
+/** 速度計の目盛りと数字。 */
+function dial([max, minor, major, label]) {
+  const { x, y, r, from, to } = DIAL;
+  DIAL.max = max;
+  let out = ticks(x, y, r, from, to, max / minor, major / minor, 12, 7);
+  for (let v = 0; v <= max; v += label) {
+    const [tx, ty] = polar(x, y, dialAngle(v), r - 26), [ax, ay] = polar(x, y, dialAngle(v), 40), [bx, by] = polar(x, y, dialAngle(v), 60);
+    out += `<path d="M${ax} ${ay}L${bx} ${by}" stroke="#8b979b"/>`;
+    if (v) out += `<text x="${tx}" y="${ty + 5}" class="mid s15">${v}</text>`;
+  }
+  return out;
+}
+
 function gauges(limit) {
-  const { x, y, r, from, to, max } = DIAL;
+  const { x, y, r, from, to } = DIAL;
   let out = `<rect width="480" height="340" fill="#535b61"/>`;
   out += smallMeter(54, "volt", "V", [0, 50, 100, 150]) + smallMeter(174, "kilovolt", "kV", [0, 0.5, 1, 1.5, 2]);
 
@@ -81,12 +96,7 @@ function gauges(limit) {
   // 速度計
   out += `<path d="${arc(x, y, r + 8, from + 12, to - 26)}" stroke="#22352b" stroke-width="6" fill="none"/>`;
   out += `<path d="${arc(x, y, r - 11, from, to)}L${x} ${y}Z" fill="#22352b"/><path d="${arc(x, y, 40, from, to)}" stroke="#8b979b" fill="none"/>`;
-  out += ticks(x, y, r, from, to, max / 2, 5, 12, 7);
-  for (let v = 0; v <= max; v += 20) {
-    const [tx, ty] = polar(x, y, dialAngle(v), r - 26), [ax, ay] = polar(x, y, dialAngle(v), 40), [bx, by] = polar(x, y, dialAngle(v), 60);
-    out += `<path d="M${ax} ${ay}L${bx} ${by}" stroke="#8b979b"/>`;
-    if (v) out += `<text x="${tx}" y="${ty + 5}" class="mid s15">${v}</text>`;
-  }
+  out += `<g id="dial">${dial(SCALES.normal)}</g>`;
   out += `<path d="M${x} ${y - r - 1}l-5 -11h10z" fill="#d9f08a" id="pattern"/>`;
   out += `<g id="needle"><path d="M${x - 4} ${y + 14}L${x - 3} ${y - 70}L${x} ${y - 88}L${x + 3} ${y - 70}L${x + 4} ${y + 14}Z" fill="#fff"/></g><circle cx="${x}" cy="${y}" r="7" fill="#fff"/>`;
   out += `<g class="lamp" id="lamp-pattern"><rect x="309" y="118" width="78" height="15"/><text x="348" y="125.5" class="flat">パターン接近</text></g>`;
@@ -142,7 +152,7 @@ function information(stations, limit, plan) {
   // 見出しと列車番号
   out += `<text x="8" y="57" class="s11">D01AB</text>${wide(52, 58, 1.5, 13, "運転情報", "green b")}`;
   out += `<text x="16" y="71" class="s12">列車番号</text>${wide(92, 72, 1.9, 13.5, NUMBERS[0], "green")}<text x="16" y="85" class="s12">行路番号</text><text x="76" y="85" class="s12">南武8981行路</text>`;
-  out += `<text x="304" y="58" class="s12 cyan">${NUMBERS[0]}</text><text x="304" y="71" class="s12">無線　03ch</text><text x="304" y="84" class="s12">運転速度　${limit}km/h</text>`;
+  out += `<text x="304" y="58" class="s12 cyan">${NUMBERS[0]}</text><text x="304" y="71" class="s12">無線　03ch</text><text id="limit-set" x="304" y="84" class="s12">運転速度　${limit}km/h</text>`;
   out += `<text x="376" y="58" class="s12">P列番</text><rect x="412" y="47.5" width="62" height="14" fill="#7fe9f2"/><text x="443" y="58.5" class="mid s12 dark">設定完了</text>`;
   // 駅と時刻
   out += `<rect x="40" y="90" width="440" height="95" fill="#66747f"/>`;
@@ -198,6 +208,13 @@ export class Desk {
     this.motors = [...document.querySelectorAll("#lcd .motor")];
   }
 
+  /** 新幹線モードなどの間は、速度計の目盛りを広げる。mode が null なら元に戻す。 */
+  setMode(mode) {
+    this.mode = mode;
+    $("#dial").innerHTML = dial(!mode ? SCALES.normal : mode.top > 320 ? SCALES.linear : SCALES.shinkansen);
+    text("#limit-set", `運転速度　${mode?.top ?? this.limit}km/h`);
+  }
+
   /** level: 力行 1〜5、惰行 0、ブレーキ -1〜-8、非常 -9 */
   update(dt, { speed, level, ats, position, next, arrived, doorsOpen, voice, crossing, seconds }) {
     const { stations, limit } = this;
@@ -228,7 +245,7 @@ export class Desk {
     this.steps.forEach((step, i) => step.classList.toggle("on", i === 0 ? emergency : -level >= 9 - i));
     this.steps.forEach((step, i) => step.classList.toggle("top", i > 0 && -level === 9 - i));
     text("#speed", String(Math.round(speed)));
-    $("#speed").classList.toggle("over", speed > limit);
+    $("#speed").classList.toggle("over", speed > (this.mode?.top ?? limit));
 
     const lamps = {
       closed: !doorsOpen, power: level > 0 && !doorsOpen, "ats-brake": ats.braking, brake: level < 0, regen, emergency,
@@ -245,7 +262,7 @@ export class Desk {
     text("#clock", `${minutes(time)}:${two(time)}`);
     text("#lcd-speed", `${Math.round(speed)}km/h`);
     text("#kilo", `${(Math.max(0, position - stations[0].at) / 1000).toFixed(1)}km`);
-    text("#limit-now", ats.off ? "ATS 切" : ats.braking ? "ATS ブレーキ動作" : ats.near ? "ATS パターン接近" : "ATS 正常");
+    text("#limit-now", this.mode ? this.mode.label : ats.off ? "ATS 切" : ats.braking ? "ATS ブレーキ動作" : ats.near ? "ATS パターン接近" : "ATS 正常");
 
     const label = arrived ? "停車中" : "つぎは";
     const name = station ? station.name : "終点を過ぎました";

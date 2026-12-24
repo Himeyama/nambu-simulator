@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="武蔵中原駅に停車中のE233系と運転台の計器">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app/style.css?v=25">
+<link rel="stylesheet" href="app/style.css?v=26">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -45,6 +45,8 @@
   <div id="menu-more" class="popup" role="group" aria-label="メニュー" hidden>
     <button id="auto" aria-pressed="false">自動運転 オフ</button>
     <button id="ats-off" aria-pressed="false">ATS オフ</button>
+    <button id="shinkansen" aria-pressed="false">新幹線モード</button>
+    <button id="linear" aria-pressed="false">リニアモード</button>
     <button id="show-licenses">ライセンス情報</button>
   </div>
 </nav>
@@ -59,12 +61,14 @@
   <p>出典：国土交通省 <a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">Project PLATEAU</a> の3D都市モデルを加工して作成（<a href="https://www.mlit.go.jp/plateau/site-policy/" target="_blank" rel="noopener">利用条件</a>）</p>
   <h3>道路・線路・駅のホームやデッキ・信号機・草地の位置</h3>
   <p>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（<a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener">Open Database License</a>）</p>
-  <h3>木の位置（登戸〜武蔵新城）</h3>
+  <h3>木の位置（登戸〜武蔵新城）・屋根の色（宿河原）・跡地や広場の形</h3>
   <p>出典：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院 地理院タイル（全国最新写真）</a>を加工して作成</p>
   <h3>地形の高低</h3>
   <p>出典：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院 地理院タイル（標高タイル）</a>を加工して作成</p>
   <h3>川・用水・池の形</h3>
   <p>出典：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院 最適化ベクトルタイル</a>を加工して作成</p>
+  <h3>川崎駅前のビルのロゴ</h3>
+  <p><a href="https://commons.wikimedia.org/" target="_blank" rel="noopener">Wikimedia Commons</a> のパブリックドメインの画像を加工して使用。一部は似せた文字で描いています</p>
   <h3>商標</h3>
   <p>記載されている会社名・製品名・ロゴは、各社の商標または登録商標です。</p>
   <h3>3D表示</h3>
@@ -115,6 +119,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   <div id="brief"></div>
 </section>
 
-<script type="module" src="app/main.js?v=25"></script>
+<script type="module" src="app/main.js?v=26"></script>
 </body>
 </html>

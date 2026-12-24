@@ -1,7 +1,7 @@
 // 南武線のほかの列車。下り（登戸方面）は時刻表どおりに走り、上りは自分の前を1本走る。
 import * as THREE from "three";
-import { doorways } from "./gates.js?v=25";
-import { Journey } from "./motion.js?v=25";
+import { doorways } from "./gates.js?v=26";
+import { Journey } from "./motion.js?v=26";
 
 const HALF = 60;
 const SHOWN = 950;

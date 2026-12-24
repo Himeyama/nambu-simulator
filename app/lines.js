@@ -1,5 +1,5 @@
 // 上り線（横位置 0）に対する、下り線・側線の横位置。左が正。5 m ごとの値を補間する。
-import { STATIONS } from "./stations-data.js?v=25";
+import { STATIONS } from "./stations-data.js?v=26";
 
 export const SPREAD = 2.95; // 端の線路の中心から、架線柱や柵まで
 
@@ -22,6 +22,24 @@ export class Lines {
     let i = 0;
     while (i < e.s.length - 2 && e.s[i + 1] < s) i++;
     return e.d[i] + ((e.d[i + 1] - e.d[i]) * (s - e.s[i])) / (e.s[i + 1] - e.s[i]);
+  }
+  /** 側線 e のレールの、地面からの高さ。deck は本線の高さ。low = [坂の下, 坂の上] のある線は、高架の本線と分かれて地上に降りる。 */
+  deckAt(e, s, deck) { return e.low ? deck * Math.min(1, Math.max(0, (s - e.low[0]) / (e.low[1] - e.low[0]))) : deck; }
+  /** 地上に降りた側線の、左右の端の線路の中心。無ければ null。 */
+  yard(s) {
+    let left = -Infinity, right = Infinity;
+    for (const e of this.sidings) {
+      const d = e.low && s < e.low[0] ? this.extraAt(e, s) : null;
+      if (d !== null) { left = Math.max(left, d); right = Math.min(right, d); }
+    }
+    return right < Infinity ? { left, right } : null;
+  }
+  /** 高架の上り線と下り線の間を坂が通る所の、それぞれの橋げたの内側の端。1枚の橋げたでよければ null。 */
+  split(s) {
+    const e = this.sidings.find((e) => e.low && e.low[0] < 9e4 && s > e.low[0] - 60 && s < e.low[1]);
+    if (!e) return null;
+    const beside = this.sidings.map((v) => (v.low ? null : this.extraAt(v, s))).filter((d) => d !== null), down = this.downAt(s);
+    return down < -7 ? [Math.min(0, ...beside.filter((d) => d > down / 2)) - 2.4, down + 2.4] : null;
   }
   nearest(s, d) {
     let best = null;
@@ -62,7 +80,7 @@ export class Lines {
         const d = this.extraAt(e, s) + move;
         if ([-1, 0, 1].some((k) => moves[i + k] === null) || blocked(s, d)) piece = null;
         else {
-          if (!piece) pieces.push((piece = { s: [], d: [] }));
+          if (!piece) pieces.push((piece = { s: [], d: [], low: e.low }));
           piece.s.push(s);
           piece.d.push(d);
         }

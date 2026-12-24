@@ -1,10 +1,12 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=25";
-import { fujitsu, nakahara } from "./nakahara.js?v=25";
-import { kawasaki } from "./plaza.js?v=25";
-import { fixedDoors } from "./gates.js?v=25";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=25";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=26";
+import { fujitsu, nakahara } from "./nakahara.js?v=26";
+import { noborito } from "./noborito.js?v=26";
+import { shukugawara } from "./shukugawara.js?v=26";
+import { kawasaki } from "./plaza.js?v=26";
+import { fixedDoors } from "./gates.js?v=26";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=26";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -151,7 +153,7 @@ function slab(b, a, c, d, e, tint, kind = "plain", thick = 0.12, uv = null) {
   });
 }
 
-const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara }; // 駅前まで作り込んだ駅
+const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara, 宿河原: shukugawara, 登戸: noborito }; // 駅前まで作り込んだ駅
 
 export function buildStation(route, lines, minutes, station, before, next, land) {
   const b = new Builder(), ground = new Builder();
@@ -181,6 +183,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
   /** これから出る2本を、時刻表から選ぶ。 */
   const coming = (table, to) => table.filter((t) => (t[station.i + 1] ?? 0) > minutes).sort((a, c) => a[station.i + 1] - c[station.i + 1]).slice(0, 2).map((t) => [t[0] ? "快速" : "各停", time(t[station.i + 1]), to]);
 
+  const heads = []; // 橋上へ上がる階段の上端。跨線橋とは踊り場でつなぐ
   station.platforms.forEach((p, index) => {
     const l = (z) => lines.edge(p.left, middle + z), r = (z) => lines.edge(p.right, middle + z);
     const isTrack = (spec) => typeof spec !== "number" && spec[0] !== "within";
@@ -303,6 +306,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       const cx = (z) => (island ? (l(z) + r(z)) / 2 : isTrack(p.left) ? r(z) + half + 0.25 : l(z) - half - 0.25);
       const rise = way > 0 ? 5.5 : -4.2;
       if (way > 0) {
+        heads.push({ z: head, x: cx(head), half, dir });
         const steps = Math.round(rise / 0.18);
         for (let i = 0; i < steps; i++) {
           const z = foot + (dir * span * (i + 0.5)) / steps, h = (rise * (i + 1)) / steps;
@@ -413,11 +417,13 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     if (h.elsewhere) continue; // plaza.js で作る
     const [a, c] = h.s, [d0, d1] = h.d, [y0, y1] = h.y, cx = (d0 + d1) / 2, cz = (a + c) / 2, w = d1 - d0, len = c - a;
     b.box(cx, y0, cz, w, 0.5, len, "#8f9696"); // 床
+    if (!h.shell) {
     b.box(cx, y0 + 0.5, cz, w - 0.1, 1, len - 0.1, h.wall);
     b.box(cx, y0 + 1.5, cz, w - 0.35, 1.9, len - 0.35, "#ffffff", "office", [3.4, 1.9]);
     b.box(cx, y0 + 3.4, cz, w - 0.1, y1 - y0 - 3.4, len - 0.1, h.wall, y1 - y0 > 7.5 ? "office" : "plain", [4.5, 3.8]);
     b.box(cx, y1, cz, w + 0.7, 0.35, len + 0.7, h.roof);
     b.box(cx + w * 0.15, y1 + 0.35, cz, w * 0.3, 1.5, len * 0.3, "#b7bcbb");
+    }
     for (let z = a + 0.6; z <= c - 0.4; z += Math.max(6, (len - 1.2) / Math.round(len / 9))) {
       const e = lines.bounds(middle + z);
       for (const x of [d0 + 0.5, d1 - 0.5]) if (x > e.left - 0.2 || x < e.right + 0.2) ground.box(x, GROUND, z, 0.7, y0 + level - GROUND, 0.7, "#b4b8b6");
@@ -425,26 +431,48 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     // 線路の外側に、地上へ降りる階段の棟
     for (const x of [d0, d1]) {
       const e = lines.bounds(middle + cz), out = x > 0 ? x - e.left : e.right - x;
-      if (out > 4 && !h.bare) ground.box(x > 0 ? (x + e.left) / 2 + 0.5 : (x + e.right) / 2 - 0.5, GROUND, cz, out - 1.4, y0 + level - GROUND, Math.min(len - 1, 12), h.wall, "office", [3.4, 3.6]);
+      if (out > 4 && !h.bare && !h.shell) ground.box(x > 0 ? (x + e.left) / 2 + 0.5 : (x + e.right) / 2 - 0.5, GROUND, cz, out - 1.4, y0 + level - GROUND, Math.min(len - 1, 12), h.wall, "office", [3.4, 3.6]);
     }
   }
   // 跨線橋・自由通路
   for (const h of station.bridges ?? []) {
     if (h.elsewhere) continue;
-    const [a, c] = h.s, [d0, d1] = h.d, cx = (d0 + d1) / 2, cz = (a + c) / 2, w = d1 - d0, len = c - a, y = 6.4;
-    b.box(cx, y, cz, w, 0.35, len, "#7c8381");
-    for (const z of [a + 0.06, c - 0.06]) {
-      b.box(cx, y + 0.35, z, w, 1.05, 0.1, h.wall);
-      if (!h.open) {
-        b.box(cx, y + 1.4, z, w, 0.95, 0.04, "#ffffff", "pane");
-        for (let x = d0 + 0.1; x <= d1; x += 2.4) b.box(x, y + 1.4, z, 0.1, 0.95, 0.12, h.wall);
-        b.box(cx, y + 2.35, z, w, 0.35, 0.1, h.wall);
+    const [a, c] = h.s, y = 6.4;
+    // 近くまで上がってくる階段。橋の側面のどちらかに、踊り場でつなぐ
+    const joined = heads.map((s) => ({ ...s, face: s.dir > 0 ? a : c })).filter((s) => { const l = (s.face - s.z) * s.dir; return l >= 0 && l < 5; });
+    const d0 = Math.min(h.d[0], ...joined.map((s) => s.x - s.half - 0.1)), d1 = Math.max(h.d[1], ...joined.map((s) => s.x + s.half + 0.1));
+    const cx = (d0 + d1) / 2, cz = (a + c) / 2, w = d1 - d0, len = c - a, e = lines.bounds(middle + cz);
+    /** 橋の壁。下は板、上は窓。along は壁が伸びる向き、from〜to はその範囲、at はもう一方の位置。 */
+    const wall = (along, at, from, to) => {
+      if (to - from < 0.05) return;
+      const put = (low, height, thick, tint, kind) => (along === "x" ? b.box((from + to) / 2, low, at, to - from, height, thick, tint, kind) : b.box(at, low, (from + to) / 2, thick, height, to - from, tint, kind));
+      put(y + 0.35, 1.05, 0.1, h.wall);
+      if (h.open) return;
+      put(y + 1.4, 0.95, 0.04, "#ffffff", "pane");
+      for (let k = 0, n = Math.max(1, Math.round((to - from) / 2.4)); k <= n; k++) {
+        const m = from + 0.05 + ((to - from - 0.1) * k) / n;
+        b.box(along === "x" ? m : at, y + 1.4, along === "x" ? at : m, 0.1, 0.95, 0.1, h.wall);
       }
+      put(y + 2.35, 0.35, 0.1, h.wall);
+    };
+    b.box(cx, y, cz, w, 0.35, len, "#7c8381");
+    for (const [face, z] of [[a, a + 0.06], [c, c - 0.06]]) {
+      let from = d0;
+      for (const s of joined.filter((s) => s.face === face).sort((p, q) => p.x - q.x)) { wall("x", z, from, s.x - s.half); from = s.x + s.half; }
+      wall("x", z, from, d1);
     }
-    if (!h.open) b.box(cx, y + 2.7, cz, w + 0.4, 0.14, len + 0.5, "#8d9594");
+    if (!h.open) {
+      b.box(cx, y + 2.7, cz, w + 0.4, 0.14, len + 0.5, "#8d9594");
+      for (const x of [d0 + 0.06, d1 - 0.06]) wall("z", x, a + 0.1, c - 0.1); // 橋の両端
+    }
+    for (const s of joined) {
+      const [from, to] = s.dir > 0 ? [s.z, s.face] : [s.face, s.z], m = (from + to) / 2;
+      b.box(s.x, y, m, s.half * 2 + 0.2, 0.35, to - from + 0.1, "#7c8381");
+      if (!h.open) b.box(s.x, y + 2.7, m, s.half * 2 + 0.6, 0.14, to - from + 0.4, "#8d9594");
+      for (const side of [-1, 1]) wall("z", s.x + side * (s.half + 0.05), from, to);
+    }
     for (const x of [d0 + 0.5, d1 - 0.5]) ground.box(x, GROUND, cz, 0.5, y + level - GROUND, Math.min(len, 1.2), "#8d9594");
     // ホームの外まで出る通路には、地上への階段を付ける
-    const e = lines.bounds(middle + cz);
     for (const [x, out] of [[d1, d1 - e.left], [d0, e.right - d0]]) if (out > 4) {
       const s = Math.sign(x);
       for (let i = 0; i < 20; i++) ground.box(x - s * 1.2, GROUND + (i * (y + level - GROUND)) / 20, c + 11 - i * 0.55, 2.2, 0.35, 0.6, "#a5a8a5");
@@ -465,6 +493,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
   }
   // 地上の駅舎
   for (const h of station.houses ?? []) {
+    if (h.elsewhere) continue; // 駅ごとのファイルで作る
     const [a, c] = h.s, [d0, d1] = h.d, cx = (d0 + d1) / 2, cz = (a + c) / 2, w = d1 - d0, len = c - a;
     ground.box(cx, GROUND, cz, w, h.h, len, h.wall, "office", [3.4, h.h]);
     ground.box(cx, GROUND + h.h, cz, w + 1.2, 0.3, len + 1.2, h.roof);

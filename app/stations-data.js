@@ -12,8 +12,8 @@ export const STATIONS = {
       { from: -54, to: 85, left: down(-G), right: -11.6, number: ["1"], roofs: [[-54, 84, "slope"]], stairs: [[-30, -16], [24, 10]] },
     ],
     halls: [
-      { s: [-53, -33], d: [-23, 12], y: [6.6, 12.4], wall: "#e3e6e5", roof: "#d6dbdb", glass: true },
-      { s: [-33, 18], d: [-15.5, 17], y: [6.6, 15], wall: "#e9ebea", roof: "#ccd6d6", glass: true, name: true },
+      { s: [-53, -33], d: [-23, 12], y: [6, 12.4], shell: true },
+      { s: [-33, 18], d: [-17.5, 17], y: [6, 14.2], shell: true } // 壁と屋根は noborito.js で作る,
     ],
   },
   宿河原: {
@@ -22,8 +22,8 @@ export const STATIONS = {
       { from: -70, to: 70, left: 6, right: up(G), number: ["2"], roofs: [[-58, 24, "slope"], [38, 70, "slope"]], stairs: [[10, 24]] },
       { from: -5, to: 129, left: down(-G), right: -8.9, number: ["1"], roofs: [[52, 121, "slope"]], stairs: [[10, 24]] },
     ],
-    bridges: [{ s: [25.5, 28.5], d: [-9, 6], wall: "#9aa19d" }, { s: [34, 38], d: [-22, 19], wall: "#8a5a50" }],
-    houses: [{ s: [1, 16], d: [-20, -9.6], h: 4.6, wall: "#e8e2d4", roof: "#8d9aa0", name: true }],
+    bridges: [{ s: [25.5, 28.5], d: [-9, 6], wall: "#9aa19d" }, { s: [34, 38], d: [-12.8, 20.6], elsewhere: true }], // 自由通路と駅舎は shukugawara.js で作る
+    houses: [{ s: [3.5, 10.5], d: [-25, -9.2], elsewhere: true }],
   },
   久地: {
     open: "left", down: 2, doors: "bar",
