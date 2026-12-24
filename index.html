@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>南武線 E233系 運転台</title>
+<meta name="description" content="南武線の登戸〜川崎を、E233系の運転台から運転できるブラウザ用シミュレーターです。">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:title" content="南武線 E233系 運転台">
+<meta property="og:description" content="南武線の登戸〜川崎を、E233系の運転台から運転できるブラウザ用シミュレーターです。">
+<meta property="og:url" content="https://1finity.s3.ap-south-1.amazonaws.com/static/nambu-line/index.html">
+<meta property="og:image" content="https://1finity.s3.ap-south-1.amazonaws.com/static/nambu-line/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="武蔵中原駅に停車中のE233系と運転台の計器">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app/style.css?v=4">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body class="cab">
+<svg id="frame" viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true">
+  <path d="M0 0H100V100H97L94.5 9Q94 6.5 90 6H10Q6 6.5 5.5 9L3 100H0Z"/>
+</svg>
+
+<nav id="views" aria-label="視点">
+  <button data-view="cab">運転台</button>
+  <button data-view="ahead">前方</button>
+  <button data-view="front">正面</button>
+  <button data-view="behind">後方</button>
+  <button data-view="sky">空撮</button>
+  <button id="spin" aria-pressed="false">自動回転</button>
+  <button id="sound" aria-pressed="false">♪ 音 オフ</button>
+  <button id="mix" aria-expanded="false" aria-controls="mixer">音量</button>
+  <button id="more" aria-label="メニュー" title="メニュー" aria-expanded="false" aria-controls="menu-more">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="14.5" rx="3"/><path d="M5 11.5h14M12 6v5.5M9.5 3.2 9 6h6l-.5-2.8M8 17.5 5.5 21M16 17.5l2.5 3.5M7 19.5h10"/><path d="M8.2 14.5h.01M15.8 14.5h.01" stroke-width="2.6"/></svg>
+  </button>
+  <div id="mixer" class="popup" role="group" aria-label="音量の調整" hidden></div>
+  <div id="menu-more" class="popup" role="group" aria-label="メニュー" hidden>
+    <button id="auto" aria-pressed="false">自動運転 オフ</button>
+    <button id="show-licenses">ライセンス情報</button>
+  </div>
+</nav>
+
+<div id="message" role="status"></div>
+
+<dialog id="licenses" aria-labelledby="licenses-title">
+  <h2 id="licenses-title">ライセンス情報</h2>
+  <h3>建物</h3>
+  <p>出典：国土交通省 <a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">Project PLATEAU</a> の3D都市モデルを加工して作成（<a href="https://www.mlit.go.jp/plateau/site-policy/" target="_blank" rel="noopener">利用条件</a>）</p>
+  <h3>道路・線路・駅のホームやデッキ・信号機の位置</h3>
+  <p>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（<a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener">Open Database License</a>）</p>
+  <h3>木の位置（登戸〜武蔵新城）</h3>
+  <p>出典：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院 地理院タイル（全国最新写真）</a>を加工して作成</p>
+  <h3>施設名・社名・ロゴ</h3>
+  <p>建物に表示している名前やロゴは、それぞれの権利者の商標です。このページは各社とは関係ありません。富士通のロゴの画像：<a href="https://commons.wikimedia.org/wiki/File:Fujitsu-Logo.svg" target="_blank" rel="noopener">Wikimedia Commons</a></p>
+  <h3>3D表示</h3>
+  <p><a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a> r170（MIT License）</p>
+  <details><summary>MIT License の全文</summary>
+<pre lang="en">The MIT License
+
+Copyright © 2010-2024 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</pre></details>
+  <form method="dialog"><button>閉じる</button></form>
+</dialog>
+
+<section id="desk" aria-label="運転台">
+  <div id="handle" class="panel">
+    <div id="lever" role="slider" tabindex="0" aria-label="マスコンハンドル" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="14"></div>
+    <div id="keys">
+      <button id="more-brake">▲ ブレーキ<kbd>Q</kbd></button>
+      <div id="notch">N</div>
+      <button id="ease">N へ1段<kbd>A</kbd></button>
+      <button id="neutral">N／切<kbd>S</kbd></button>
+      <button id="more-power">▼ 加速<kbd>Z</kbd></button>
+      <button id="stop">非常<kbd>D</kbd></button>
+    </div>
+    <button id="horn" title="警笛 (F) 押している間鳴る"><span>警笛</span><kbd>F</kbd></button>
+  </div>
+
+  <div class="monitor hood"><div id="gauges" class="screen"></div></div>
+
+  <div id="middle">
+    <button id="emergency" title="非常ブレーキ (D)">緊 急</button>
+    <div id="watch"></div>
+  </div>
+
+  <div class="monitor">
+    <div id="lcd" class="screen">
+      <div id="menu">
+        <button id="change-view">視点<br>切替</button>
+        <button id="change-sound">音<br>入／切</button>
+        <button id="rebuild">街の色<br>変更</button>
+      </div>
+    </div>
+  </div>
+  <div id="brief"></div>
+</section>
+
+<script type="module" src="app/main.js?v=15"></script>
+</body>
+</html>

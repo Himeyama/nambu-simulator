@@ -1,0 +1,710 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { SIGHT, setupLight, tuneTrain } from "./light.js";
+import { Buffers } from "./buffers.js?v=2";
+import { Cars } from "./cars.js?v=1";
+import { Crossings } from "./crossings.js?v=2";
+import { Desk } from "./desk.js?v=3";
+import { Ground } from "./ground.js?v=1";
+import { Lines } from "./lines.js?v=3";
+import { doorways, Gates } from "./gates.js?v=1";
+import { Mascon } from "./mascon.js?v=1";
+import { Post } from "./post.js";
+import { Props } from "./props.js?v=1";
+import { Rails } from "./rails.js?v=3";
+import { loadRoute } from "./route.js?v=4";
+import { MATERIALS, Town } from "./scenery.js?v=5";
+import { Signals } from "./signals.js?v=1";
+import { Signs } from "./signs.js?v=2";
+import { CHANNELS, Sound } from "./sound.js?v=5";
+import { buildStation } from "./stations.js?v=3";
+import { shadow, Traffic } from "./trains.js?v=1";
+
+const $ = (selector) => document.querySelector(selector);
+const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
+const SPEED_LIMIT = 95;
+const HALF = 60; // 編成の長さの半分
+
+// 登戸発・川崎行き。middle はホーム中央、at は先頭の停止位置の距離程 (m)
+const READINGS = { 登戸: "のぼりと", 宿河原: "しゅくがわら", 久地: "くじ", 津田山: "つだやま", 武蔵溝ノ口: "むさしみぞのくち", 武蔵新城: "むさししんじょう", 武蔵中原: "むさしなかはら", 武蔵小杉: "むさしこすぎ", 向河原: "むかいがわら", 平間: "ひらま", 鹿島田: "かしまだ", 矢向: "やこう", 尻手: "しって", 川崎: "かわさき" };
+const { route, buildings, roads, props, lines: layout, traffic: streets } = await loadRoute().catch((error) => {
+  $("#message").textContent = "沿線のデータを読み込めませんでした。ローカルサーバー経由で開いてください";
+  throw error;
+});
+const lines = new Lines(layout, route.stations.map(([name, middle]) => ({ name, middle, at: middle + HALF })));
+const { stations } = lines;
+
+// ---------- 画面 ----------
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.2, SIGHT * 1.5);
+const light = setupLight(renderer, scene, camera);
+const post = new Post(renderer, scene, camera);
+
+// 編成の先頭を画面の決まった位置に置き、街のほうを動かす
+const world = new THREE.Group();
+scene.add(world);
+const land = new Ground(world, roads);
+const greens = new Props(world, props);
+const crossings = new Crossings(world, route, lines);
+const gates = new Gates(world, route, lines); // ホームドア
+const buffers = new Buffers(world, route, layout);
+const signs = new Signs(world, route, stations, SPEED_LIMIT);
+const signals = new Signals(world, route, lines);
+const rails = new Rails(world, { ...layout, tracks: [...layout.tracks, layout.tail] }); // 並行・交差するほかの路線
+const others = new Traffic(world, route, lines); // 南武線のほかの列車
+const streetcars = new Cars(world, streets, crossings, { shapes: greens.shapes.cars, paint: greens.paint, trim: greens.trim });
+others.reset(0);
+light.adopt(...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials);
+const town = new Town(world, route, buildings, lines, land, buildStation);
+
+let position = stations[0].at; // 先頭の距離程 (m)
+const UP = new THREE.Vector3(0, 1, 0);
+/** 距離程 s の点を、画面の座標で返す。 */
+function onScreen(s) {
+  const { x, z, h } = route.at(s);
+  return new THREE.Vector3(x, h, z).applyAxisAngle(UP, world.rotation.y).add(world.position);
+}
+function placeWorld() {
+  const { x, z, h } = route.at(position);
+  world.rotation.y = -route.angle(position);
+  world.position.set(-x, -h, -z).applyAxisAngle(UP, world.rotation.y);
+  world.position.z += FRONT_Z;
+}
+
+/** 各車両を、2つの台車の位置に合わせて線路に沿わせる。 */
+const cars = [];
+// 開いたドアの奥に見える、明るい車内
+const inside = new THREE.MeshBasicMaterial({ color: "#8d8a80", polygonOffset: true, polygonOffsetFactor: -1 });
+const doorsOf = []; // 各車両のドアを開け閉めする関数
+const tilt = new THREE.Euler(0, 0, 0, "YXZ");
+function placeCars() {
+  cars.forEach(({ node, base }, i) => {
+    const middle = position - 10 - i * 20;
+    const front = onScreen(middle + 7), rear = onScreen(middle - 7);
+    node.position.addVectors(front, rear).multiplyScalar(0.5);
+    front.sub(rear);
+    tilt.set(-Math.asin(front.y / front.length()), Math.atan2(front.x, front.z), 0);
+    node.quaternion.setFromEuler(tilt).multiply(base);
+  });
+}
+
+let message = 0;
+function say(text) {
+  $("#message").textContent = text;
+  message = 6;
+}
+
+// ---------- 視点 ----------
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 4;
+controls.maxDistance = 450;
+controls.maxPolarAngle = Math.PI / 2 - 0.02;
+controls.autoRotateSpeed = 0.8;
+
+const views = {
+  cab: { position: [0.7, 2.75, 60.3], target: [0.35, 2.2, 160], fov: 52 },
+  ahead: { position: [-4.7, 2.9, 76], target: [0.6, 2.1, 53], fov: 38 },
+  front: { position: [0, 2.3, 76], target: [0, 2.2, 60], fov: 32 },
+  behind: { position: [-5, 8, -92], target: [-0.5, 2, 0], fov: 38 },
+  sky: { position: [44, 98, -24], target: [0, 0, 34], fov: 38 },
+};
+let view = "cab";
+let train;
+
+function setView(name) {
+  view = name;
+  const { position, target, fov } = views[name];
+  const cab = name === "cab";
+  document.body.classList.toggle("cab", cab);
+  controls.enabled = !cab;
+  if (cab) setSpin(false);
+  camera.fov = fov;
+  camera.position.set(...position);
+  controls.target.set(...target);
+  camera.lookAt(controls.target);
+  if (train) train.visible = !cab;
+  for (const b of document.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", b.dataset.view === name);
+  resize();
+}
+// 重いときに順に下げる画質。解像度は、文字や線路がギザギザに見えない細かさより下げない
+const FULL = () => Math.min(devicePixelRatio, 1.5);
+const LEAST = () => Math.min(devicePixelRatio, 1.25) * 0.9;
+const GRADES = [
+  { shading: true, ratio: FULL },
+  { shading: false, ratio: FULL },
+  { shading: false, ratio: LEAST },
+];
+let grade = 0;
+function setGrade(value) {
+  grade = value;
+  post.shading = GRADES[grade].shading;
+  resize();
+}
+function resize() {
+  const width = innerWidth, height = innerHeight;
+  camera.aspect = width / height;
+  // 運転台に隠れる分だけ、景色の中心を上へずらす
+  camera.setViewOffset(width, height, 0, $("#desk").offsetHeight / 2, width, height);
+  renderer.setPixelRatio(GRADES[grade].ratio());
+  renderer.setSize(width, height);
+  post.setSize();
+  light.resize();
+}
+function setSpin(on) {
+  controls.autoRotate = on;
+  $("#spin").setAttribute("aria-pressed", on);
+}
+addEventListener("resize", resize);
+for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => setView(b.dataset.view);
+$("#spin").onclick = () => {
+  const on = !controls.autoRotate;
+  if (on && view === "cab") setView("sky");
+  setSpin(on);
+};
+
+new GLTFLoader().load("e233-nambu-6cars.glb", (gltf) => {
+  train = gltf.scene;
+  for (let i = 1; i <= 6; i++) {
+    const node = train.getObjectByName(`Car${i}`);
+    const base = node.quaternion.clone();
+    cars.push({ node, base });
+  }
+  train.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = false; // 影は、見えない箱に任せる
+    o.receiveShadow = true;
+    tuneTrain(o.material);
+    light.adopt(o.material);
+    for (const map of [o.material.map, o.material.emissiveMap]) if (map) map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  });
+  const lamp = (color) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2) });
+  others.dress(train, inside, { down: [lamp("#fff3d6"), lamp("#ff2418")] });
+  for (const { node, base } of cars) {
+    const frame = new THREE.Group();
+    frame.quaternion.copy(base).invert();
+    node.add(frame);
+    shadow(frame);
+    doorsOf.push(doorways(frame, null, inside));
+  }
+  train.visible = view !== "cab";
+  scene.add(train);
+}, undefined, (error) => {
+  console.error(error);
+  say("車両を読み込めませんでした。ローカルサーバー経由で開いてください");
+});
+
+// ---------- 運転 ----------
+// 実車のワンハンドルと同じく、奥（上）がブレーキ、手前（下）が力行
+const NOTCHES = ["非常", "B8", "B7", "B6", "B5", "B4", "B3", "B2", "B1", "N", "P1", "P2", "P3", "P4", "P5"];
+const NEUTRAL = NOTCHES.indexOf("N");
+let notch = NEUTRAL;
+let off = false; // 「切」。N と同じく力行もブレーキもかからない
+let speed = 0; // km/h
+let force = 0; // いま効いている加速度 (km/h/s)
+let next = 0;
+let arrived = true;
+let announced = false; // 「次は」を案内したか
+let nearing = false; // 「まもなく」を案内したか
+const NEARING = 400; // 「まもなく」を流し始める、停止位置までの距離 (m)
+
+const sound = new Sound();
+const lever = $("#lever");
+NOTCHES.forEach((name, i) => {
+  const mark = document.createElement("span");
+  mark.textContent = name;
+  mark.className = i < NEUTRAL ? "brake" : i > NEUTRAL ? "power" : "neutral";
+  lever.append(mark);
+});
+function setNotch(value, cut = false) {
+  if (auto.on && !auto.steering) setAuto(false, "自動運転を解除しました"); // 手でハンドルを動かしたら、運転を引き渡す
+  const from = notch;
+  if (cut !== off && value === from) sound.clack(true);
+  off = cut;
+  notch = Math.min(NOTCHES.length - 1, Math.max(0, value));
+  for (let i = Math.min(4, Math.abs(notch - from)); i > 0; i--) sound.clack(i === 1 && (notch === NEUTRAL || notch === 0));
+  if (notch > from && notch > NEUTRAL) hurryDoors();
+  if (notch === 0 && from !== 0 && speed > 5) warnStop();
+  lever.style.setProperty("--at", notch);
+  lever.setAttribute("aria-valuenow", notch);
+  const name = off ? "切" : NOTCHES[notch];
+  lever.setAttribute("aria-valuetext", name);
+  lever.children[NEUTRAL].textContent = off ? "切" : "N";
+  [...lever.querySelectorAll("span")].forEach((m, i) => m.classList.toggle("on", i === notch));
+  $("#notch").textContent = name;
+  $("#notch").className = notch < NEUTRAL ? "brake" : notch > NEUTRAL ? "power" : "";
+}
+function dragLever(event) {
+  const { top, height } = lever.getBoundingClientRect();
+  setNotch(Math.floor(((event.clientY - top) / height) * NOTCHES.length));
+}
+lever.onpointerdown = (e) => { lever.setPointerCapture(e.pointerId); dragLever(e); };
+lever.onpointermove = (e) => { if (lever.hasPointerCapture(e.pointerId)) dragLever(e); };
+$("#more-brake").onclick = () => setNotch(notch - 1);
+$("#more-power").onclick = () => setNotch(notch + 1);
+/** N に向かって1段戻す。 */
+const ease = () => setNotch(notch - Math.sign(notch - NEUTRAL));
+/** 一気に N へ。N にいるときは「切」へ。 */
+const release = () => setNotch(NEUTRAL, notch === NEUTRAL);
+$("#ease").onclick = ease;
+$("#neutral").onclick = release;
+$("#stop").onclick = $("#emergency").onclick = () => setNotch(0);
+
+// 警笛。ボタンかキーを押している間だけ鳴る
+const horn = $("#horn");
+let honking = false;
+function honk(on) {
+  if (on === honking) return;
+  honking = on;
+  horn.classList.toggle("on", on);
+  if (on) sound.hornOn();
+  else sound.hornOff();
+}
+horn.onpointerdown = (e) => { if (e.button === 0) { horn.setPointerCapture(e.pointerId); honk(true); } };
+horn.onpointerup = horn.onpointercancel = horn.onlostpointercapture = () => honk(false);
+horn.oncontextmenu = (e) => e.preventDefault(); // スマホの長押しメニューを出さない
+horn.onclick = (e) => { if (e.detail === 0) { honk(true); honk(false); } }; // Enter や読み上げソフトからの操作
+addEventListener("keyup", (e) => { if (e.code === "KeyF") honk(false); });
+addEventListener("blur", () => honk(false));
+
+addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || $("#licenses").open) return;
+  if (e.key.startsWith("Arrow") && e.target.closest?.("#mixer")) return; // 音量のつまみを矢印キーで動かせるようにする
+  // 日本語入力中でも効くように、文字ではなくキーの位置で判定する
+  if (e.code === "KeyQ" || e.key === "ArrowUp") setNotch(notch - 1);
+  else if (e.code === "KeyZ" || e.key === "ArrowDown") setNotch(notch + 1);
+  else if (e.code === "KeyA") ease();
+  else if (e.code === "KeyS") { if (!e.repeat) release(); }
+  else if (e.code === "KeyD") setNotch(0);
+  else if (e.code === "KeyF") honk(true);
+  else if (e.code === "KeyM") setSound(!sound.on);
+  else if (e.code === "KeyC") nextView();
+  else return;
+  e.preventDefault();
+});
+function nextView() {
+  const names = Object.keys(views);
+  setView(names[(names.indexOf(view) + 1) % names.length]);
+}
+$("#change-view").onclick = nextView;
+$("#rebuild").onclick = () => {
+  town.reset();
+  town.update(position, 99);
+  say("街の色を変えました");
+};
+
+// ブラウザの決まりで、音は最初の操作のあとに鳴り始める
+async function setSound(on) {
+  $("#sound").setAttribute("aria-pressed", on);
+  $("#sound").textContent = on ? "♪ 音 オン" : "♪ 音 オフ";
+  await sound.set(on);
+}
+const firstTouch = async (e) => {
+  removeEventListener("pointerdown", firstTouch);
+  removeEventListener("keydown", firstTouch);
+  if (e.code !== "KeyM" && !e.target.closest?.("#sound, #change-sound")) await setSound(true);
+  if (e.code === "KeyF" || e.target.closest?.("#horn")) { // 最初の操作が警笛なら、音の準備ができたここで鳴らす
+    sound.hornOn();
+    if (!honking) sound.hornOff();
+  }
+  if (doors.phase === "waiting") setDoors("announce");
+};
+addEventListener("pointerdown", firstTouch);
+addEventListener("keydown", firstTouch);
+$("#sound").onclick = $("#change-sound").onclick = () => setSound(!sound.on);
+
+// ---------- 音量 ----------
+// 種類ごとのつまみ。設定はこのブラウザに保存する
+const LEVELS_KEY = "nambu-levels";
+const readLevels = () => { try { return JSON.parse(localStorage.getItem(LEVELS_KEY)) ?? {}; } catch { return {}; } };
+const saveLevels = () => { try { localStorage.setItem(LEVELS_KEY, JSON.stringify(sound.levels)); } catch { /* 保存できない環境では、今回だけ有効 */ } };
+const savedLevels = readLevels();
+const sliders = Object.entries(CHANNELS).map(([name, [label, max]]) => {
+  const row = document.createElement("label");
+  row.innerHTML = `<span>${label}</span><input type="range" min="0" max="${max * 100}" step="5" data-channel="${name}"><output></output>`;
+  const [, input, output] = row.children;
+  const show = (level) => {
+    input.value = Math.round(level * 100);
+    output.textContent = `${input.value}%`;
+    sound.setLevel(name, input.value / 100);
+  };
+  input.oninput = () => { show(input.value / 100); saveLevels(); };
+  show(Number.isFinite(savedLevels[name]) ? savedLevels[name] : 1);
+  $("#mixer").append(row);
+  return show;
+});
+const standard = document.createElement("button");
+standard.textContent = "標準に戻す";
+standard.onclick = () => { for (const show of sliders) show(1); saveLevels(); };
+$("#mixer").append(standard);
+
+// 右上のボタンから開く小窓。同時に開くのは1つだけ
+const POPUPS = { mix: "mixer", more: "menu-more" };
+function openPopup(name) {
+  for (const [button, popup] of Object.entries(POPUPS)) {
+    $(`#${popup}`).hidden = button !== name;
+    $(`#${button}`).setAttribute("aria-expanded", button === name);
+  }
+}
+for (const [button, popup] of Object.entries(POPUPS)) $(`#${button}`).onclick = () => openPopup($(`#${popup}`).hidden ? button : null);
+addEventListener("pointerdown", (e) => { if (!e.target.closest?.(".popup, #mix, #more")) openPopup(null); });
+addEventListener("keydown", (e) => { if (e.key === "Escape") openPopup(null); });
+$("#show-licenses").onclick = () => { openPopup(null); $("#licenses").showModal(); };
+$("#licenses").onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }; // 枠の外を押したら閉じる
+$("#auto").onclick = () => { openPopup(null); setAuto(!auto.on); };
+
+// ---------- ドア ----------
+// 到着 → プシュー・キンコン×3で開く → 「駅名、駅名」 → 発車メロディー×2 → キンコン×3 → プシュー → 発車できる
+const doors = { phase: "waiting", time: 0 };
+const LENGTHS = { opening: [3.2, 1], announce: [1, 2], melody: [0.5, 2], chime: [2.4, 0.6], closing: [1, 0.6] }; // [音あり, 音なし] の秒数。駅名とメロディーは、音ありなら流し終わるまで待つ
+const ANNOUNCE_MAX = 10; // 読み上げの終わりを検知できないときに打ち切る秒数
+const FOLLOWING = { opening: "announce", announce: "melody", melody: "chime", chime: "closing", closing: "closed" };
+function setDoors(phase) {
+  doors.phase = phase;
+  doors.time = 0;
+  if (phase !== "melody") sound.stopMelody();
+  if (phase === "opening") sound.doorOpen();
+  if (phase === "announce") {
+    const { name } = stations[next];
+    say(`${name}、${name}`);
+    sound.speak(`${READINGS[name]}、${READINGS[name]}。`, true);
+  }
+  if (phase === "melody") sound.playMelody(2);
+  if (phase === "chime") sound.doorChime();
+  if (phase === "closing") sound.hissOut();
+  if (phase === "closed") say("ドアが閉まりました。発車できます");
+}
+/** 駅名やメロディーがまだ流れているか。 */
+function stillPlaying() {
+  if (!sound.ready) return false;
+  if (doors.phase === "announce") return sound.speaking && doors.time < ANNOUNCE_MAX;
+  return doors.phase === "melody" && Boolean(sound.melody);
+}
+/** 車両とホームのドアが開いている（開きつつある）か。 */
+const doorsOpen = () => doors.phase !== "closed" && doors.phase !== "closing";
+let doorWidth = 0; // 車両のドアの開き（0〜1）
+function moveDoors(dt) {
+  doorWidth = THREE.MathUtils.clamp(doorWidth + (doorsOpen() ? dt : -dt) / 2, 0, 1);
+  const side = stations[Math.min(next, stations.length - 1)].open === "left" ? 1 : -1;
+  for (const open of doorsOf) open(side, doorWidth);
+}
+function runDoors(dt) {
+  if (doors.phase === "closed" || doors.phase === "waiting") return;
+  if (next >= stations.length - 1 && arrived && doors.phase !== "opening") return; // 終点では開けたまま
+  doors.time += dt;
+  if (doors.time > LENGTHS[doors.phase][sound.ready ? 0 : 1] && !stillPlaying()) setDoors(FOLLOWING[doors.phase]);
+}
+/** 駅メロの途中で加速側に入れたら、メロディーを切り上げて閉める。 */
+function hurryDoors() {
+  if (doors.phase === "closed" || (next >= stations.length - 1 && arrived)) return;
+  if (doors.phase === "announce" && doors.time > 2) setDoors("melody"); // 駅名の案内を切り上げる
+  else if (doors.phase === "melody" && doors.time > 2.5) setDoors("chime");
+  else say("ドアが閉まると発車します");
+}
+
+// ---------- ATS ----------
+// 次の停止位置で止まれる上限の速さ（パターン）を計算し続け、超えたら自動で最大の常用ブレーキをかける。力行に入れたままでは解除しない
+const PATTERN_BRAKE = 1; // パターンの減速度 (m/s²)。B8 より少し緩い
+const ats = { pattern: SPEED_LIMIT + 5, near: false, braking: false };
+/** 赤信号までの距離 (m)。手前 12 m で止まるように見込む。赤でなければ Infinity。 */
+function toRed() {
+  const signal = signals.next(position);
+  return signal?.aspect === "red" ? signal.s - position - 12 : Infinity;
+}
+function watchSpeed() {
+  const station = stations[next], red = toRed();
+  const rest = Math.min(station && !arrived ? station.at - position : Infinity, red);
+  const stopping = rest === red || rest > -5 ? 3.6 * Math.sqrt(2 * PATTERN_BRAKE * Math.max(0, rest + 1)) : Infinity;
+  ats.pattern = Math.min(SPEED_LIMIT + 5, stopping);
+
+  const near = speed > 12 && speed > ats.pattern - 5;
+  if (near && !ats.near) sound.bell();
+  ats.near = near;
+
+  if (!ats.braking && speed > ats.pattern) {
+    ats.braking = true;
+    sound.bell(3);
+    if (stopping < SPEED_LIMIT && rest === red) say("ATS：停止信号です。自動でブレーキをかけます");
+    else if (stopping < SPEED_LIMIT && speed > 25) warnStop();
+    else say("ATS：速度超過のため、自動でブレーキをかけます。ハンドルを N に戻してください");
+  } else if (ats.braking && notch <= NEUTRAL && (speed === 0 || speed < ats.pattern - 6)) {
+    ats.braking = false;
+  }
+}
+
+// ---------- 自動運転 ----------
+// ドアが閉まったら加速し、制限速度の手前で惰行、次の駅の停止位置に合わせてブレーキをかける。終点で終わる
+const auto = { on: false, steering: false, coasting: false, braking: false, trim: 0, wait: 0, think: 0, goal: NEUTRAL };
+const CRUISE = [SPEED_LIMIT - 1.8, SPEED_LIMIT - 0.7]; // 加速し直す速さと、惰行に移る速さ (km/h)
+// ブレーキは B6 が主体。遅くなったら段を緩めて、揺り戻しなく止まる [この速さ以上で, 段]
+const EASING = [[8, 6], [3, 4], [0, 2]];
+const FINAL = 8; // これより遅くなったら、止まる位置が停止位置に合う段を選び続ける (km/h)
+const easing = (v) => EASING.find(([from]) => v >= from)[1];
+const CLICK = 0.045; // ハンドルを1段動かす秒数
+function steer(value) {
+  if (value === notch && !off) return;
+  auto.steering = true;
+  setNotch(value);
+  auto.steering = false;
+}
+function setAuto(on, text = on ? "自動運転を始めます" : "自動運転を終わります") {
+  if (on && next >= stations.length - 1 && arrived) return say("終点です。路線図の駅を押して移動すると、自動運転を始められます");
+  Object.assign(auto, { on, coasting: false, braking: false, trim: 0, wait: 0, think: 0, goal: notch });
+  $("#auto").setAttribute("aria-pressed", on);
+  $("#auto").textContent = on ? "自動運転 オン" : "自動運転 オフ";
+  $("#more").classList.toggle("auto", on);
+  say(text);
+}
+/** 今からブレーキをかけたとき、止まるまでに進む距離 (m)。levelAt は速さから段を決める関数。 */
+function stoppingDistance(levelAt = easing, dt = 0.05) {
+  let v = speed, f = force, d = 0;
+  while (v > 0 && d < 2000) {
+    f += (-4.2 * levelAt(v) / 8 - f) * dt * 2.5;
+    const slower = Math.max(0, v + (f - 0.05 - 0.000016 * v * v) * dt);
+    d += ((v + slower) / 2 / 3.6) * dt;
+    v = slower;
+  }
+  return d;
+}
+/** いま入れるべきノッチ。N を 0 とし、正が力行、負がブレーキ。 */
+function autoLevel() {
+  if (arrived && doors.phase !== "closed") return -4;
+  if (ats.braking) return 0;
+  const red = toRed();
+  if (red < stoppingDistance() + 45) return speed > 0.5 ? -6 : -4; // 前の列車が進むのを待つ
+  const rest = arrived ? Infinity : stations[next].at - position;
+  if (rest < -5) return 2; // 行き過ぎたら、その駅は通過する
+  const over = stoppingDistance() - rest; // 正なら行き過ぎる
+  if (!auto.braking && speed > 12 && over > -0.3 * (speed / 3.6)) Object.assign(auto, { braking: true, trim: 0 }); // ハンドルを動かす間に進む分だけ早めに
+  else if (speed < 1 && over < -1) auto.braking = false; // 手前で止まりそうなら、少し進む
+  if (auto.braking && speed < FINAL) {
+    const miss = (level) => Math.abs(stoppingDistance(() => level, 0.02) - rest);
+    let best = Math.min(6, Math.max(1, NEUTRAL - notch));
+    for (let level = 1; level <= 6; level++) if (miss(level) < miss(best) - 0.015) best = level;
+    return -best;
+  }
+  if (auto.braking) {
+    // ずれが大きくなったときだけ1段足し引きし、収まったら元の段へ戻す
+    const slack = 0.4 + rest * 0.035;
+    if (over > slack) auto.trim = over > slack * 3 ? 2 : 1;
+    else if (over < -slack) auto.trim = -1;
+    else if (over * auto.trim <= 0) auto.trim = 0;
+    return -Math.max(1, easing(speed) + auto.trim);
+  }
+  if (rest < 60) return speed < 8 ? 1 : 0;
+  if (speed >= CRUISE[1]) auto.coasting = true;
+  else if (speed < CRUISE[0]) auto.coasting = false;
+  return auto.coasting ? 0 : 5;
+}
+function runAuto(dt) {
+  if (!auto.on) return;
+  if (next >= stations.length - 1 && arrived) {
+    steer(NEUTRAL - 4);
+    return setAuto(false, `終点、${stations[next].name}に到着しました。自動運転を終わります`);
+  }
+  if ((auto.think -= dt) <= 0) {
+    auto.think = 0.1;
+    auto.goal = NEUTRAL + autoLevel();
+  }
+  // 決めた段まで、1段ずつ「ガチャガチャガチャッ」と一気に動かす
+  auto.wait -= dt;
+  while (auto.goal !== notch && auto.wait <= 0) {
+    steer(notch + Math.sign(auto.goal - notch));
+    auto.wait += CLICK;
+  }
+  if (auto.goal === notch) auto.wait = Math.max(0, auto.wait);
+}
+
+// ---------- 物理マスコン ----------
+// レバーは画面のハンドルと同じ15段。A 警笛（押している間）、X 視点、− 音、＋ 自動運転
+const mascon = new Mascon();
+function readMascon() {
+  const { connected, disconnected, lever: at, pressed, released } = mascon.poll();
+  if (disconnected) {
+    honk(false);
+    if (notch > NEUTRAL && !auto.on) setNotch(NEUTRAL); // 加速したまま放っておかない
+    say("マスコンが外れました");
+    return;
+  }
+  // つないだ直後はレバーの位置に合わせる。自動運転中は、レバーを動かすまで引き渡さない
+  if (at !== undefined && at !== notch && !(connected && auto.on)) setNotch(at);
+  if (pressed.includes("a")) honk(true);
+  if (released.includes("a")) honk(false);
+  if (pressed.includes("x")) nextView();
+  if (pressed.includes("minus")) setSound(!sound.on);
+  if (pressed.includes("plus")) setAuto(!auto.on);
+  // ブラウザの決まりで、マスコンの操作だけでは音を出せない。ドアの流れだけ先に始める
+  if (mascon.connected && doors.phase === "waiting") setDoors("announce");
+  if (connected) say(sound.on ? "マスコンをつなぎました" : "マスコンをつなぎました。画面を一度押すと音が出ます");
+}
+
+let clock = 0; // 出発からの秒数
+let warned = -Infinity;
+/** 急停車の車内案内。続けて何度も流れないようにする。 */
+function warnStop() {
+  say(notch === 0 ? "急停車します。ご注意ください" : "ATS ブレーキ動作：急停車します。ご注意ください");
+  if (clock - warned < 12) return;
+  warned = clock;
+  sound.speak("急停車します。ご注意ください。", true);
+}
+
+/** 実際に効いている段数。ATS が動作中なら、ハンドルより強いブレーキになる。 */
+const acting = () => (ats.braking ? Math.min(-8, notch - NEUTRAL) : notch - NEUTRAL);
+
+function drive(dt) {
+  watchSpeed();
+  const level = acting();
+  let wanted = 0;
+  if (level > 0 && doors.phase !== "closed") wanted = 0; // ドアが開いている間は動かない
+  else if (level > 0) wanted = 2.6 * (level / 5) * Math.min(1, 42 / Math.max(speed, 1));
+  else if (level === -9) wanted = -5;
+  else if (level < 0) wanted = 4.2 * (level / 8);
+  force += (wanted - force) * Math.min(1, dt * 2.5); // 効き始めの遅れ
+  const drag = speed > 0 ? 0.05 + 0.000016 * speed * speed : 0;
+  const before = speed;
+  speed = Math.min(110, Math.max(0, speed + (force - drag) * dt));
+  position += ((before + speed) / 2 / 3.6) * dt;
+  // 終点の先は車止め。先頭の連結器が当たる所で止まる
+  const bumped = position >= route.end - 0.9;
+  if (bumped) {
+    if (speed > 0) say("車止めに当たりました");
+    position = route.end - 0.9;
+    speed = force = 0;
+  }
+
+  const station = stations[next];
+  if (!station) return;
+  const rest = station.at - position;
+  if (!arrived && speed === 0 && (Math.abs(rest) < 5 || bumped)) {
+    arrived = true;
+    setDoors("opening");
+    const gap = Math.abs(rest).toFixed(1);
+    say(next === stations.length - 1 ? `終点、${station.name}です（ずれ ${gap} m）` : `${station.name}に到着（ずれ ${gap} m）`);
+  } else if (arrived ? rest < -8 || speed > 8 : rest < -25) {
+    if (!arrived) say(`${station.name}を通過しました`);
+    arrived = announced = nearing = false;
+    next++;
+  }
+
+  // 発車して少し走ったら、次の駅を案内する
+  const coming = stations[next];
+  if (coming && !arrived && !announced && position - stations[next - 1].at > 110) {
+    announced = true;
+    const last = next === stations.length - 1;
+    const line = (name) => `次は${last ? "終点、" : ""}${name}、次は${last ? "終点、" : ""}${name}。お出口は${coming.open === "left" ? "左" : "右"}側です。`;
+    say(line(coming.name));
+    sound.speak(line(READINGS[coming.name]));
+  }
+  // 駅に近づいたら、到着を案内する
+  if (coming && !arrived && !nearing && speed > 0 && coming.at - position < NEARING) {
+    nearing = true;
+    const line = (name) => `まもなく、${name}、${name}です。`;
+    say(line(coming.name));
+    sound.speak(line(READINGS[coming.name]));
+  }
+}
+
+// ---------- 計器 ----------
+const desk = new Desk(stations, SPEED_LIMIT, warp);
+function showGauges(dt, crossing) {
+  const voice = doors.phase === "announce" || Boolean(window.speechSynthesis?.speaking);
+  desk.update(dt, { speed, level: acting(), ats, position, next, arrived, doorsOpen: doors.phase !== "closed", voice, crossing, seconds: clock });
+  desk.count(town.real, town.made);
+}
+
+/** 路線図で選んだ駅へ移り、到着した所から始める。 */
+function warp(index) {
+  next = index;
+  position = stations[index].at;
+  speed = force = 0;
+  arrived = true;
+  announced = nearing = ats.braking = ats.near = auto.braking = auto.coasting = false;
+  steer(NEUTRAL);
+  window.speechSynthesis?.cancel();
+  others.reset(index);
+  town.update(position, 99);
+  setDoors("opening");
+  say(index === stations.length - 1 ? `終点、${stations[index].name}です` : `${stations[index].name}に移動しました`);
+}
+
+/** 重い環境では画質を1段ずつ下げ、余裕が続けば戻す。下げても速くならないとき（ブラウザ側の上限など）は元に戻す。 */
+const pace = { from: 0, frames: 0, before: 0, good: 0, raises: 0, fixed: false };
+function watchPace(now) {
+  if (document.hidden || now - pace.from > 4000) Object.assign(pace, { from: now, frames: 0, before: 0 });
+  pace.frames++;
+  if (now - pace.from < 2500) return;
+  const fps = (pace.frames * 1000) / (now - pace.from);
+  Object.assign(pace, { from: now, frames: 0 });
+  if (pace.fixed || clock < 5 || fps < 8) return; // 8 未満は、裏のタブで間引かれているだけ
+  const before = pace.before;
+  pace.before = 0;
+  if (before && fps < before * 1.1) {
+    pace.fixed = true;
+    setGrade(grade - 1);
+    return;
+  }
+  pace.good = fps > 55 ? pace.good + 1 : 0;
+  if (fps < 38 && grade < GRADES.length - 1) {
+    pace.before = fps;
+    setGrade(grade + 1);
+  } else if (pace.good >= 6 && grade > 0 && pace.raises < 2) { // 行ったり来たりしないよう、戻すのは2回まで
+    pace.good = 0;
+    pace.raises++;
+    setGrade(grade - 1);
+  }
+}
+
+// ---------- 毎フレーム ----------
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let last = performance.now();
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  clock += dt;
+  const before = position;
+  readMascon();
+  runAuto(dt);
+  drive(dt);
+  runDoors(dt);
+  const crossing = town.nearestCrossing(position);
+  const time = 36000 + clock, here = route.at(position - 40);
+  others.update(position, time, dt);
+  // すれ違う列車の風切り音。運転台の横を編成が通り過ぎる間だけ大きくなる
+  const passing = others.list.reduce((most, t) => {
+    const gap = Math.max(0, Math.abs(t.center - position) - HALF);
+    return t.way < 0 ? Math.max(most, Math.min(1, (t.speed + speed / 3.6) / 45) / (1 + (gap / 14) ** 2)) : most;
+  }, 0);
+  sound.update({ speed, force, position, moved: position - before, dt, crossing, passing });
+  town.minutes = time / 60;
+  town.update(position);
+  rails.update(here, time);
+  signals.update(position, [...others.list, { center: position - HALF, way: 1 }]);
+  streetcars.update(route.at(position + 60), dt);
+  greens.update(route.at(position + 150), SIGHT);
+  signs.update(position);
+  crossings.update(position, dt, [...others.list, { head: position, way: 1 }]);
+  moveDoors(dt);
+  gates.update(position, dt, (station, track) => (track === "up" && station === stations[next] && arrived && doorsOpen()) || others.openings.has(`${station.name} ${track}`));
+  buffers.update(position);
+  placeWorld();
+  if (view !== "cab") placeCars();
+  if (view === "cab") {
+    const shake = calm ? 0 : Math.min(1, speed / 80) * 0.008;
+    const [x, y, z] = views.cab.position;
+    camera.position.set(x + Math.sin(position * 0.21) * shake, y + Math.sin(position * 0.5) * shake, z);
+  } else controls.update();
+  if (message > 0 && (message -= dt) <= 0) $("#message").textContent = "";
+  light.update(clock, world.rotation.y);
+  showGauges(dt, crossing);
+  post.render();
+  watchPace(now);
+});
+
+town.update(position, 99);
+setNotch(NEUTRAL);
+setView("cab");
+say("登戸発、川崎行きです。Z で加速、Q でブレーキです");

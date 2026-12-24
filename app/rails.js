@@ -1,0 +1,248 @@
+// 南武線と並んだり交わったりする、ほかの路線。線路・高架橋・ホームと、その上を走る列車。
+// 車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
+import * as THREE from "three";
+import { Builder } from "./scenery.js?v=5";
+import { Journey } from "./motion.js?v=1";
+
+const GROUND = -0.6, CELL = 400, SHOWN = 1100;
+const REACH = 800; // 列車を描く距離 (m)
+
+/** 折れ線に沿う帯。横位置 left〜right、高さ y〜y+h（線路の高さから）。 */
+function along(b, pts, left, right, y, h, tint, { kind = "plain", skin = null, size = 1, under = false, down = false } = {}) {
+  let run = 0;
+  const corner = (i, d, top) => {
+    const p = pts[i], a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)], dx = c[0] - a[0], dz = c[2] - a[2], l = Math.hypot(dx, dz) || 1;
+    return [p[0] + (dz / l) * d, top === null ? GROUND : p[1] + top, p[2] - (dx / l) * d];
+  };
+  for (let i = 1; i < pts.length; i++) {
+    const n = i - 1, length = Math.hypot(pts[i][0] - pts[n][0], pts[i][2] - pts[n][2]), low = down ? null : y;
+    if (length < 0.05) continue;
+    const [a, c, d, e] = [corner(n, left, y + h), corner(i, left, y + h), corner(i, right, y + h), corner(n, right, y + h)];
+    const uv = skin && [[0, run / size], [0, (run + length) / size], [1, (run + length) / size], [1, run / size]];
+    b.face(skin ?? kind, [a, d, c, a, e, d], [0, 1, 0], uv && [uv[0], uv[2], uv[1], uv[0], uv[3], uv[2]], tint);
+    if (h > 0.001 || down) {
+      const [p, q, r, s] = [corner(n, left, low), corner(i, left, low), corner(i, right, low), corner(n, right, low)];
+      const nx = (pts[i][2] - pts[n][2]) / length, nz = -(pts[i][0] - pts[n][0]) / length;
+      b.face(kind, [p, c, q, p, a, c], [nx, 0, nz], null, tint);
+      b.face(kind, [s, r, d, s, d, e], [-nx, 0, -nz], null, tint);
+      if (under) b.face(kind, [p, q, r, p, r, s], [0, -1, 0], null, tint);
+    }
+    run += length;
+  }
+}
+
+// ---------- 車両 ----------
+// [車体, 窓の下の帯, 上の帯, 1両の長さ, 扉の数]
+const LOOKS = {
+  blueband: ["#eceeee", "#3f78b5", "#3f78b5", 20, 4], greenband: ["#e6e9e8", "#3d9a70", "#3d9a70", 20, 4], amber: ["#e6e8e6", "#dd9b3a", "#dd9b3a", 20, 4],
+  rose: ["#d9dddd", "#c2566a", "#c2566a", 20, 4], aqua: ["#e8ecee", "#58a9bd", "#58a9bd", 20, 4], express: ["#f2f3f2", "#4a6480", "", 25, 2],
+  navy: ["#d5dada", "#35507c", "#d8cfae", 20, 4], sky: ["#d5dada", "#56aecb", "#56aecb", 20, 4], citrus: ["#d5dada", "#dd8f45", "#5d9a5c", 20, 4],
+  crimson: ["#b8393b", "#e9e7e0", "", 18, 3], freight: ["#5a7290", "", "", 20, 0],
+};
+function skin([body, belt, top, , doors], freight) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 256;
+  const g = canvas.getContext("2d"), fill = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  if (freight) {
+    // 貨車の荷。色違いの箱を並べる
+    ["#a5563f", "#a5563f", "#7d8b8f", "#4f7568", "#a5563f"].forEach((c, i) => { fill(c, i * 160, 0, 154, 190); for (let k = 0; k < 9; k++) fill("rgba(0,0,0,.16)", i * 160 + 8 + k * 16, 8, 5, 176); });
+    fill("#3c4042", 0, 190, 800, 66);
+  } else {
+    fill(body, 0, 0, 800, 256);
+    if (belt) fill(belt, 0, 158, 800, 26);
+    if (top) fill(top, 0, 14, 800, 13);
+    const step = 800 / doors;
+    for (let i = 0; i < doors; i++) {
+      const x = (i + 0.5) * step;
+      if (doors > 2) {
+        fill("#27333a", x + 40, 60, step - 80, 84); // 扉の間の窓
+        if (!i) fill("#27333a", 14, 60, step / 2 - 54, 84);
+        fill("#9fa6a7", x - 28, 44, 56, 200);
+        fill(body, x - 26, 46, 52, 196);
+        fill("#27333a", x - 21, 58, 18, 78); fill("#27333a", x + 3, 58, 18, 78);
+        fill("#7a8284", x - 1, 46, 2, 196);
+      } else {
+        for (let k = 0; k < 10; k++) fill("#27333a", i * step + 40 + k * 34, 74, 22, 44);
+        fill("#9fa6a7", i ? 760 : 16, 50, 24, 170);
+      }
+    }
+  }
+  // 前面
+  fill(freight ? "#5a7290" : body, 800, 0, 192, 256);
+  fill("#161c20", 812, 40, 168, 104);
+  if (belt) fill(belt, 800, 170, 192, 26);
+  fill("#fff6d8", 818, 206, 26, 16); fill("#fff6d8", 948, 206, 26, 16);
+  fill("#8f9698", 992, 0, 32, 128); fill("#34383a", 992, 128, 32, 128); // 屋根と床下
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return map;
+}
+/** 1両。z が進む向き。nose は先頭が細く伸びる車両。 */
+function shell(length, nose) {
+  const half = length / 2 - 0.25, position = [], normal = [], uv = [];
+  const quad = (p, n, t) => { for (const i of [0, 1, 2, 0, 2, 3]) { position.push(...p[i]); normal.push(...n); uv.push(...t[i]); } };
+  const W = 1.45, low = 0.95, high = 3.55, top = 3.8, side = [[0, 0], [0.781, 0], [0.781, 1], [0, 1]], flat = (v) => Array(4).fill([0.985, v]);
+  quad([[W, low, half], [W, low, -half], [W, high, -half], [W, high, half]], [1, 0, 0], side);
+  quad([[-W, low, -half], [-W, low, half], [-W, high, half], [-W, high, -half]], [-1, 0, 0], side);
+  quad([[W, high, half], [W, high, -half], [1, top, -half], [1, top, half]], [0.6, 0.8, 0], flat(0.75));
+  quad([[-W, high, -half], [-W, high, half], [-1, top, half], [-1, top, -half]], [-0.6, 0.8, 0], flat(0.75));
+  quad([[1, top, half], [1, top, -half], [-1, top, -half], [-1, top, half]], [0, 1, 0], flat(0.75));
+  for (const s of [1, -1]) {
+    const tip = half + (nose ? s * nose : 0), z = s * half, face = [[0.785, 0], [0.965, 0], [0.965, 1], [0.785, 1]];
+    if (nose && s > 0) quad([[-0.9, low, tip], [0.9, low, tip], [W * 0.9, high, z], [-W * 0.9, high, z]], [0, 0.7, 0.7], face);
+    else quad(s > 0 ? [[-W, low, z], [W, low, z], [W, high, z], [-W, high, z]] : [[W, low, z], [-W, low, z], [-W, high, z], [W, high, z]], [0, 0, s], face);
+    quad([[1.2, 0.25, s * half * 0.9], [1.2, 0.25, 0], [1.2, low, 0], [1.2, low, s * half * 0.9]], [1, 0, 0], flat(0.2));
+    quad([[-1.2, 0.25, 0], [-1.2, 0.25, s * half * 0.9], [-1.2, low, s * half * 0.9], [-1.2, low, 0]], [-1, 0, 0], flat(0.2));
+    // 冷房装置
+    const [a, b, c] = [s * half * 0.5 - 1.3, s * half * 0.5 + 1.3, 4.05];
+    quad([[0.8, c, b], [0.8, c, a], [-0.8, c, a], [-0.8, c, b]], [0, 1, 0], flat(0.75));
+    quad([[0.8, top, b], [0.8, top, a], [0.8, c, a], [0.8, c, b]], [1, 0, 0], flat(0.75));
+    quad([[-0.8, top, a], [-0.8, top, b], [-0.8, c, b], [-0.8, c, a]], [-1, 0, 0], flat(0.75));
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, list, n] of [["position", position, 3], ["normal", normal, 3], ["uv", uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
+  return g;
+}
+
+export class Rails {
+  constructor(world, { tracks, paths, platforms, poles }) {
+    this.cells = new Map();
+    const cell = (x, z) => {
+      const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+      if (!this.cells.has(key)) this.cells.set(key, { x: (Math.floor(x / CELL) + 0.5) * CELL, z: (Math.floor(z / CELL) + 0.5) * CELL, b: new Builder() });
+      return this.cells.get(key).b;
+    };
+    for (const flat of tracks) {
+      const all = [];
+      for (let i = 0; i < flat.length; i += 3) {
+        const p = [flat[i], flat[i + 1], flat[i + 2]], q = all.at(-1), n = q ? Math.max(1, Math.ceil(Math.hypot(p[0] - q[0], p[2] - q[2]) / 24)) : 1;
+        for (let k = 1; k <= n; k++) all.push(q ? q.map((v, j) => v + ((p[j] - v) * k) / n) : p);
+      }
+      let since = 8;
+      for (let i = 0; i < all.length - 1; i += 6) {
+        const pts = all.slice(i, i + 7), b = cell(pts[0][0], pts[0][2]), high = Math.max(...pts.map((p) => p[1]));
+        along(b, pts, 1.35, -1.35, -0.2, 0, "#ffffff", { skin: "sleepers", size: 2.6 });
+        for (const x of [-0.565, 0.565]) along(b, pts, x + 0.033, x - 0.033, -0.17, 0.17, "#b9b3ad");
+        along(b, pts, 0.012, -0.012, 5.02, 0.02, "#4a4f51");
+        if (high > 3) {
+          along(b, pts, 2.15, -2.15, -1.6, 1.35, "#b3b5b3", { under: true });
+          for (const x of [-2.1, 2.1]) along(b, pts, x + 0.08, x - 0.08, -0.4, 0.95, "#c3c6c5");
+          for (let k = 1; k < pts.length; k++) {
+            const [p, q] = [pts[k - 1], pts[k]], l = Math.hypot(q[0] - p[0], q[2] - p[2]);
+            if ((since += l) < 20) continue;
+            since = 0;
+            b.box(q[0], GROUND, q[2], 1.5, q[1] - 1.6 - GROUND, 1.5, "#aaaba6");
+          }
+        } else along(b, pts, 2.2, -2.2, -0.25, 0, "#8b8781", { kind: "ballast", down: true });
+      }
+    }
+    for (const [y, ...flat] of platforms) {
+      const ring = [];
+      for (let i = 0; i < flat.length; i += 2) ring.push([flat[i], flat[i + 1]]);
+      const area = ring.reduce((n, p, i) => n + p[0] * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * p[1], 0);
+      if (area > 0) ring.reverse();
+      const b = cell(...ring[0]);
+      const plate = (low, high, tint) => {
+        const flatTris = THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), []);
+        for (const [i, j, k] of flatTris) {
+          const at = (n, h) => [ring[n][0], h, ring[n][1]];
+          const [p, q, r] = [ring[i], ring[j], ring[k]], cw = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) > 0;
+          b.face("plain", cw ? [at(i, high), at(k, high), at(j, high)] : [at(i, high), at(j, high), at(k, high)], [0, 1, 0], null, tint);
+          b.face("plain", cw ? [at(i, low), at(j, low), at(k, low)] : [at(i, low), at(k, low), at(j, low)], [0, -1, 0], null, tint);
+        }
+        ring.forEach((p, i) => {
+          const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+          for (const s of [1, -1]) {
+            const f = [[p[0], low, p[1]], [q[0], low, q[1]], [q[0], high, q[1]], [p[0], low, p[1]], [q[0], high, q[1]], [p[0], high, p[1]]];
+            b.face("plain", s > 0 ? f : [f[0], f[2], f[1], f[3], f[5], f[4]], [(-s * (q[1] - p[1])) / l, 0, (s * (q[0] - p[0])) / l], null, tint);
+          }
+        });
+      };
+      plate(y > 3 ? y - 0.9 : GROUND, y + 1.1, "#c4c2ba");
+      plate(y + 4.7, y + 4.9, "#dfe3e1");
+      // 屋根を支える柱。輪郭の向かい合う点の中ほどに並べる
+      const long = ring.reduce((best, p, i) => { const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return l > best[0] ? [l, p, q] : best; }, [0]);
+      const u = [(long[2][0] - long[1][0]) / long[0], (long[2][1] - long[1][1]) / long[0]], c = ring.reduce((o, p) => [o[0] + p[0] / ring.length, o[1] + p[1] / ring.length], [0, 0]);
+      const inside = (x, z) => ring.reduce((odd, p, i) => { const q = ring[(i + ring.length - 1) % ring.length]; return (p[1] > z) !== (q[1] > z) && x < ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]) + p[0] ? !odd : odd; }, false);
+      for (let k = -140; k <= 140; k += 10) if (inside(c[0] + u[0] * k, c[1] + u[1] * k)) b.box(c[0] + u[0] * k, y + 1.1, c[1] + u[1] * k, 0.25, 3.6, 0.25, "#7f8b8d");
+    }
+    for (const [x, y, z, turn, side] of poles) {
+      const b = cell(x, z), a = turn / 1000, nx = Math.cos(a) * -side, nz = Math.sin(a) * side;
+      b.box(x, y - 0.6, z, 0.24, 7.3, 0.24, "#9da3a4");
+      for (let k = 0; k < 6; k++) b.box(x + nx * (0.25 + k * 0.45), y + 5.75, z + nz * (0.25 + k * 0.45), 0.5, 0.09, 0.5, "#7d8485");
+    }
+    for (const c of this.cells.values()) {
+      c.group = c.b.build(false);
+      c.b = null;
+      world.add(c.group);
+    }
+
+    // 走る列車
+    this.materials = [];
+    this.kinds = new Map();
+    for (const [name, look] of Object.entries(LOOKS)) {
+      const material = new THREE.MeshStandardMaterial({ map: skin(look, name === "freight"), roughness: 0.45, metalness: 0.15 });
+      const mesh = new THREE.InstancedMesh(shell(look[3], name === "express" ? 6 : 0), material, 96);
+      mesh.count = 0;
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      world.add(mesh);
+      this.materials.push(material);
+      this.kinds.set(name, { mesh, length: look[3], count: 0 });
+    }
+    this.paths = paths.map((p, n) => {
+      const pts = [];
+      let s = 0;
+      for (let i = 0; i < p.pts.length; i += 3) {
+        const q = [p.pts[i], p.pts[i + 1], p.pts[i + 2]];
+        if (pts.length) s += Math.hypot(q[0] - pts.at(-1)[1], q[2] - pts.at(-1)[3]);
+        pts.push([s, ...q]);
+      }
+      const stops = [{ s: -700, dwell: 0 }, ...p.stops.map((at) => ({ s: at + (p.cars * 20) / 2, dwell: 34 })), { s: s + 700, dwell: 0 }];
+      const journey = new Journey(stops, { top: p.kmh / 3.6, rate: 0.8 });
+      return { ...p, pts, length: s, journey, shift: (n * 137.5) % p.every };
+    });
+    this.dummy = new THREE.Object3D();
+    this.dummy.rotation.order = "YXZ";
+  }
+
+  /** (x, z) は自分の位置。 */
+  update({ x, z }, clock) {
+    for (const c of this.cells.values()) c.group.visible = Math.hypot(c.x - x, c.z - z) < SHOWN;
+    for (const k of this.kinds.values()) k.count = 0;
+    const { dummy } = this;
+    for (const p of this.paths) {
+      const kind = this.kinds.get(p.kind), { pts } = p;
+      const at = (s) => {
+        let a = 0, b = pts.length - 1;
+        while (b - a > 1) { const m = (a + b) >> 1; if (pts[m][0] <= s) a = m; else b = m; }
+        const t = (s - pts[a][0]) / (pts[b][0] - pts[a][0] || 1);
+        return [1, 2, 3].map((i) => pts[a][i] + (pts[b][i] - pts[a][i]) * t);
+      };
+      const total = p.journey.end;
+      for (let t = (clock + p.shift) % p.every; t < total; t += p.every) {
+        const head = p.journey.at(t).s;
+        for (let i = 0; i < p.cars; i++) {
+          const middle = head - (i + 0.5) * kind.length, reach = kind.length * 0.35;
+          if (middle - reach < 0 || middle + reach > p.length) continue;
+          const f = at(middle + reach), r = at(middle - reach), cx = (f[0] + r[0]) / 2, cz = (f[2] + r[2]) / 2;
+          if (kind.count >= 96 || Math.hypot(cx - x, cz - z) > REACH) continue;
+          const flip = i === p.cars - 1 && p.kind === "express"; // 最後尾は後ろ向き
+          dummy.position.set(cx, (f[1] + r[1]) / 2, cz);
+          const pitch = Math.atan2(f[1] - r[1], Math.hypot(f[0] - r[0], f[2] - r[2]));
+          dummy.rotation.set(flip ? pitch : -pitch, Math.atan2(f[0] - r[0], f[2] - r[2]) + (flip ? Math.PI : 0), 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          kind.mesh.setMatrixAt(kind.count++, dummy.matrix);
+        }
+      }
+    }
+    for (const k of this.kinds.values()) {
+      k.mesh.count = k.count;
+      k.mesh.visible = k.count > 0;
+      k.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+}

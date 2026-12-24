@@ -1,0 +1,671 @@
+// 沿線の街を、走った距離に合わせて区画ごとに組み立てる。
+// 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
+// 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
+import * as THREE from "three";
+import { SIGHT } from "./light.js";
+import { ballast, plain, steel, wall } from "./surface.js";
+
+export const CHUNK = 50; // 1区画の長さ (m)
+const AHEAD = SIGHT;
+const BEHIND = 450;
+const FINE = 650; // 枕木・架線・柵を描く距離
+const GROUND = -0.6; // レール面から見た地面の高さ
+const LEFT_EDGE = 9; // 自動生成の建物はこれより外側に置く
+const RIGHT_EDGE = -13;
+
+function random(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const pick = (rng, list) => list[Math.floor(rng() * list.length)];
+const range = (rng, lo, hi) => lo + rng() * (hi - lo);
+
+// 壁の絵と、窓の所だけ黒い「つや」の絵。1枚が「1階分 × 1部屋分」で、白地に建物ごとの色を掛ける
+function wallTexture(draw) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const g = canvas.getContext("2d");
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, 128, 128);
+  draw(g);
+  const gloss = document.createElement("canvas");
+  gloss.width = gloss.height = 128;
+  const pixels = g.getImageData(0, 0, 128, 128);
+  for (let i = 0; i < pixels.data.length; i += 4) pixels.data.fill(pixels.data[i] < 0x68 ? 20 : 255, i, i + 3);
+  gloss.getContext("2d").putImageData(pixels, 0, 0);
+  return [canvas, gloss].map((image) => {
+    const texture = new THREE.CanvasTexture(image);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 8;
+    if (image === canvas) texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  });
+}
+const rect = (g, color, ...r) => { g.fillStyle = color; g.fillRect(...r); };
+
+const WALLS = {
+  apartment: wallTexture((g) => {
+    rect(g, "#6f7a80", 12, 18, 104, 66);
+    rect(g, "#2f3a42", 18, 24, 44, 60);
+    rect(g, "#46535c", 66, 24, 44, 60);
+    rect(g, "#dfe2e2", 4, 74, 120, 40);
+    rect(g, "#a9aeb0", 4, 72, 120, 4);
+  }),
+  office: wallTexture((g) => {
+    rect(g, "#3d5261", 0, 30, 128, 62);
+    rect(g, "#5d7685", 0, 30, 128, 16);
+    rect(g, "#d5d8d8", 60, 30, 6, 62);
+  }),
+  glass: wallTexture((g) => {
+    rect(g, "#4f6f80", 0, 0, 128, 128);
+    rect(g, "#6b8c9c", 0, 0, 128, 26);
+    rect(g, "#40606f", 0, 96, 128, 32);
+    rect(g, "#dfe6e8", 0, 92, 128, 5);
+    rect(g, "#c9d3d6", 0, 0, 5, 128);
+    rect(g, "#8fa3ab", 63, 0, 3, 128);
+  }),
+  ribbon: wallTexture((g) => {
+    rect(g, "#33454f", 0, 34, 128, 58);
+    rect(g, "#4d6673", 0, 34, 128, 18);
+    rect(g, "#dfe3e3", 0, 34, 6, 58);
+    rect(g, "#aeb7ba", 63, 34, 4, 58);
+    rect(g, "#cfd3d3", 0, 92, 128, 4);
+  }),
+  band: wallTexture((g) => {
+    rect(g, "#5f8494", 0, 40, 128, 50);
+    rect(g, "#a9c4ca", 6, 44, 52, 20);
+    rect(g, "#8fb0ba", 70, 44, 52, 34);
+    for (const x of [0, 62]) rect(g, "#f1f4f6", x, 40, 5, 50);
+    rect(g, "#e4e8ee", 0, 90, 128, 4);
+  }),
+  house: wallTexture((g) => {
+    for (let y = 12; y < 128; y += 14) rect(g, "#ececec", 0, y, 128, 2);
+    rect(g, "#f8f8f8", 34, 34, 60, 54);
+    rect(g, "#3b4952", 39, 39, 24, 44);
+    rect(g, "#4d5d67", 66, 39, 23, 44);
+  }),
+};
+export const MATERIALS = { plain: plain(), ballast: ballast(), steel: steel() };
+for (const [name, [map, mask]] of Object.entries(WALLS)) MATERIALS[name] = wall(map, mask);
+
+const BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+const LEAF = new THREE.IcosahedronGeometry(1, 1);
+const color = new THREE.Color();
+
+/** 材質ごとに頂点をまとめ、少ない描画回数で済むようにする。 */
+export class Builder {
+  constructor() { this.parts = {}; }
+
+  part(kind) {
+    return (this.parts[kind] ??= { position: [], normal: [], uv: [], color: [] });
+  }
+
+  /** 底面の中心が (x, y, z) の箱。bay は壁の絵1枚分の幅と高さ。 */
+  box(x, y, z, w, h, d, tint, kind = "plain", bay = [3.2, 3]) {
+    const out = this.part(kind);
+    const { position, normal, uv } = BOX.attributes;
+    color.set(tint);
+    const across = Math.max(1, Math.round(w / bay[0]));
+    const along = Math.max(1, Math.round(d / bay[0]));
+    const floors = Math.max(1, Math.round(h / bay[1]));
+    for (let i = 0; i < position.count; i++) {
+      out.position.push(x + position.getX(i) * w, y + (position.getY(i) + 0.5) * h, z + position.getZ(i) * d);
+      out.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+      const flat = Math.abs(normal.getY(i)) > 0.5;
+      const count = Math.abs(normal.getX(i)) > 0.5 ? along : across;
+      out.uv.push(flat ? 0.01 : uv.getX(i) * count, flat ? 0.01 : uv.getY(i) * floors);
+      out.color.push(color.r, color.g, color.b);
+    }
+  }
+
+  /** 距離程に沿った長い部材。カーブに沿うよう 5 m ごとに分ける。 */
+  rail(x, y, from, to, w, h, tint, kind = "plain") {
+    const parts = Math.max(1, Math.round((to - from) / 5)), length = (to - from) / parts;
+    for (let i = 0; i < parts; i++) this.box(x, y, from + (i + 0.5) * length, w, h, length, tint, kind);
+  }
+
+  /** 距離程に沿った帯。横位置の両端を距離の関数で決めるので、線路やホームの幅の変化に沿う。skin は上面だけの材質と、絵1枚分の大きさ (m)。 */
+  ribbon(y, h, from, to, left, right, tint, { kind = "plain", skin = null, size = 1, side = tint, under = false, caps = false, step = 5 } = {}) {
+    const parts = Math.max(1, Math.round((to - from) / step)), top = y + h, FLIP = [0, 2, 1, 3, 5, 4];
+    const put = (material, points, normal, uvs, color) => this.face(material, FLIP.map((n) => points[n]), normal, uvs && FLIP.map((n) => uvs[n]), color);
+    for (let i = 0; i < parts; i++) {
+      const a = from + ((to - from) * i) / parts, b = from + ((to - from) * (i + 1)) / parts;
+      const la = left(a), lb = left(b), ra = right(a), rb = right(b), u = (d, z) => [d / size, z / size];
+      put(skin ?? kind, [[la, top, a], [lb, top, b], [rb, top, b], [la, top, a], [rb, top, b], [ra, top, a]], [0, 1, 0],
+        skin ? [u(la - ra, a), u(lb - rb, b), u(0, b), u(la - ra, a), u(0, b), u(0, a)] : null, tint);
+      if (h > 0.001) {
+        put(kind, [[la, y, a], [lb, y, b], [lb, top, b], [la, y, a], [lb, top, b], [la, top, a]], [1, 0, 0], null, side);
+        put(kind, [[ra, y, a], [rb, top, b], [rb, y, b], [ra, y, a], [ra, top, a], [rb, top, b]], [-1, 0, 0], null, side);
+        if (caps && i === 0) put(kind, [[la, y, a], [la, top, a], [ra, top, a], [la, y, a], [ra, top, a], [ra, y, a]], [0, 0, -1], null, side);
+        if (caps && i === parts - 1) put(kind, [[lb, y, b], [rb, top, b], [lb, top, b], [lb, y, b], [rb, y, b], [rb, top, b]], [0, 0, 1], null, side);
+      }
+      if (under) put(kind, [[la, y, a], [rb, y, b], [lb, y, b], [la, y, a], [ra, y, a], [rb, y, b]], [0, -1, 0], null, side);
+    }
+  }
+
+  face(kind, points, normal, uvs, tint) {
+    const out = this.part(kind);
+    color.set(tint);
+    points.forEach((p, i) => {
+      out.position.push(...p);
+      out.normal.push(...normal);
+      out.uv.push(...(uvs?.[i] ?? [0.01, 0.01]));
+      out.color.push(color.r, color.g, color.b);
+    });
+  }
+
+  /** 実在の建物。ring は上から見て反時計回りの輪郭。 */
+  building(ring, height, { wall, roof, kind, bay, peak }) {
+    const floors = Math.max(1, Math.round(height / bay[1]));
+    const top = GROUND + height;
+    let turns = 0;
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length], r = ring[(i + 2) % ring.length];
+      const dx = q[0] - p[0], dz = q[1] - p[1], length = Math.hypot(dx, dz);
+      if (dx * (r[1] - q[1]) - dz * (r[0] - q[0]) > 0) turns++; // へこんだ角
+      const count = Math.round(length / bay[0]);
+      const u = count || 0.01, v = count ? floors : 0.01;
+      const a = [p[0], GROUND, p[1]], b = [q[0], GROUND, q[1]], c = [q[0], top, q[1]], d = [p[0], top, p[1]];
+      this.face(count ? kind : "plain", [a, b, c, a, c, d], [-dz / length, 0, dx / length], [[0, 0], [u, 0], [u, v], [0, 0], [u, v], [0, v]], wall);
+    });
+    if (peak && turns === 0) {
+      // 角錐形の屋根をのせる（屋根の形はデータに無いので見た目だけのもの）
+      const x = ring.reduce((n, p) => n + p[0], 0) / ring.length, z = ring.reduce((n, p) => n + p[1], 0) / ring.length;
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length];
+        const dx = q[0] - p[0], dz = q[1] - p[1], length = Math.hypot(dx, dz);
+        const away = ((p[0] - x) * -dz + (p[1] - z) * dx) / length, slope = Math.hypot(away, peak);
+        this.face("plain", [[p[0], top, p[1]], [q[0], top, q[1]], [x, top + peak, z]], [(-dz / length) * peak / slope, away / slope, (dx / length) * peak / slope], null, roof);
+      });
+    } else {
+      // 平らな屋根は、壁の上端より少し下げて縁を残す
+      const rim = height > 5 ? 0.55 : 0;
+      if (rim) ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length], dx = q[0] - p[0], dz = q[1] - p[1], length = Math.hypot(dx, dz);
+        const a = [p[0], top - rim, p[1]], b = [q[0], top - rim, q[1]], c = [q[0], top, q[1]], d = [p[0], top, p[1]];
+        this.face("plain", [b, a, d, b, d, c], [dz / length, 0, -dx / length], null, wall);
+      });
+      const contour = ring.map(([x, z]) => new THREE.Vector2(x, -z));
+      for (const face of THREE.ShapeUtils.triangulateShape(contour, [])) {
+        this.face("plain", face.map((i) => [ring[i][0], top - rim, ring[i][1]]), [0, 1, 0], null, roof);
+      }
+    }
+    return turns === 0;
+  }
+
+  /** 横位置・高さ・距離程で並べた部材を、線路のカーブに沿わせる。 */
+  bend(route, start, origin, raised, lift = 0) {
+    const cache = new Map();
+    for (const { position, normal } of Object.values(this.parts)) {
+      for (let i = 0; i < position.length; i += 3) {
+        const s = start + position[i + 2];
+        let pose = cache.get(s);
+        if (!pose) {
+          const angle = route.angle(s);
+          cache.set(s, (pose = { ...route.at(s), cos: Math.cos(angle), sin: Math.sin(angle) }));
+        }
+        const side = position[i], nx = normal[i], nz = normal[i + 2];
+        position[i] = pose.x - origin.x + pose.cos * side;
+        position[i + 1] += (raised ? pose.h : 0) + lift;
+        position[i + 2] = pose.z - origin.z - pose.sin * side;
+        normal[i] = pose.cos * nx + pose.sin * nz;
+        normal[i + 2] = -pose.sin * nx + pose.cos * nz;
+      }
+    }
+    return this;
+  }
+
+  /** 三角屋根。棟は z 方向。 */
+  gable(x, y, z, w, h, d, tint) {
+    const out = this.part("plain");
+    color.set(tint);
+    const l = x - w / 2, r = x + w / 2, a = z - d / 2, b = z + d / 2, t = y + h;
+    const s = Math.hypot(h, w / 2);
+    const faces = [
+      [[r, y, b], [r, y, a], [x, t, a], [x, t, b], [h / s, w / 2 / s, 0]],
+      [[l, y, a], [l, y, b], [x, t, b], [x, t, a], [-h / s, w / 2 / s, 0]],
+      [[l, y, b], [r, y, b], [x, t, b], null, [0, 0, 1]],
+      [[r, y, a], [l, y, a], [x, t, a], null, [0, 0, -1]],
+    ];
+    for (const [p, q, u, v, n] of faces) {
+      for (const point of v ? [p, q, u, p, u, v] : [p, q, u]) {
+        out.position.push(...point);
+        out.normal.push(...n);
+        out.uv.push(0, 0);
+        out.color.push(color.r, color.g, color.b);
+      }
+    }
+  }
+
+  tree(x, z, size, tint) {
+    this.box(x, 0, z, 0.25, size, 0.25, "#6b5847");
+    const out = this.part("plain");
+    const { position, normal } = LEAF.attributes;
+    color.set(tint);
+    for (let i = 0; i < position.count; i++) {
+      out.position.push(x + position.getX(i) * size * 0.5, size * 1.25 + position.getY(i) * size * 0.65, z + position.getZ(i) * size * 0.5);
+      out.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+      out.uv.push(0, 0);
+      out.color.push(color.r, color.g, color.b);
+    }
+  }
+
+  /** ほかの Builder の中身を取り込み、描画回数を減らす。 */
+  take(...others) {
+    for (const other of others) {
+      for (const [kind, data] of Object.entries(other.parts)) {
+        const out = this.part(kind);
+        for (const name in data) for (const value of data[name]) out[name].push(value);
+      }
+    }
+    return this;
+  }
+
+  build(shadow = true) {
+    const group = new THREE.Group();
+    for (const [kind, data] of Object.entries(this.parts)) {
+      const geometry = new THREE.BufferGeometry();
+      for (const [name, size] of [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]]) {
+        geometry.setAttribute(name, new THREE.Float32BufferAttribute(data[name], size));
+      }
+      const mesh = new THREE.Mesh(geometry, MATERIALS[kind]);
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    return group;
+  }
+}
+
+const HOUSE_WALLS = ["#f1efea", "#e4dfd6", "#dfe4e6", "#d3cdc4", "#bfb3a5", "#f6f6f4", "#b5bec2"];
+const HOUSE_ROOFS = ["#4d5358", "#5d4a42", "#3f4d5c", "#75493b", "#66696b"];
+const APARTMENT_WALLS = ["#eceae6", "#d6cec4", "#ab8874", "#dfe2e3", "#96705f", "#ccd4d8"];
+const OFFICE_WALLS = ["#dfe1e0", "#c4cbce", "#aeaaa6", "#e9e9e6", "#9fa9ae"];
+const SIGNS = ["#c8382f", "#2f6fb0", "#e0a526", "#2f8a57", "#d9682c"];
+const LEAVES = ["#4e6638", "#435c34", "#5c6f3d", "#3c5633"];
+
+function house(b, rng, x, z, w, d) {
+  const floors = rng() < 0.85 ? 2 : 3;
+  const h = floors * 2.8;
+  b.box(x, 0, z, w, h, d, pick(rng, HOUSE_WALLS), "house", [3.6, 2.8]);
+  const roof = pick(rng, HOUSE_ROOFS);
+  if (rng() < 0.75) b.gable(x, h, z, w + 0.8, range(rng, 1.3, 2.2), d + 0.7, roof);
+  else b.box(x, h, z, w + 0.3, 0.35, d + 0.3, roof);
+  if (rng() < 0.45) b.tree(x + (w / 2 + 0.9) * (rng() < 0.5 ? 1 : -1), z + range(rng, -d / 3, d / 3), range(rng, 1.6, 2.8), pick(rng, LEAVES));
+}
+
+function apartment(b, rng, x, z, w, d, tall) {
+  const floors = Math.floor(tall ? range(rng, 8, 15) : range(rng, 3, 7));
+  const h = floors * 3;
+  const wall = pick(rng, APARTMENT_WALLS);
+  b.box(x, 0, z, w, h, d, wall, "apartment");
+  b.box(x, 0, z - d / 2 + 1.1, w + 0.5, h + 0.9, 2.4, wall); // 階段室
+  b.box(x, h, z, w * 0.96, 0.5, d * 0.96, "#aaa9a4");
+  b.box(x, h + 0.5, z + d * 0.2, 2.6, 2.2, 2.6, "#c9cac6"); // 給水塔
+}
+
+function office(b, rng, x, z, w, d, tall, side) {
+  const floors = Math.floor(tall ? range(rng, 7, 13) : range(rng, 2, 6));
+  const h = floors * 3.6;
+  b.box(x, 0, z, w, h, d, pick(rng, OFFICE_WALLS), "office", [3.4, 3.6]);
+  b.box(x, h, z, w * 0.5, 1.8, d * 0.4, "#b4b8b9");
+  if (rng() < 0.6) b.box(x - side * (w / 2 + 0.15), h * 0.45, z - d / 2 + 1.2, 0.3, h * 0.4, 1.5, pick(rng, SIGNS));
+}
+
+/** 建物1列分を、隙間を空けながら z 方向に並べる。棟数を返す。 */
+function row(b, rng, side, start, depth, zone, tall, blocked) {
+  let z = 0.8, count = 0;
+  while (true) {
+    const kind = pick(rng, zone);
+    const length = kind === "house" ? range(rng, 7, 10) : kind === "apartment" ? range(rng, 13, 24) : range(rng, 9, 17);
+    if (z + length > CHUNK - 0.5) break;
+    const center = z + length / 2;
+    const w = Math.min(depth, kind === "house" ? range(rng, 6.5, 9) : range(rng, 9, 12.5));
+    const x = start + side * (w / 2 + range(rng, 0, Math.max(0, depth - w)));
+    if (blocked(x, center, w, length)) {
+      // 実在の道路が通る場所は空けておく
+    } else if (rng() < 0.08) {
+      for (let i = 0; i < 4; i++) b.tree(start + side * range(rng, 1, depth - 1), z + range(rng, 1, length - 1), range(rng, 2.4, 4.4), pick(rng, LEAVES));
+    } else {
+      if (kind === "house") house(b, rng, x, center, w, length - 1.4);
+      else if (kind === "apartment") apartment(b, rng, x, center, w, length - 1.5, tall);
+      else office(b, rng, x, center, w, length - 1, tall, side);
+      count++;
+    }
+    z += length + range(rng, 0.4, 2.5);
+  }
+  return count;
+}
+
+const ZONES = [
+  ["house", "house", "house", "house", "apartment"],
+  ["house", "house", "apartment", "apartment"],
+  ["apartment", "office", "house"],
+];
+
+// 建物の種類ごとの見た目。番号は scripts/build_route.py と同じ
+const LOOKS = [
+  { kind: "house", bay: [3.6, 2.8], walls: HOUSE_WALLS, roofs: HOUSE_ROOFS },
+  { kind: "apartment", bay: [3.2, 3], walls: APARTMENT_WALLS, roofs: ["#aaa9a4", "#b9b6ae", "#9b9d9c"] },
+  { kind: "office", bay: [3.4, 3.6], walls: OFFICE_WALLS, roofs: ["#a9adae", "#bdbbb4", "#8f9596"] },
+  { kind: "plain", bay: [6, 5], walls: ["#b9c2c4", "#c9c6bb", "#a3b1b8", "#d4d3cc"], roofs: ["#7f8c93", "#8f8b82", "#6d7f86"] },
+  { kind: "office", bay: [4, 3.7], walls: ["#e6dfcf", "#d9d3c5", "#e9e8e3"], roofs: ["#a9a79f", "#94999a"] },
+  { kind: "glass", bay: [3, 4.3], walls: ["#ffffff"], roofs: ["#a5abad"] }, // ガラス張りの高層ビル
+  { kind: "ribbon", bay: [3.2, 4.2], walls: ["#eef0ef"], roofs: ["#a9adae"] }, // 横長の窓が並ぶ事業所
+  { kind: "office", bay: [7, 5.5], walls: ["#e8e3d8"], roofs: ["#b9bcba"] }, // 商業施設
+  { headquarters: true }, // 富士通本社
+];
+
+/** 富士通本社。角の丸い淡い藤色の壁に、18階分の帯のような窓が回り、上に窓のない幅広の壁が載る。 */
+function headquarters(b, corners, height) {
+  const R = 3, tint = "#c6cbdd", top = GROUND + height, low = GROUND + 5.4, high = top - 7.4;
+  const ring = corners.flatMap((p, i) => {
+    const toward = (q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + ((q[0] - p[0]) / l) * R, p[1] + ((q[1] - p[1]) / l) * R]; };
+    const a = toward(corners.at(i - 1)), c = toward(corners[(i + 1) % corners.length]);
+    return [0, 0.25, 0.5, 0.75, 1].map((t) => [0, 1].map((k) => (1 - t) ** 2 * a[k] + 2 * t * (1 - t) * p[k] + t * t * c[k]));
+  });
+  let u = 0;
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz), n = [-dz / l, 0, dx / l], v = u + l / 3.2;
+    const side = (kind, y0, y1, uv, shade) => b.face(kind, [[p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y0, p[1]], [q[0], y1, q[1]], [p[0], y1, p[1]]], n, uv, shade);
+    side("glass", GROUND, low, [[u, 0], [v, 0], [v, 1], [u, 0], [v, 1], [u, 1]], "#ffffff");
+    side("band", low, high, [[u, 0], [v, 0], [v, 18], [u, 0], [v, 18], [u, 18]], tint);
+    side("plain", high, top, null, tint);
+    if (l > 30 && l < 50) { // 短い面にある、縦の細い溝
+      const at = (t) => [p[0] + dx * t + n[0] * 0.06, p[1] + dz * t + n[2] * 0.06], [a, c] = [at(0.4), at(0.43)];
+      b.face("plain", [[a[0], low, a[1]], [c[0], low, c[1]], [c[0], top, c[1]], [a[0], low, a[1]], [c[0], top, c[1]], [a[0], top, a[1]]], n, null, "#59616b");
+    }
+    u = v;
+  });
+  const cap = (points, y, shade) => { for (const f of THREE.ShapeUtils.triangulateShape(points.map(([x, z]) => new THREE.Vector2(x, -z)), [])) b.face("plain", f.map((i) => [points[i][0], y, points[i][1]]), [0, 1, 0], null, shade); };
+  cap(ring, top, "#b4b8bd");
+  const x = corners.reduce((n, p) => n + p[0], 0) / 4, z = corners.reduce((n, p) => n + p[1], 0) / 4;
+  for (const d of [-2, 2]) b.box(x + d, top, z, 0.25, 6, 0.25, "#8b9296"); // アンテナ
+}
+
+function realBuildings(b, rng, list) {
+  for (const [type, size, ...steps] of list) {
+    const height = size / 10, look = LOOKS[type];
+    const ring = [];
+    let x = 0, z = 0;
+    for (let i = 0; i < steps.length; i += 2) ring.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);
+    if (look.headquarters) {
+      headquarters(b, ring, height);
+      continue;
+    }
+    const peak = type === 0 && ring.length <= 8 && height < 11 && rng() < 0.8 ? range(rng, 1.1, 1.8) : 0;
+    const simple = b.building(ring, Math.max(2.4, height - peak), { ...look, wall: pick(rng, look.walls), roof: pick(rng, look.roofs), peak });
+    if (simple && !peak && height > 12) {
+      const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length, cz = ring.reduce((n, p) => n + p[1], 0) / ring.length;
+      b.box(cx, GROUND + height - 0.55, cz, 3, 2.8, 3, "#c9cac6"); // 屋上の設備
+    }
+  }
+}
+
+function buildChunk(town, index) {
+  const { route, seed } = town;
+  const start = index * CHUNK, end = start + CHUNK;
+  const rng = random(seed ^ Math.imul(index + 1000, 2654435761));
+  const origin = route.at(Math.min((route.x.length - 1) * route.step, Math.max(0, start)));
+  const track = new Builder(), fine = new Builder(), land = new Builder(), real = new Builder();
+  const { lines } = town;
+  const crossings = town.crossings.filter((s) => s > start - 5 && s < end + 5).map((s) => s - start);
+  const atCrossing = (z) => crossings.some((c) => Math.abs(c - z) < 4.5);
+  const low = (z) => lines.at(lines.right, start + z), high = (z) => lines.at(lines.left, start + z);
+
+  // 線路。車止めの少し先で終わる
+  const run = Math.min(CHUNK, route.end + 2.5 - start), bare = run <= 0;
+  const lay = (at, from, to) => {
+    const strip = (builder, shift, half, y, h, tint, kind) => builder.ribbon(y, h, from, to, (z) => at(z) + shift + half, (z) => at(z) + shift - half, tint, { kind });
+    for (const side of [-0.565, 0.565]) {
+      strip(fine, side, 0.06, -0.165, 0.02, "#5a4438", "plain");
+      strip(track, side, 0.025, -0.165, 0.15, "#5a4438", "plain");
+      strip(track, side, 0.033, -0.014, 0.014, "#c9ccce", "steel");
+    }
+    for (const y of [5.01, 5.74]) strip(fine, 0, 0.01, y, 0.02, "#4a4f51", "plain"); // 架線
+    for (let z = from + 0.3; z < to; z += 0.625) fine.box(at(z), -0.27, z, 2.1, 0.12, 0.24, "#a6a8a9");
+  };
+  if (!bare) {
+    track.ribbon(-0.6, 0.33, 0, run, (z) => high(z) + 2.3, (z) => low(z) - 2.3, "#8b8781", { kind: "ballast" });
+    lay(() => 0, 0, run);
+    lay((z) => lines.downAt(start + z), 0, run);
+    for (const e of lines.extras) {
+      const from = Math.max(0, e.s[0] - start), to = Math.min(run, e.s.at(-1) - start);
+      if (to - from > 1) lay((z) => lines.extraAt(e, Math.min(e.s.at(-1), Math.max(e.s[0], start + z))) ?? 0, from, to);
+    }
+  }
+
+  // 高架・盛土・柵
+  for (let z = 2.5; z < run; z += 5) {
+    const { h } = route.at(start + z), { left, right, station } = lines.bounds(start + z);
+    const l = (t) => lines.bounds(start + t).left, r = (t) => lines.bounds(start + t).right;
+    const width = left - right;
+    if (h > 5.5) {
+      track.ribbon(-1.7, 1.12, z - 2.5, z + 2.5, (t) => l(t) + 0.25, (t) => r(t) - 0.25, "#b3b6b8", { under: true });
+      if (z % 10 === 2.5) for (let k = 0, n = Math.max(2, Math.round(width / 7)); k < n; k++) land.box(right + 2.2 + ((width - 4.4) * k) / (n - 1), GROUND, z, 1.1, h - 1, 1.1, "#a9a7a0");
+    } else if (h > 0.3) {
+      track.ribbon(-h - 0.7, h + 0.13, z - 2.5, z + 2.5, (t) => l(t) + 0.25, (t) => r(t) - 0.25, "#a9adb0");
+    }
+    if (atCrossing(z)) continue;
+    for (const [x, at] of [[left, l], [right, r]]) {
+      const open = station?.platforms.some((p) => {
+        const s = start + z - station.middle, edge = lines.edge(x === left ? p.left : p.right, start + z);
+        return s > p.from - 3 && s < p.to + 3 && Math.abs(edge - x) < 0.6;
+      });
+      if (open) continue;
+      if (h > 0.3) track.ribbon(-0.6, 1.7, z - 2.5, z + 2.5, (t) => at(t) + 0.09, (t) => at(t) - 0.09, "#c0c4c6");
+      else {
+        for (const y of [0, 0.6]) fine.ribbon(y, 0.06, z - 2.5, z + 2.5, (t) => at(t) + 0.025, (t) => at(t) - 0.025, "#d8dbdb");
+        for (const dz of [-1.25, 1.25]) fine.box(at(z + dz), GROUND, z + dz, 0.07, 1.3, 0.07, "#c4c8c8");
+      }
+    }
+  }
+
+  // 踏切の路面。警報機と遮断機は crossings.js で作る
+  for (const c of crossings) {
+    if (c < 0 || c >= CHUNK) continue;
+    track.ribbon(-0.14, 0.12, c - 3.2, c + 3.2, (z) => high(z) + 3.9, (z) => low(z) - 3.9, "#46494c", { caps: true });
+  }
+
+  // 架線柱
+  if (!atCrossing(2) && run > 2 && !lines.covered(start + 2)) {
+    const { left, right } = lines.bounds(start + 2);
+    for (const x of [left, right]) track.box(x, -0.6, 2, 0.26, 7.6, 0.26, "#9da3a4");
+    track.box((left + right) / 2, 6.5, 2, left - right, 0.26, 0.26, "#9da3a4");
+    const wires = [0, lines.downAt(start + 2), ...lines.extras.map((e) => lines.extraAt(e, start + 2)).filter((v) => v !== null)];
+    for (const x of wires) track.box(x, 5.7, 2, 0.08, 0.9, 0.08, "#7d8485");
+  }
+
+  // 建物。データの無い区画だけ自動生成する
+  const list = town.buildings[index] ?? [];
+  realBuildings(real, rng, list);
+  let made = 0;
+  const filler = new Builder();
+  const blocked = (x, z, w, length) => {
+    for (const dx of [-0.5, 0, 0.5]) {
+      for (const dz of [-0.5, 0, 0.5]) {
+        const p = route.at(start + z + dz * length), angle = route.angle(start + z + dz * length), d = x + dx * w;
+        if (town.land.hasRoad(p.x + Math.cos(angle) * d, p.z - Math.sin(angle) * d)) return true;
+      }
+    }
+    return false;
+  };
+  for (const [gap, side] of town.gaps) {
+    if (gap !== index) continue;
+    const edge = side > 0 ? LEFT_EDGE : RIGHT_EDGE;
+    const zone = pick(rng, ZONES);
+    made += row(filler, rng, side, edge, 11, zone, false, blocked);
+    made += row(filler, rng, side, edge + side * 19, 13, zone, false, blocked);
+    made += row(filler, rng, side, edge + side * 38, 14, zone, rng() < 0.35, blocked);
+  }
+
+  const group = track.bend(route, start, origin, true)
+    .take(land.bend(route, start, origin, false), filler.bend(route, start, origin, false, GROUND), real)
+    .build();
+  const near = fine.bend(route, start, origin, true).build(false);
+  group.add(near);
+  group.position.set(origin.x, 0, origin.z);
+  return { group, near, real: list.length, made };
+}
+
+// 駅名標の文字：[駅番号, かな, ローマ字, 中国語, 韓国語]
+export const NAMES = {
+  中野島: ["15", "なかのしま", "Nakanoshima"],
+  登戸: ["14", "のぼりと", "Noborito", "登户", "노보리토"],
+  宿河原: ["13", "しゅくがわら", "Shukugawara", "宿河原", "슈쿠가와라"],
+  久地: ["12", "くじ", "Kuji", "久地", "구지"],
+  津田山: ["11", "つだやま", "Tsudayama", "津田山", "쓰다야마"],
+  武蔵溝ノ口: ["10", "むさしみぞのくち", "Musashi-Mizonokuchi", "武藏沟之口", "무사시미조노쿠치"],
+  武蔵新城: ["09", "むさししんじょう", "Musashi-Shinjō", "武藏新城", "무사시신조"],
+  武蔵中原: ["08", "むさしなかはら", "Musashi-Nakahara", "武藏中原", "무사시나카하라"],
+  武蔵小杉: ["07", "むさしこすぎ", "Musashi-Kosugi", "武藏小杉", "무사시코스기"],
+  向河原: ["06", "むかいがわら", "Mukaigawara", "向河原", "무카이가와라"],
+  平間: ["05", "ひらま", "Hirama", "平间", "히라마"],
+  鹿島田: ["04", "かしまだ", "Kashimada", "鹿岛田", "가시마다"],
+  矢向: ["03", "やこう", "Yakō", "矢向", "야코"],
+  尻手: ["02", "しって", "Shitte", "尻手", "싯테"],
+  川崎: ["01", "かわさき", "Kawasaki", "川崎", "가와사키"],
+};
+export const SIGN = { width: 3.4, height: 0.92 };
+
+/** 駅名標。left と right は両隣の駅、forward は電車の進む側（"left" か "right"）。 */
+export function stationSign(name, left, right, forward) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1360;
+  canvas.height = 368;
+  const g = canvas.getContext("2d");
+  const gothic = '"BIZ UDPGothic", "Yu Gothic", sans-serif', latin = 'Arial, "Helvetica Neue", sans-serif';
+  const write = (text, x, y, font, align = "center", width = 600, fill = "#1b1b1b") => {
+    Object.assign(g, { font, textAlign: align, fillStyle: fill });
+    g.fillText(text, x, y, width);
+  };
+  const badge = (number, x, y, size) => {
+    g.fillStyle = "#fff";
+    g.strokeStyle = "#e6e02a";
+    g.lineWidth = size * 0.1;
+    g.beginPath();
+    g.roundRect(x, y, size, size, size * 0.12);
+    g.fill();
+    g.stroke();
+    write("JN", x + size / 2, y + size * 0.42, `bold ${size * 0.34}px ${latin}`);
+    write(number, x + size / 2, y + size * 0.86, `bold ${size * 0.46}px ${latin}`);
+  };
+  rect(g, "#34383a", 0, 0, 1360, 368);
+  rect(g, "#f3f4f1", 24, 40, 1312, 306);
+
+  const [number, kana, roman, chinese, korean] = NAMES[name];
+  g.font = `bold 92px ${gothic}`;
+  const half = Math.min(420, g.measureText(name).width) / 2, middle = 680;
+  badge(number, middle - half - 104, 60, 78);
+  write(name, middle, 136, `bold 92px ${gothic}`, "center", 420);
+  write(chinese, middle + half + 38, 92, `28px "Microsoft YaHei", ${gothic}`, "left");
+  write(korean, middle + half + 38, 130, `28px "Malgun Gothic", ${gothic}`, "left");
+  write(kana, middle, 182, `bold 32px ${gothic}`);
+
+  // 緑の帯。進む側の端が矢印になる
+  const top = 200, bottom = 262, tip = 62;
+  g.fillStyle = "#3fa35c";
+  g.beginPath();
+  if (forward === "left" && left) { g.moveTo(44, (top + bottom) / 2); g.lineTo(44 + tip, top); g.lineTo(1336, top); g.lineTo(1336, bottom); g.lineTo(44 + tip, bottom); }
+  else if (forward === "right" && right) { g.moveTo(1316, (top + bottom) / 2); g.lineTo(1316 - tip, top); g.lineTo(24, top); g.lineTo(24, bottom); g.lineTo(1316 - tip, bottom); }
+  else g.rect(24, top, 1312, bottom - top);
+  g.fill();
+  rect(g, "#e6e02a", middle - 32, top, 64, bottom - top);
+  write(roman, middle, 318, `bold 40px ${latin}`, "center", 440);
+  for (const [other, side] of [[left, -1], [right, 1]]) {
+    if (!other) continue;
+    const x = side < 0 ? 128 : 1232, align = side < 0 ? "left" : "right", ahead = (side < 0) === (forward === "left");
+    write(other, x, 249, `bold ${ahead ? 50 : 42}px ${gothic}`, align, 330, "#fff");
+    write(NAMES[other][2], side < 0 ? 128 : 1232, 314, `34px ${latin}`, align, 320);
+    if (ahead) badge(NAMES[other][0], side < 0 ? 62 : 1248, 280, 48);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return new THREE.MeshBasicMaterial({ map }); // 中から光る看板なので、日陰でも明るい
+}
+
+function dispose(group) {
+  group.traverse((o) => o.geometry?.dispose());
+  for (const material of group.userData.materials ?? []) {
+    material.map.dispose();
+    material.dispose();
+  }
+  group.removeFromParent();
+}
+
+export class Town {
+  /** world: 街を入れるグループ。stations: [{ name, at, middle }]（at は停止位置の距離程） */
+  constructor(world, route, buildings, lines, land, buildStation) {
+    Object.assign(this, { world, route, buildings, lines, stations: lines.stations, land, buildStation, gaps: route.gaps, chunks: new Map(), platforms: new Map() });
+    this.crossings = route.crossings;
+    this.real = this.made = 0;
+    this.minutes = 600; // いまの時刻（0 時からの分）。発車標に使う
+    this.seen = new Set();
+    this.reset();
+  }
+
+  /** 色と、自動生成の建物を変える。 */
+  reset() {
+    this.seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    for (const { group } of this.chunks.values()) dispose(group);
+    this.chunks.clear();
+  }
+
+  /** 最寄りの踏切までの距離 (m)。前方が正。 */
+  nearestCrossing(position) {
+    let best = Infinity;
+    for (const s of this.crossings) if (Math.abs(s - position) < Math.abs(best)) best = s - position;
+    return best;
+  }
+
+  /** 先頭位置 position の前後だけを残し、足りない区画を作る。 */
+  update(position, budget = 1) {
+    const first = Math.floor((position - BEHIND) / CHUNK);
+    const last = Math.floor((position + AHEAD) / CHUNK);
+    for (const [index, { group }] of this.chunks) {
+      if (index < first || index > last) {
+        dispose(group);
+        this.chunks.delete(index);
+      }
+    }
+    // 目の前から順に作り、後ろは最後にする
+    const here = Math.floor(position / CHUNK);
+    const order = [];
+    for (let index = here - 2; index <= last; index++) order.push(index);
+    for (let index = here - 3; index >= first; index--) order.push(index);
+    for (const index of order) {
+      if (budget <= 0) break;
+      if (this.chunks.has(index)) continue;
+      const chunk = buildChunk(this, index);
+      this.chunks.set(index, chunk);
+      this.world.add(chunk.group);
+      if (!this.seen.has(index)) {
+        this.seen.add(index);
+        this.real += chunk.real;
+        this.made += chunk.made;
+      }
+      budget--;
+    }
+    for (const [index, { near }] of this.chunks) near.visible = Math.abs(index * CHUNK - position) < FINE;
+    this.stations.forEach((station, i) => {
+      const near = station.at > position - BEHIND - 80 && station.at < position + 1300;
+      const group = this.platforms.get(i);
+      if (near && !group) {
+        const made = this.buildStation(this.route, this.lines, this.minutes, station, this.stations[i - 1]?.name ?? "中野島", this.stations[i + 1]?.name, this.land);
+        this.platforms.set(i, made);
+        this.world.add(made);
+      } else if (near && group.userData.later) {
+        if (group.userData.later.next().done) delete group.userData.later;
+      } else if (!near && group) {
+        dispose(group);
+        this.platforms.delete(i);
+      }
+    });
+  }
+}

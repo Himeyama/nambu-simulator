@@ -1,0 +1,165 @@
+// 南武線のほかの列車。下り（登戸方面）は時刻表どおりに走り、上りは自分の前を1本走る。
+import * as THREE from "three";
+import { doorways } from "./gates.js?v=1";
+import { Journey } from "./motion.js?v=1";
+
+const HALF = 60;
+const SHOWN = 950;
+const LEAD = 210; // 前の列車が、自分より先に出た秒数
+const CLOSE = 1500; // 前の列車にこれより近づいたら、前の列車を先へ進ませる (m)
+const tilt = new THREE.Euler(0, 0, 0, "YXZ"), turn = new THREE.Quaternion(), front = new THREE.Vector3(), rear = new THREE.Vector3();
+
+/** 行先表示器の絵。車両のモデルに付いている「各駅停車 川崎」と同じ割り付けにする。 */
+function destination(original, kind, to) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 256;
+  const g = canvas.getContext("2d");
+  g.fillStyle = "#0a0a0a";
+  g.fillRect(0, 0, 1024, 256);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = kind === "快速" ? "#ff5a3c" : "#ffd400";
+  if (kind === "快速") { g.font = 'bold 100px "BIZ UDPGothic", "Yu Gothic", sans-serif'; g.fillText("快速", 143, 130); }
+  else { g.font = 'bold 92px "BIZ UDPGothic", "Yu Gothic", sans-serif'; g.fillText("各駅", 143, 82); g.fillText("停車", 143, 176); }
+  g.fillStyle = "#ffffff";
+  g.font = 'bold 190px "BIZ UDPGothic", "Yu Gothic", sans-serif';
+  g.fillText(to[0], 500, 130); g.fillText(to[1], 784, 130);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.flipY = original.map.flipY;
+  const material = new THREE.MeshBasicMaterial({ map, side: original.side });
+  return material;
+}
+
+/** 影を落とすだけの、見えない箱。細かい車体の形で影を計算すると、とても重くなるため。 */
+const shadowBox = new THREE.BoxGeometry(2.7, 2.75, 19.3).translate(0, 2.15, 0), hidden = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+export function shadow(frame) {
+  const mesh = new THREE.Mesh(shadowBox, hidden);
+  mesh.castShadow = true;
+  frame.add(mesh);
+}
+
+/** 6両編成1本。自分の電車と同じ形を使い回す。 */
+export class Formation {
+  constructor(model, inside, lamps) {
+    this.root = model.clone();
+    this.root.visible = false;
+    this.boards = []; // 行先表示器
+    this.root.traverse((o) => { if (o.isMesh && o.material.name === "display") this.boards.push(o); });
+    this.cars = Array.from({ length: 6 }, (_, i) => {
+      const node = this.root.getObjectByName(`Car${i + 1}`), base = node.quaternion.clone(), frame = new THREE.Group();
+      frame.quaternion.copy(base).invert();
+      node.add(frame);
+      shadow(frame);
+      return { node, base, frame, doors: doorways(frame, null, inside) };
+    });
+    if (lamps) { // 登戸側の先頭（6号車）に前照灯、川崎側に尾灯
+      const bulb = new THREE.SphereGeometry(0.1, 10, 8);
+      for (const [car, end, material] of [[5, -1, lamps.down[0]], [0, 1, lamps.down[1]]]) for (const x of [-0.95, 0.95]) {
+        const mesh = new THREE.Mesh(bulb, material);
+        mesh.position.set(x, 2.98, end * 9.86);
+        this.cars[car].frame.add(mesh);
+      }
+    }
+  }
+
+  /** center は編成の中心の距離程、side は距離程から横位置を返す関数。 */
+  place(route, center, side) {
+    const point = (s, out) => {
+      const p = route.at(s), a = route.angle(s), d = side(s);
+      return out.set(p.x + Math.cos(a) * d, p.h, p.z - Math.sin(a) * d);
+    };
+    this.cars.forEach(({ node, base }, i) => {
+      const s = center + 50 - i * 20;
+      point(s + 7, front);
+      point(s - 7, rear);
+      node.position.addVectors(front, rear).multiplyScalar(0.5);
+      front.sub(rear);
+      tilt.set(-Math.asin(front.y / front.length()), Math.atan2(front.x, front.z), 0);
+      node.quaternion.copy(turn.setFromEuler(tilt)).multiply(base);
+    });
+  }
+  show(material) { for (const mesh of this.boards) mesh.material = material; }
+  open(side, width) { for (const car of this.cars) car.doors(side, width); }
+}
+
+export class Traffic {
+  constructor(world, route, lines) {
+    Object.assign(this, { world, route, lines, clock: 36000, list: [], lead: null, pool: [], openings: new Map() });
+    const { stations } = lines, last = stations.length - 1;
+    // 下り：川崎から登戸へ。位置は、川崎側を起点に進むほど増える値（-距離程）で扱う
+    this.downs = lines.timetable.map((row) => {
+      const stops = [];
+      for (let i = last; i >= 0; i--) if (row[i + 1] !== null) {
+        const big = ["武蔵溝ノ口", "武蔵小杉", "登戸"].includes(stations[i].name);
+        stops.push({ s: -(stations[i].middle + stations[i].down), dep: row[i + 1] * 60, dwell: i === last ? 200 : big ? 40 : 28, station: stations[i] });
+      }
+      stops.push({ s: 400, dwell: 0 }); // 登戸の先まで走り抜ける
+      return Object.assign(new Journey(stops, { top: 25.5 }), { board: row[0] ? "rapid" : "local" });
+    });
+  }
+
+  /** 車両のモデルを読み込んだら呼ぶ。 */
+  dress(model, inside, lamps) {
+    let original = null;
+    model.traverse((o) => { if (o.isMesh && o.material.name === "display") original = o.material; });
+    this.boards = original && { up: original, local: destination(original, "各停", "立川"), rapid: destination(original, "快速", "立川") };
+    for (let i = 0; i < 3; i++) {
+      const f = new Formation(model, inside, lamps);
+      this.pool.push(f);
+      this.world.add(f.root);
+    }
+  }
+
+  /** 前の列車を、駅 index を LEAD 秒前に出たことにして走らせる。 */
+  reset(index) {
+    const { stations } = this.lines;
+    this.lead = null;
+    if (index >= stations.length - 1) return;
+    const stops = stations.slice(index).map((t) => ({ s: t.middle, dwell: 24, station: t }));
+    this.lead = { journey: new Journey(stops, { start: 0, top: 25.8, rate: 0.85 }), time: LEAD };
+  }
+
+  /** position は自分の先頭の距離程、clock は 0 時からの秒数。 */
+  update(position, clock, dt) {
+    this.list = [];
+    this.openings.clear();
+    for (const journey of this.downs) {
+      if (clock < journey.begin || clock > journey.end) continue;
+      const now = journey.at(clock), center = -now.s;
+      this.add(now, center, -1, journey, "down");
+    }
+    if (this.lead) {
+      const { journey } = this.lead;
+      let now = journey.at(this.lead.time);
+      const gap = now.s + HALF - position;
+      this.lead.time += dt * (gap < CLOSE ? (now.stop >= 0 ? 4 : 1.35) : 1);
+      if (this.lead.time > journey.end + 20) this.lead = null; // 川崎に着いたら、折り返して出ていったことにする
+      else this.add(now, now.s, 1, journey, "up");
+    }
+    // 近い列車から順に、編成の形を割り当てる
+    const near = this.list.filter((t) => Math.abs(t.center - position) < SHOWN).sort((a, b) => Math.abs(a.center - position) - Math.abs(b.center - position));
+    this.pool.forEach((f, i) => {
+      const t = near[i];
+      f.root.visible = Boolean(t);
+      if (!t) return;
+      f.place(this.route, t.center, t.way > 0 ? () => 0 : (s) => this.lines.downAt(s));
+      f.open(t.side, t.open);
+      if (this.boards) f.show(this.boards[t.board]);
+    });
+  }
+
+  add(now, center, way, journey, track) {
+    const station = now.stop >= 0 ? journey.stops[now.stop].station : null;
+    let open = 0, side = 0;
+    if (station) {
+      const since = now.since ?? 99;
+      open = THREE.MathUtils.clamp(Math.min((since - 1) / 2, (now.left - 3) / 2), 0, 1);
+      const p = station.platforms.find((q) => [q.left, q.right].some((e) => e[0] === track));
+      side = p?.left[0] === track ? -1 : 1; // ホームの左端が線路に面していれば、列車から見てホームは右（-x）
+      if (open > 0) this.openings.set(`${station.name} ${track}`, true);
+    }
+    this.list.push({ center, head: center + HALF * way, way, speed: now.v, open, side, board: journey.board ?? "up" });
+  }
+}

@@ -1,0 +1,148 @@
+// 空・太陽・環境光。空と同じ光を車体やガラスへ映り込ませる。
+import * as THREE from "three";
+import { CSM } from "three/addons/csm/CSM.js";
+
+const SUN = new THREE.Vector3(-0.74, 0.56, 0.44).normalize(); // 午後の、西南西からの日差し（x = 東、z = 南）
+const HAZE = new THREE.Color("#b9cfe0");
+export const SIGHT = 2300; // 見える距離 (m)
+
+// 空気の霞み。距離とともになだらかに濃くなり、描画範囲の端で完全に溶け込む
+THREE.ShaderChunk.fog_fragment = `
+  #ifdef USE_FOG
+    float haze_ = max(1.0 - exp(-vFogDepth / 3400.0), smoothstep(fogNear, fogFar, vFogDepth));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, haze_);
+  #endif`;
+
+const skyMaterial = (forEnvironment) => new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  depthTest: false,
+  fog: false,
+  uniforms: {
+    sun: { value: SUN },
+    haze: { value: HAZE },
+    zenith: { value: new THREE.Color("#2a62a6") },
+    ground: { value: new THREE.Color("#5b5b5a") },
+    environment: { value: forEnvironment ? 1 : 0 },
+    drift: { value: 0 },
+  },
+  vertexShader: `
+    varying vec3 ray;
+    void main() {
+      ray = position;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    uniform vec3 sun, haze, zenith, ground;
+    uniform float environment, drift;
+    varying vec3 ray;
+    float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    }
+    float fbm(vec2 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 6; i++) { v += a * noise(p); p = mat2(1.62, 1.18, -1.18, 1.62) * p + 17.0; a *= 0.5; }
+      return v;
+    }
+    void main() {
+      vec3 d = normalize(ray);
+      float up = max(d.y, 0.0);
+      float facing = max(dot(d, sun), 0.0);
+      vec3 sky = mix(haze, zenith, pow(up, 0.5));
+      sky += vec3(1.0, 0.93, 0.84) * (0.2 * pow(facing, 6.0) + 0.5 * pow(facing, 80.0));
+      vec2 p = d.xz / (up + 0.14) * 1.1 + vec2(0.0, drift);
+      float cover = smoothstep(0.5, 0.8, fbm(p)) * smoothstep(0.02, 0.22, up);
+      float lit = clamp(fbm(p) - fbm(p + sun.xz * 0.12) + 0.5, 0.0, 1.0); // 太陽側の縁が明るい
+      sky = mix(sky, mix(vec3(0.62, 0.67, 0.74), vec3(1.25, 1.22, 1.18), lit), cover * 0.8);
+      sky += vec3(1.0, 0.96, 0.9) * smoothstep(0.9994, 0.9998, facing) * 12.0 * (1.0 - environment);
+      if (environment > 0.5) {
+        sky = mix(vec3(dot(sky, vec3(0.3, 0.55, 0.15))), sky, 0.24); // 日陰が青くなりすぎないようにする
+        sky = mix(ground * 0.7, sky, smoothstep(-0.05, 0.04, d.y));
+      }
+      gl_FragColor = vec4(sky, 1.0);
+    }`,
+});
+
+export function setupLight(renderer, scene, camera) {
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 48, 24), skyMaterial(false));
+  sky.renderOrder = -1;
+  sky.frustumCulled = false;
+  scene.add(sky);
+  scene.fog = new THREE.Fog(HAZE, SIGHT * 0.72, SIGHT * 0.98);
+
+  const surroundings = new THREE.Scene();
+  surroundings.add(new THREE.Mesh(new THREE.SphereGeometry(50, 48, 24), skyMaterial(true)));
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(surroundings, 0, 1, 100).texture;
+  // 晴れた日の屋外は、日なたが日陰の何倍も明るい。空の光を抑えて太陽を強くする
+  scene.environmentIntensity = 0.55;
+
+  // 近くは細かく、遠くは粗く、4段に分けて影を計算する
+  const csm = new CSM({
+    camera, parent: scene, cascades: 4, maxFar: 750, mode: "custom", shadowMapSize: 2048, shadowBias: -0.00012,
+    lightDirection: SUN.clone().negate(), lightIntensity: 5.2, lightMargin: 260, lightFar: 1800,
+    customSplitsCallback: (count, near, far, breaks) => breaks.push(28 / far, 95 / far, 280 / far, 1),
+  });
+  csm.lights.forEach((light, i) => {
+    light.color.set("#fff0df");
+    light.shadow.normalBias = [0.03, 0.08, 0.2, 0.5][i];
+  });
+  csm.fade = true;
+  const far = csm.lights[3].shadow; // いちばん遠い影は、2フレームに1回だけ計算し直す
+  far.autoUpdate = false;
+  let odd = false;
+
+  const adopted = new Set();
+  const up = new THREE.Vector3(0, 1, 0);
+  return {
+    /** 影を受ける材質は、使う前に必ずここへ渡す（渡さないと太陽4つ分の明るさになる）。 */
+    adopt(...materials) {
+      for (const material of materials) {
+        if (adopted.has(material) || !material.isMeshStandardMaterial) continue;
+        adopted.add(material);
+        const own = Object.hasOwn(material, "onBeforeCompile") ? material.onBeforeCompile : null;
+        csm.setupMaterial(material);
+        const shadows = material.onBeforeCompile;
+        material.onBeforeCompile = (shader, r) => { shadows(shader, r); own?.(shader, r); };
+        material.needsUpdate = true;
+      }
+    },
+    /** 視野が変わったときに呼ぶ。 */
+    resize() { csm.updateFrustums(); },
+    /** turn は、画面に対する街の向き。空と太陽も一緒に回す。 */
+    update(seconds, turn) {
+      camera.updateMatrixWorld();
+      csm.lightDirection.copy(SUN).negate().applyAxisAngle(up, turn);
+      csm.update();
+      far.needsUpdate = odd = !odd;
+      sky.position.copy(camera.position);
+      sky.rotation.y = turn;
+      scene.environmentRotation.y = turn;
+      sky.material.uniforms.drift.value = seconds * 0.0015;
+    },
+  };
+}
+
+/** 車両の材質を、空の映り込みに合わせて整える。 */
+export function tuneTrain(material) {
+  const looks = {
+    stainless: { metalness: 0.85, roughness: 0.36, color: "#cfd2d4", envMapIntensity: 1.5 },
+    front_pillar: { metalness: 0.35, roughness: 0.38 },
+    front_lower: { metalness: 0.7, roughness: 0.4, color: "#a9acad", envMapIntensity: 1.4 },
+    window: { roughness: 0.05, metalness: 0.0, envMapIntensity: 1.8 },
+    front_glass: { roughness: 0.03, envMapIntensity: 1.7 },
+    headlight: { emissiveIntensity: 5 },
+    taillight_on: { emissiveIntensity: 2.5 },
+    display: { emissiveIntensity: 1.6 },
+  };
+  const { color, ...look } = looks[material.name] ?? {};
+  Object.assign(material, look);
+  if (color) material.color.set(color);
+}
