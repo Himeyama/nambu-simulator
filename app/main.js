@@ -25,6 +25,7 @@ import { CHANNELS, Sound } from "./sound.js?v=27";
 import { buildStation } from "./stations.js?v=27";
 import { shadow, Traffic } from "./trains.js?v=27";
 import { Water } from "./water.js?v=27";
+import { Yards } from "./yards.js?v=27";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -62,14 +63,16 @@ const post = new Post(renderer, scene, camera);
 const world = new THREE.Group();
 scene.add(world);
 const water = new Water(rivers);
-const land = new Ground(world, roads, water, clear, terrain);
+const land = new Ground(world, roads, water, clear, terrain, stations.map(({ middle }) => route.at(middle)));
 const lots = new Lots(world, terrain, route, stations); // 取り壊しの跡地と運動場
 const overpasses = new Overpasses(world, bridges, { route, lines, terrain, water, clear, land }); // 線路をまたぐ高架の道路
 /** (x, z) の地面から low〜high (m) の高さの物が、radius 以内を通る車両に当たるか。 */
 const strikes = (x, z, low, high, radius) => { const y = terrain.at(x, z); return clear.hit(x, z, y + low, y + high, radius); };
 const dry = ([x, z]) => !water.at(x / 10, z / 10) && !strikes(x / 10, z / 10, -0.6, 3, 2.4) && !overpasses.over(x / 10, z / 10, 2) && !lots.has(x / 10, z / 10); // 川と線路の上には木や車を置かない
 const greens = new Props(world, { trees: props.trees.filter(dry), cars: props.cars.filter(dry) }, terrain);
-const grass = new Grass(world, terrain, (x, z) => !land.hasRoad(x, z) && !water.at(x, z) && !strikes(x, z, -0.6, 1, 3.4) && !overpasses.over(x, z) && !lots.has(x, z));
+const grass = new Grass(world, terrain, (x, z) => !land.onRoad(x, z, 0.5) && !water.at(x, z) && !strikes(x, z, -0.6, 1, 3.4) && !overpasses.over(x, z) && !lots.has(x, z));
+const parked = new Set(props.cars.map(([x, z]) => `${Math.round(x / 30)},${Math.round(z / 30)}`)); // 止めてある車のある 3 m のマス目
+const yards = new Yards(world, { route, buildings, lines, terrain }, (x, z) => land.onRoad(x, z, 0.4) || water.at(x, z) || strikes(x, z, -0.6, 2, 3.4) || overpasses.over(x, z, 1.5) || lots.has(x, z) || parked.has(`${Math.round(x / 3)},${Math.round(z / 3)}`)); // 建物の敷地と塀
 const crossings = new Crossings(world, route, lines, roads.roads, clear);
 const gates = new Gates(world, route, lines); // ホームドア
 const buffers = new Buffers(world, route, layout);
@@ -79,7 +82,7 @@ const rails = new Rails(world, { ...layout, tracks: [...layout.tracks, layout.ta
 const others = new Traffic(world, route, lines); // 南武線のほかの列車
 const streetcars = new Cars(world, streets, crossings, { shapes: greens.shapes.cars, paint: greens.paint, trim: greens.trim }, (x, z) => strikes(x, z, -0.6, 1.5, 1.2), terrain, overpasses);
 others.reset(0);
-light.adopt(...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...grass.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials, ...lots.materials, ...overpasses.materials);
+light.adopt(...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...grass.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials, ...lots.materials, ...overpasses.materials, ...yards.materials);
 const town = new Town(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain, roofs, overpasses);
 
 let position = stations[0].at; // 先頭の距離程 (m)
@@ -860,6 +863,7 @@ renderer.setAnimationLoop((now) => {
   town.update(position);
   land.update(here);
   overpasses.update(here);
+  yards.update(position);
   grass.update(route.at(position + 40));
   rails.update(here, time);
   signals.update(position, [...others.list, { center: position - HALF, way: 1 }]);

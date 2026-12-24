@@ -1,33 +1,40 @@
-// 地面。標高の格子どおりに起伏をつけ、街はアスファルト、草地と斜面は緑にし、OpenStreetMap の道路の位置に白線・歩道・横断歩道を描く。
+// 地面。標高の格子どおりに起伏をつけ、街は区画ごとに舗装・コンクリート・砂利・土、草地と斜面は緑にし、OpenStreetMap の道路の位置に白線・歩道・横断歩道を描く。
 // 道路などは地面に沿わせ、奥行きを書かずに renderOrder の順で塗り重ねる。
 // 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
 import * as THREE from "three";
 import { SIGHT } from "./light.js?v=27";
-import { detail, OVERLAY } from "./surface.js?v=27";
+import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=27";
 
 const GROUND = -0.6;
 const flat = { depthWrite: false, roughness: 0.93 };
 
 // ---------- 道路 ----------
-const LINE = `
+const LINE = `${SOIL}
   // 太さ 2*half の線。遠くでちらつかないように、画素より細くなったら薄める
   float line(float d, float half_) {
     float w = fwidth(d) + 1e-4;
     return (1.0 - smoothstep(half_ - w * 0.5, half_ + w * 0.5, abs(d))) * min(1.0, half_ * 2.0 / w);
   }
-  vec3 asphalt(vec2 place, float depth) {
-    float grain = noise(place * 9.0) * 0.5 + noise(place * 31.0) * 0.5;
-    float stain = noise(place * 0.11) * 0.5 + noise(place * 0.6) * 0.3 + noise(place * 0.023) * 0.2;
-    return vec3(0.062, 0.062, 0.064) * (0.66 + 0.5 * stain + 0.4 * grain * smoothstep(60.0, 8.0, depth));
+  // 街の地面を、いちばん近い点ごとの区画に分け、区画ごとに種類を変える。境目は、隣の色となじませる。駅前 (busy = 1) は舗装だけにする
+  vec4 parcel(vec2 place, float busy) {
+    vec2 p = place / 30.0 + (noise(place * 0.35) - 0.5) * 0.05, cell = floor(p), first = cell, second = cell;
+    float a = 9.0, b = 9.0;
+    for (int i = -1; i <= 1; i++) for (int k = -1; k <= 1; k++) {
+      vec2 c = cell + vec2(i, k), d = c + 0.15 + 0.7 * vec2(hash(c), hash(c + 7.3)) - p;
+      float l = length(d);
+      if (l < a) { b = a; second = first; a = l; first = c; } else if (l < b) { b = l; second = c; }
+    }
+    float most = mix(1.0, 0.65, busy);
+    return mix(tone(hash(first + 3.1) * most), tone(hash(second + 3.1) * most), 0.5 - 0.5 * smoothstep(0.0, 0.03 + fwidth(p.x) + fwidth(p.y), b - a));
   }`;
 const PAINT = {
   base: `
-    // 草とアスファルトの細かい模様は重いので、見える方だけを計算する
+    // 草と舗装の細かい模様は重いので、見える方だけを計算する
     float grown = green > 0.0 && green < 1.0 ? smoothstep(0.35, 0.65, green + (noise(local.xz * 0.09) * 0.6 + noise(local.xz * 0.9) * 0.4 - 0.5) * 0.5) : green;
-    vec3 paved = vec3(0.0), meadow = vec3(0.0);
-    if (grown < 1.0) paved = asphalt(local.xz, vViewPosition.z);
-    if (grown > 0.0) meadow = mix(vec3(0.062, 0.088, 0.026), vec3(0.17, 0.165, 0.068), noise(local.xz * 0.045) * 0.6 + noise(local.xz * 3.1) * 0.4) * (0.75 + 0.5 * noise(local.xz * 13.0));
-    diffuseColor.rgb = mix(paved, meadow, grown);`,
+    vec3 paved = vec3(0.0), grass = vec3(0.0);
+    if (grown < 1.0) paved = yard(parcel(local.xz, busy), local.xz, vViewPosition.z);
+    if (grown > 0.0) grass = meadow(local.xz) * (0.75 + 0.5 * noise(fold(local.xz) * 13.0));
+    diffuseColor.rgb = mix(paved, grass, grown);`,
   road: `
     float across = along.x, half_ = road.x, lanes = road.y, edge = half_ - road.z;
     float mask = step(ends.y, along.y) * step(ends.z, ends.x - along.y); // 交差点の中には線を引かない
@@ -55,13 +62,14 @@ const PAINT = {
     diffuseColor.rgb = mix(asphalt(place, vViewPosition.z), vec3(0.62), bar * (0.62 + 0.38 * noise(place * 5.0)));`,
 };
 const paint = (name) => detail(new THREE.MeshStandardMaterial(flat), `ground-${name}`, name === "base" ? {
-  head: "attribute float aGreen; varying float green;", vertex: "green = aGreen;", pars: `varying float green;${LINE}`, paint: PAINT.base,
+  head: "attribute float aGreen, aBusy; varying float green, busy;", vertex: "green = aGreen; busy = aBusy;", pars: `varying float green, busy;${LINE}`, paint: PAINT.base, shade: BOUNCE,
 } : {
   head: "attribute vec2 aAlong; attribute vec4 aRoad; attribute vec3 aEnds; varying vec2 along; varying vec4 road; varying vec3 ends;",
   vertex: "along = aAlong; road = aRoad; ends = aEnds;",
   tail: OVERLAY,
   pars: `varying vec2 along; varying vec4 road; varying vec3 ends;${LINE}`,
   paint: `vec2 place = local.xz;${PAINT[name]}`,
+  shade: BOUNCE,
 });
 
 const BLOCK = 1200; // 道路をまとめて描く区画の大きさ (m)。見えない区画は描かずに済む
@@ -118,16 +126,21 @@ class Ribbons {
 }
 
 const CELL = 8;
+const WAY = 16, MARGIN = 4; // 道の区間を探すマス目の大きさと、道の外側を調べられる幅 (m)
 const TILE = 64; // 地面を分けて描く区画の、格子の数
+const DOWNTOWN = [150, 320]; // 駅からこの距離 (m) までは舗装だけにし、次の距離までに、砂利や土を混ぜていく
 export class Ground {
-  constructor(world, { roads, zebras }, water, clear, terrain) {
-    Object.assign(this, { world, terrain, tiles: new Map() });
+  /** centers は、駅の位置 { x, z }。 */
+  constructor(world, { roads, zebras }, water, clear, terrain, centers) {
+    Object.assign(this, { world, terrain, centers, tiles: new Map() });
     this.taken = new Set(); // 車道が通るマス目
+    this.ways = new Map(); // 道の区間を、近くのマス目から引く表
     const walks = new Ribbons(terrain), lanes = new Ribbons(terrain), marks = new Ribbons(terrain);
     for (const [kind, w, count, oneway, a, b, ...steps] of roads) {
       const width = w / 10, points = [];
       let x = 0, z = 0;
       for (let i = 0; i < steps.length; i += 2) points.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);
+      this.#index(points, width / 2 + (kind === 2 ? 2.4 : 0));
       if (kind === 0) {
         walks.add(points, width, [0, 0, 0, 0]);
         continue;
@@ -166,15 +179,17 @@ export class Ground {
 
   /** 格子の区画 (a, c) の地面。色を塗る面と、先に奥行きだけを書く面。 */
   #tile(a, c) {
-    const { terrain } = this, { cell } = terrain, side = TILE + 1, position = new Float32Array(side * side * 3), normal = new Float32Array(side * side * 3), green = new Float32Array(side * side);
+    const { terrain } = this, { cell } = terrain, side = TILE + 1, position = new Float32Array(side * side * 3), normal = new Float32Array(side * side * 3), green = new Float32Array(side * side), busy = new Float32Array(side * side), [near, far] = DOWNTOWN;
     for (let k = 0, n = 0; k < side; k++) for (let i = 0; i < side; i++, n++) {
       const u = a * TILE + i, v = c * TILE + k, dx = terrain.node(u + 1, v) - terrain.node(u - 1, v), dz = terrain.node(u, v + 1) - terrain.node(u, v - 1), l = Math.hypot(dx, 2 * cell, dz);
       position.set([terrain.x + u * cell, terrain.node(u, v) + GROUND, terrain.z + v * cell], n * 3);
       normal.set([-dx / l, (2 * cell) / l, -dz / l], n * 3);
+      const away = Math.min(...this.centers.map((p) => Math.hypot(p.x - terrain.x - u * cell, p.z - terrain.z - v * cell)));
+      busy[n] = Math.min(1, Math.max(0, (far - away) / (far - near)));
       green[n] = terrain.plant(terrain.x + u * cell, terrain.z + v * cell) ? 1 : 0;
     }
     const geometry = new THREE.BufferGeometry();
-    for (const [name, list, size] of [["position", position, 3], ["normal", normal, 3], ["aGreen", green, 1]]) geometry.setAttribute(name, new THREE.BufferAttribute(list, size));
+    for (const [name, list, size] of [["position", position, 3], ["normal", normal, 3], ["aGreen", green, 1], ["aBusy", busy, 1]]) geometry.setAttribute(name, new THREE.BufferAttribute(list, size));
     geometry.setIndex(this.faces);
     const base = new THREE.Mesh(geometry, this.base), depth = new THREE.Mesh(geometry, this.depth);
     depth.renderOrder = -0.95;
@@ -197,6 +212,26 @@ export class Ground {
     for (let a = ci - n; a <= ci + n; a++) for (let c = ck - n; c <= ck + n; c++) if (away(a, c) < reach && !tiles.has(`${a},${c}`)) missing.push([away(a, c), a, c]);
     missing.sort((p, q) => p[0] - q[0]);
     for (const [, a, c] of missing.slice(0, budget)) tiles.set(`${a},${c}`, { a, c, ...this.#tile(a, c) });
+  }
+
+  /** 道の区間を、onRoad で探せるように登録する。half は、歩道を含む幅の半分。 */
+  #index(points, half) {
+    for (let i = 1; i < points.length; i++) {
+      const [p, q] = [points[i - 1], points[i]], far = half + MARGIN, from = [0, 1].map((k) => Math.floor((Math.min(p[k], q[k]) - far) / WAY)), to = [0, 1].map((k) => Math.floor((Math.max(p[k], q[k]) + far) / WAY));
+      for (let a = from[0]; a <= to[0]; a++) for (let c = from[1]; c <= to[1]; c++) {
+        const key = a * 65536 + c;
+        if (!this.ways.has(key)) this.ways.set(key, []);
+        this.ways.get(key).push([p, q, half]);
+      }
+    }
+  }
+
+  /** 歩道を含む道の端から gap (m) 以内か。gap は MARGIN まで。 */
+  onRoad(x, z, gap = 0) {
+    return (this.ways.get(Math.floor(x / WAY) * 65536 + Math.floor(z / WAY)) ?? []).some(([p, q, half]) => {
+      const dx = q[0] - p[0], dz = q[1] - p[1], t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z) < half + gap;
+    });
   }
 
   cell(x, z) { return `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; }
