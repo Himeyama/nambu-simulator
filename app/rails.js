@@ -2,12 +2,12 @@
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=38";
-import { E233 } from "./e233.js?v=38";
-import { Journey } from "./motion.js?v=38";
-import { DEEP } from "./water.js?v=38";
-import { SIGHT } from "./light.js?v=38";
-import { Junctions } from "./turnouts.js?v=38";
+import { Builder } from "./scenery.js?v=39";
+import { E233 } from "./e233.js?v=39";
+import { Journey } from "./motion.js?v=39";
+import { DEEP } from "./water.js?v=39";
+import { SIGHT } from "./light.js?v=39";
+import { Junctions } from "./turnouts.js?v=39";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)

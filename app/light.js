@@ -1,8 +1,8 @@
 // 空・太陽・環境光。空と同じ光を車体やガラスへ映り込ませる。
 import * as THREE from "three";
 import { CSM } from "three/addons/csm/CSM.js";
-import { wear, wears } from "./bake.js?v=38";
-import { NOISE } from "./surface.js?v=38";
+import { wear, wears } from "./bake.js?v=39";
+import { NOISE } from "./surface.js?v=39";
 
 export const SUN = new THREE.Vector3(-0.74, 0.56, 0.44).normalize(); // 午後の、西南西からの日差し（x = 東、z = 南）
 const HAZE = new THREE.Color("#b9cfe0");
@@ -194,7 +194,9 @@ export function tuneTrain(material, scene) {
   if (look.envMapIntensity) Object.assign(material, { envMap: scene.environment, envMapRotation: scene.environmentRotation });
   if (color) material.color.set(color);
   if (wears(material)) wear(material, material.name === "stainless" ? STEEL : undefined);
-  if (material.name === "interior") material.onBeforeCompile = (shader) => { // 天井の明かりが、車内をいつも照らしている
-    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.2;");
+  if (material.name !== "interior") return;
+  material.defines = { ...material.defines, INDOOR: "" }; // 外の陰は、車内には重ねない
+  material.onBeforeCompile = (shader) => { // 天井の明かりが、車内をいつも照らしている
+    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.28;");
   };
 }

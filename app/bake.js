@@ -18,8 +18,9 @@ THREE.ShaderChunk.aomap_pars_fragment += `
     uniform mat4 townView;
     uniform vec2 townCenter;
   #endif`;
+// INDOOR は、車内灯が照らす車内の材質
 THREE.ShaderChunk.aomap_fragment += `
-  #ifdef USE_CSM
+  #if defined(USE_CSM) && !defined(INDOOR)
   {
     vec3 spot_ = (townView * vec4(-vViewPosition, 1.0)).xyz, face_ = normalize(mat3(townView) * normal);
     vec2 uv_ = (spot_.xz + face_.xz * 2.4) / ${WINDOW.toFixed(1)}; // 壁は、すぐ外側の点を読む

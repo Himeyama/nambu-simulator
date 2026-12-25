@@ -1,14 +1,14 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=38";
-import { fujitsu, nakahara } from "./nakahara.js?v=38";
-import { noborito } from "./noborito.js?v=38";
-import { shukugawara } from "./shukugawara.js?v=38";
-import { kawasaki } from "./plaza.js?v=38";
-import { kashimada, shitte, yako } from "./houses.js?v=38";
-import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=38";
-import { fixedDoors } from "./gates.js?v=38";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=38";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=39";
+import { fujitsu, nakahara } from "./nakahara.js?v=39";
+import { noborito } from "./noborito.js?v=39";
+import { shukugawara } from "./shukugawara.js?v=39";
+import { kawasaki } from "./plaza.js?v=39";
+import { kashimada, shitte, yako } from "./houses.js?v=39";
+import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=39";
+import { fixedDoors } from "./gates.js?v=39";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=39";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
