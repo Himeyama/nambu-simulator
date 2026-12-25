@@ -2,8 +2,8 @@
 // 道路などは地面に沿わせ、奥行きを書かずに renderOrder の順で塗り重ねる。
 // 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=34";
-import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=34";
+import { SIGHT } from "./light.js?v=35";
+import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=35";
 
 const GROUND = -0.6;
 const flat = { depthWrite: false, roughness: 0.93 };
@@ -133,12 +133,15 @@ const SKIRT = 12; // 遠くの地面の縁を垂らして、細かさの違う�
 const DOWNTOWN = [150, 320]; // 駅からこの距離 (m) までは舗装だけにし、次の距離までに、砂利や土を混ぜていく
 export class Ground {
   /** centers は、駅の位置 { x, z }。 */
-  constructor(world, { roads, zebras }, water, clear, terrain, centers) {
+  constructor(...parts) { this.steps = this.#build(...parts); }
+  /** 作るのに時間がかかるので、区切りごとに中断できるようにする。steps を最後まで進めてから使う。 */
+  *#build(world, { roads, zebras }, water, clear, terrain, centers) {
     Object.assign(this, { world, terrain, centers, tiles: new Map(), blocks: new Map() });
     this.taken = new Set(); // 車道が通るマス目
     this.ways = new Map(); // 道の区間を、近くのマス目から引く表
     const walks = new Ribbons(terrain), lanes = new Ribbons(terrain), marks = new Ribbons(terrain);
     for (const [kind, w, count, oneway, a, b, ...steps] of roads) {
+      yield;
       const width = w / 10, points = [];
       let x = 0, z = 0;
       for (let i = 0; i < steps.length; i += 2) points.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);
@@ -183,7 +186,8 @@ export class Ground {
       }
       return new THREE.BufferAttribute(new Uint16Array(list), 1);
     });
-    const layers = [...walks.build("walk", -0.6), ...lanes.build("road", -0.5), ...marks.build("zebra", -0.4)];
+    const layers = [];
+    for (const [ribbons, look, height] of [[walks, "walk", -0.6], [lanes, "road", -0.5], [marks, "zebra", -0.4]]) { layers.push(...ribbons.build(look, height)); yield; }
     const river = water.build((x, z) => this.hasRoad(x, z) || clear.hit(x, z, terrain.at(x, z) + GROUND, terrain.at(x, z) + 2, 3.4), terrain);
     world.add(...layers, ...river);
     this.materials = [this.base, ...new Set([...layers, ...river].map((mesh) => mesh.material))];

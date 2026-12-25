@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="武蔵中原駅に停車中のE233系と運転台の計器">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app/style.css?v=34">
+<link rel="stylesheet" href="app/style.css?v=35">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -24,7 +24,27 @@
 } }
 </script>
 </head>
-<body class="cab">
+<body class="cab" aria-busy="true">
+<div id="loading" role="progressbar" aria-label="読み込み" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+  <div class="sheet">
+    <strong>鉄道シミュレーター</strong>
+    <span>南武線　登戸 → 川崎</span>
+    <div class="track"><i></i></div>
+    <div class="run"><b></b></div>
+    <div class="state"><p>プログラムを受け取っています</p><output>0%</output></div>
+  </div>
+</div>
+<script>
+  // 読み込みに失敗したら、待たせ続けずに知らせる
+  window.loadingFailed = (text) => {
+    const box = document.querySelector("#loading");
+    if (!box || box.matches(".done, .failed")) return;
+    box.classList.add("failed");
+    box.querySelector("p").textContent = text;
+  };
+  addEventListener("error", (e) => { if (e.error || e.target.id === "main") loadingFailed("読み込めませんでした。通信を確かめて、開き直してください"); }, true);
+  addEventListener("unhandledrejection", () => loadingFailed("読み込めませんでした。通信を確かめて、開き直してください"));
+</script>
 <svg id="frame" viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true">
   <path d="M0 0H100V100H97L94.5 9Q94 6.5 90 6H10Q6 6.5 5.5 9L3 100H0Z"/>
 </svg>
@@ -119,6 +139,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   <div id="brief"></div>
 </section>
 
-<script type="module" src="app/main.js?v=34"></script>
+<script id="main" type="module" src="app/main.js?v=35"></script>
 </body>
 </html>

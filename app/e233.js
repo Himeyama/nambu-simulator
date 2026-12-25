@@ -1,17 +1,27 @@
-// 川崎駅の横を走る、京浜東北線と東海道線の E233系。南武線の車両モデルを流用し、帯の色と行先だけを替える。
+// 川崎駅の横を走る、京浜東北線と東海道線の E233系。南武線の車両モデルを流用し、帯の色と行先だけを替える。東海道線には、2階建てのグリーン車 (greencar.js) をつなぐ。
 // 1両の三角形が多いので、同じ形をまとめて描き、近い車両だけに使う。遠い車両は rails.js の簡単な形のまま描く。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { destination, shadowBox, hidden } from "./trains.js?v=34";
+import { greenCar, greenMaterial } from "./greencar.js?v=35";
+import { destination, shadowBox, hidden } from "./trains.js?v=35";
 
 const NEAR = 280, MOST = 44; // 細かい形で描く距離 (m) と、1種類あたりの両数の上限
-// 帯の色は、上から [幅の広い帯, その下の帯, いちばん下の細い線]。to は [東京方面, 横浜方面] の行先
+// 帯の色は、上から [窓の下の帯, その下の帯, いちばん下の細い線, 窓の上の帯]。to は [東京方面, 横浜方面] の行先
 const LIVERIES = {
-  sky: { bands: ["#16a4da", "#16a4da", "#0f86bd"], kind: "各停", to: ["大宮", "大船"] }, // 京浜東北線
-  citrus: { bands: ["#ee7d1c", "#2c8a4b", "#2c8a4b"], kind: "普通", to: ["東京", "熱海"] }, // 東海道線
+  sky: { bands: ["#16a4da", "#16a4da", "#0f86bd", "#16a4da"], kind: "各停", to: ["大宮", "大船"] }, // 京浜東北線
+  citrus: { bands: ["#ee7d1c", "#2c8a4b", "#2c8a4b", "#2c8a4b"], kind: "普通", to: ["東京", "熱海"], green: true }, // 東海道線
 };
-const BANDS = ["band_yellow", "band_orange", "band_brown"];
+const BANDS = ["band_yellow", "band_orange", "band_brown", "band_top"];
+const WHEELS = new Set(["bogie", "wheel", "tread"]);
 const SKIP = new Set(["interior", "lamp"]); // 走っている車両の外からは、ほとんど見えない
+
+/** 窓の上と下の帯は同じ材質なので、高さで分ける。返す値は [名前, 材質, 形]。 */
+function split([material, geometry]) {
+  if (material.name !== "band_yellow") return [[material.name, material, geometry]];
+  const lists = [[], []], { index, attributes: { position } } = geometry;
+  for (let i = 0; i < index.count; i += 3) lists[position.getY(index.getX(i)) > 2.5 ? 1 : 0].push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+  return lists.map((list, i) => { const part = geometry.clone(); part.setIndex(list); return [i ? "band_top" : material.name, material, part]; });
+}
 
 /** 1両の形を、材質ごとに1つにまとめる。 */
 function parts(node) {
@@ -33,7 +43,7 @@ export class E233 {
   constructor(world, model, paths, route) {
     model.updateMatrixWorld(true);
     const inverse = model.matrixWorld.clone().invert(), kawasaki = route.at(route.end), along = route.angle(route.end);
-    const cars = ["Car1", "Car2", "Car3", "Car6"].map((name) => parts(model.getObjectByName(name)).map(([m, g]) => [m, g.applyMatrix4(inverse)])); // 先頭、パンタグラフのある車両、ない車両、最後尾
+    const cars = ["Car1", "Car2", "Car3", "Car6"].map((name) => parts(model.getObjectByName(name)).flatMap(([m, g]) => split([m, g.applyMatrix4(inverse)]))); // 先頭、パンタグラフのある車両、ない車両、最後尾
     const own = new Map(); // 塗り替えた材質
     const dye = (material, key, change) => {
       const id = `${material.name} ${key}`;
@@ -41,6 +51,8 @@ export class E233 {
       return own.get(id);
     };
     this.sets = new Map();
+    this.greens = new Map();
+    let green = null;
     for (const path of paths) {
       const look = LIVERIES[path.kind];
       if (!look) continue;
@@ -49,14 +61,25 @@ export class E233 {
       const ahead = Math.sin(along) * (near.q[1] - near.p[1]) + Math.cos(along) * (near.q[3] - near.p[3]) > 0, to = look.to[ahead ? 0 : 1];
       this.sets.set(path, cars.map((list) => ({
         count: 0,
-        meshes: [...list.map(([material, geometry]) => {
-          const band = BANDS.indexOf(material.name);
-          const skin = band >= 0 ? dye(material, path.kind, (m) => { const c = m.clone(); c.color.set(look.bands[band]); return c; }) : material.name === "display" ? dye(material, to, (m) => destination(m, look.kind, to))
+        meshes: [...list.map(([name, material, geometry]) => {
+          const band = BANDS.indexOf(name);
+          const skin = band >= 0 ? dye(material, `${path.kind} ${name}`, (m) => { const c = m.clone(); c.color.set(look.bands[band]); return c; }) : material.name === "display" ? dye(material, to, (m) => destination(m, look.kind, to))
             : material.transparent ? dye(material, "closed", (m) => Object.assign(m.clone(), { opacity: 0.9 })) : material; // 車内を描かないので、窓は向こう側が透けない濃さにする
           return this.#mesh(world, geometry, skin, false);
         }), this.#mesh(world, shadowBox, hidden, true)],
       })));
+      if (look.green) { // 熱海寄りから4・5両目。小さな窓の側どうしを向かい合わせにつなぐ
+        green ??= { material: greenMaterial(), shapes: [4, 5].map((n) => [greenCar(n), greenCar(n).rotateY(Math.PI)]), wheels: cars[2].filter(([name]) => WHEELS.has(name)) };
+        const from = ahead ? path.cars - 5 : 3, order = ahead ? [5, 4] : [4, 5];
+        this.greens.set(path, order.map((n, k) => ({
+          i: from + k,
+          body: { count: 0, meshes: [this.#mesh(world, green.shapes[n - 4][k], green.material, false), this.#mesh(world, shadowBox, hidden, true)] },
+          wheels: { count: 0, meshes: green.wheels.map(([, material, geometry]) => this.#mesh(world, geometry, material, false)) },
+        })));
+      }
     }
+    if (green) own.set("green", green.material);
+    this.all = [...[...this.sets.values()].flat(), ...[...this.greens.values()].flat().flatMap(({ body, wheels }) => [body, wheels])];
     this.materials = [...own.values()].filter((m) => m.isMeshStandardMaterial);
   }
   #mesh(world, geometry, material, shadow) {
@@ -66,19 +89,26 @@ export class E233 {
     return mesh;
   }
 
-  begin() { for (const set of this.sets.values()) for (const car of set) car.count = 0; }
+  begin() { for (const car of this.all) car.count = 0; }
   /** 編成 path の前から i 両目を matrix に置く。細かい形で描かない車両なら false を返す。 */
   put(path, i, matrix, distance) {
-    const set = distance < NEAR && this.sets.get(path);
-    if (!set) return false;
+    const near = distance < NEAR, set = this.sets.get(path), green = this.greens.get(path)?.find((g) => g.i === i);
+    if (green) { // 形が軽いので、遠くでも描く。台車は近くだけ
+      if (near) this.#add(green.wheels, matrix);
+      return this.#add(green.body, matrix);
+    }
+    if (!near || !set) return false;
     const car = set[i === 0 ? 0 : i === path.cars - 1 ? 3 : i % 3 === 1 ? 1 : 2];
+    return this.#add(car, matrix);
+  }
+  #add(car, matrix) {
     if (car.count >= MOST) return false;
     for (const mesh of car.meshes) mesh.setMatrixAt(car.count, matrix);
     car.count++;
     return true;
   }
   end() {
-    for (const set of this.sets.values()) for (const { count, meshes } of set) for (const mesh of meshes) {
+    for (const { count, meshes } of this.all) for (const mesh of meshes) {
       mesh.visible = count > 0;
       mesh.count = count;
       if (count) mesh.instanceMatrix.needsUpdate = true;

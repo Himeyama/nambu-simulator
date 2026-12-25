@@ -2,7 +2,7 @@
 // 1組を線路の左側の向きで作り、反対側には 180 度回して置く。座標は x = 線路から外向き、z = 進行方向、y = レール面から。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { SPREAD } from "./lines.js?v=34";
+import { SPREAD } from "./lines.js?v=35";
 
 const OUT = 5.6; // 部品を作るときの、中央から遮断機までの距離 (m)。置くときに線路の本数に合わせてずらす
 const POST = -4; // 道路の中心から警報機の柱までの距離 (m)

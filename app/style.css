@@ -5,6 +5,23 @@ canvas { display: block; position: fixed; inset: 0; touch-action: none; }
 button { font: inherit; color: inherit; border: 0; cursor: pointer; white-space: nowrap; }
 button:focus-visible, #lever:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
 
+/* 読み込み中の画面。準備で忙しい間も動き続けるように、動きには transform だけを使う */
+#loading { --done: 0; position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: #14181a; transition: opacity 0.6s; }
+#loading.done { opacity: 0; pointer-events: none; }
+#loading .sheet { width: min(440px, calc(100vw - 48px)); display: grid; gap: 6px; }
+#loading strong { font-size: 24px; }
+#loading span { font-size: 14px; color: var(--dim); }
+#loading .track { margin-top: 22px; height: 8px; overflow: hidden; background: #2c3438; border-radius: 4px; }
+#loading i { display: block; height: 100%; background: linear-gradient(var(--yellow) 60%, var(--orange) 60%); transform-origin: left; transform: scaleX(var(--done)); transition: transform 0.4s ease-out; }
+#loading .run { height: 3px; overflow: hidden; border-radius: 2px; }
+#loading b { display: block; width: 25%; height: 100%; background: linear-gradient(90deg, transparent, #e8eced); will-change: transform; animation: run 1.4s linear infinite; }
+#loading .state { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; }
+#loading p { margin: 0; }
+#loading output { font-variant-numeric: tabular-nums; }
+#loading.failed b, #loading.failed output { display: none; }
+#loading.failed p { color: #ffab9c; }
+@keyframes run { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
+
 /* 運転台から見た窓枠 */
 #frame { display: none; position: fixed; inset: 0; pointer-events: none; }
 .cab #frame { display: block; }

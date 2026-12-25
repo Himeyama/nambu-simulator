@@ -2,12 +2,12 @@
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=34";
-import { E233 } from "./e233.js?v=34";
-import { Journey } from "./motion.js?v=34";
-import { DEEP } from "./water.js?v=34";
-import { SIGHT } from "./light.js?v=34";
-import { Junctions } from "./turnouts.js?v=34";
+import { Builder } from "./scenery.js?v=35";
+import { E233 } from "./e233.js?v=35";
+import { Journey } from "./motion.js?v=35";
+import { DEEP } from "./water.js?v=35";
+import { SIGHT } from "./light.js?v=35";
+import { Junctions } from "./turnouts.js?v=35";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
@@ -184,7 +184,9 @@ function shell(length, nose) {
 }
 
 export class Rails {
-  constructor(world, { tracks, paths, platforms, poles, portals }, clear, water, terrain, hasRoad) {
+  constructor(...parts) { this.steps = this.#build(...parts); }
+  /** 作るのに時間がかかるので、区切りごとに中断できるようにする。steps を最後まで進めてから使う。 */
+  *#build(world, { tracks, paths, platforms, poles, portals }, clear, water, terrain, hasRoad) {
     const floor = (x, z) => GROUND + terrain.at(x, z);
     this.cells = new Map();
     const cell = (x, z) => {
@@ -192,11 +194,14 @@ export class Rails {
       if (!this.cells.has(key)) this.cells.set(key, { x: (Math.floor(x / CELL) + 0.5) * CELL, z: (Math.floor(z / CELL) + 0.5) * CELL, b: new Builder() });
       return this.cells.get(key).b;
     };
-    const junctions = new Junctions(tracks), layouts = tracks.map((_, n) => junctions.lay(n));
+    const junctions = new Junctions(tracks), layouts = [];
+    yield;
+    for (const n of tracks.keys()) { layouts.push(junctions.lay(n)); yield; }
     for (const n of tracks.keys()) {
       const { points, guards } = layouts[n], all = points.map(({ p }) => p), under = junctions.toes.some((q) => q.branch === n) ? 0.006 : 0; // 分かれる側の枕木は、本線のものの下に隠す
       let since = 8;
       for (let i = 0; i < all.length - 1; i += 6) {
+        yield;
         const pts = all.slice(i, i + 7), b = cell(pts[0][0], pts[0][2]), high = Math.max(...pts.map((p) => p[1] - terrain.at(p[0], p[2])));
         along(b, pts, 1.35, -1.35, -0.2 - under, 0, "#ffffff", { skin: "sleepers", size: 2.5, run: points[i].t });
         for (const k of [0, 1]) {
@@ -230,6 +235,7 @@ export class Rails {
       line(-side * 1.68, -side * 2.12, -0.2, 0.32, 0.4, "#5f676a");
     }
     for (const [y, ...flat] of platforms) {
+      yield;
       const ring = [];
       for (let i = 0; i < flat.length; i += 2) {
         const p = [flat[i], flat[i + 1]], q = [flat[(i + 2) % flat.length], flat[(i + 3) % flat.length]], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 6));
@@ -287,6 +293,7 @@ export class Rails {
     }
     for (const p of portals) portal(cell(p[0], p[2]), p);
     for (const c of this.cells.values()) {
+      yield;
       c.group = c.b.build(false);
       c.b = null;
       world.add(c.group);
