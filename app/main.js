@@ -1,41 +1,41 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=39";
-import { markCars, TownLight } from "./bake.js?v=39";
-import { Buffers } from "./buffers.js?v=39";
-import { Cars } from "./cars.js?v=39";
-import { Clearance } from "./clear.js?v=39";
-import { Crossings } from "./crossings.js?v=39";
-import { clockText, Desk, START } from "./desk.js?v=39";
-import { Forest } from "./forest.js?v=39";
-import { Ground } from "./ground.js?v=39";
-import { Grass } from "./grass.js?v=39";
-import { Lines } from "./lines.js?v=39";
-import { doorways, Gates } from "./gates.js?v=39";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=39";
-import { Mascon } from "./mascon.js?v=39";
-import { Lots } from "./lots.js?v=39";
-import { Overpasses } from "./overpasses.js?v=39";
-import { People } from "./people.js?v=39";
-import { Post } from "./post.js?v=39";
-import { Props } from "./props.js?v=39";
-import { Rails } from "./rails.js?v=39";
-import { Roam } from "./roam.js?v=39";
-import { loadRoute } from "./route.js?v=39";
-import { MATERIALS, Town } from "./scenery.js?v=39";
-import { Signals } from "./signals.js?v=39";
-import { Signs } from "./signs.js?v=39";
-import { CHANNELS, Sound } from "./sound.js?v=39";
-import { Site } from "./site.js?v=39";
-import { buildStation } from "./stations.js?v=39";
-import { endLamps, shadow, Traffic } from "./trains.js?v=39";
-import { Utility } from "./utility.js?v=39";
-import { Cabin, FLOOR } from "./cabin.js?v=39";
-import { Walker } from "./walker.js?v=39";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=40";
+import { markCars, TownLight } from "./bake.js?v=40";
+import { Buffers } from "./buffers.js?v=40";
+import { Cars } from "./cars.js?v=40";
+import { Clearance } from "./clear.js?v=40";
+import { Crossings } from "./crossings.js?v=40";
+import { clockText, Desk, START } from "./desk.js?v=40";
+import { Forest } from "./forest.js?v=40";
+import { Ground } from "./ground.js?v=40";
+import { Grass } from "./grass.js?v=40";
+import { Lines } from "./lines.js?v=40";
+import { doorways, Gates } from "./gates.js?v=40";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=40";
+import { Mascon } from "./mascon.js?v=40";
+import { Lots } from "./lots.js?v=40";
+import { Overpasses } from "./overpasses.js?v=40";
+import { People } from "./people.js?v=40";
+import { Post } from "./post.js?v=40";
+import { Props } from "./props.js?v=40";
+import { Rails } from "./rails.js?v=40";
+import { Roam } from "./roam.js?v=40";
+import { loadRoute } from "./route.js?v=40";
+import { MATERIALS, Town } from "./scenery.js?v=40";
+import { Signals } from "./signals.js?v=40";
+import { Signs } from "./signs.js?v=40";
+import { CHANNELS, Sound } from "./sound.js?v=40";
+import { Site } from "./site.js?v=40";
+import { buildStation } from "./stations.js?v=40";
+import { endLamps, shadow, Traffic } from "./trains.js?v=40";
+import { Utility } from "./utility.js?v=40";
+import { Cabin, FLOOR } from "./cabin.js?v=40";
+import { Walker } from "./walker.js?v=40";
 
-import { Water } from "./water.js?v=39";
-import { Yards } from "./yards.js?v=39";
+import { Water } from "./water.js?v=40";
+import { Yards } from "./yards.js?v=40";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -1139,16 +1139,20 @@ function watchPace(now) {
 }
 
 // ---------- 左上の場所 ----------
-let told = 0;
+let told = 0, fading = 0;
 const label = $("#place"), [placeName, placeTown] = label.children;
-/** いる所の駅か町を出す。外から見る視点では、見ている点の場所にする。 */
+/** いる所の駅か町を、変わったときに3秒だけ出す。外から見る視点では、見ている点の場所にする。 */
 function showPlace() {
   let p = view === "walk" ? walker.at : spot(position);
   if (view !== "walk" && view !== "cab") p = eye.copy(controls.target).sub(world.position).applyAxisAngle(UP, -world.rotation.y);
   const s = route.nearest(p.x, p.z), q = route.at(s), aside = Math.hypot(p.x - q.x, p.z - q.z), town = places.at(p.x, p.z);
   const station = aside < 70 && lines.stations.find((t) => Math.abs(t.middle - s) < 130), first = station ? `${station.name}駅` : town, second = station ? town : "";
-  if (placeName.textContent !== first) placeName.textContent = first;
-  if (placeTown.textContent !== second) placeTown.textContent = second;
+  if (placeName.textContent === first && placeTown.textContent === second) return;
+  placeName.textContent = first;
+  placeTown.textContent = second;
+  label.classList.add("on");
+  clearTimeout(fading);
+  fading = setTimeout(() => label.classList.remove("on"), 3000);
 }
 
 // ---------- 毎フレーム ----------

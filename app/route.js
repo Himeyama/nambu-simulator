@@ -1,7 +1,7 @@
 // 実際の線路の形。距離程 s (m) から、位置・高さ・向きを求める。
 // 座標は x = 東、y = 上、z = 南。高さは標高 (m) をもとにする。
-import { Places } from "./places.js?v=39";
-import { Terrain } from "./terrain.js?v=39";
+import { Places } from "./places.js?v=40";
+import { Terrain } from "./terrain.js?v=40";
 
 export class Route {
   constructor(data) { Object.assign(this, data); }
