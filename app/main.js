@@ -1,42 +1,42 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=41";
-import { markCars, TownLight } from "./bake.js?v=41";
-import { Buffers } from "./buffers.js?v=41";
-import { Cars } from "./cars.js?v=41";
-import { Clearance } from "./clear.js?v=41";
-import { Crossings } from "./crossings.js?v=41";
-import { clockText, Desk, START } from "./desk.js?v=41";
-import { Forest } from "./forest.js?v=41";
-import { Ground } from "./ground.js?v=41";
-import { Grass } from "./grass.js?v=41";
-import { Lines } from "./lines.js?v=41";
-import { doorways, Gates } from "./gates.js?v=41";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=41";
-import { Mascon } from "./mascon.js?v=41";
-import { Lots } from "./lots.js?v=41";
-import { Overpasses } from "./overpasses.js?v=41";
-import { People } from "./people.js?v=41";
-import { Post } from "./post.js?v=41";
-import { Props } from "./props.js?v=41";
-import { Rails } from "./rails.js?v=41";
-import { Roam } from "./roam.js?v=41";
-import { loadRoute } from "./route.js?v=41";
-import { MATERIALS, Town } from "./scenery.js?v=41";
-import { Signals } from "./signals.js?v=41";
-import { Signs } from "./signs.js?v=41";
-import { CHANNELS, Sound } from "./sound.js?v=41";
-import { Site } from "./site.js?v=41";
-import { buildStation } from "./stations.js?v=41";
-import { endLamps, shadow, Traffic } from "./trains.js?v=41";
-import { Utility } from "./utility.js?v=41";
-import { Cabin, FLOOR } from "./cabin.js?v=41";
-import { Walker } from "./walker.js?v=41";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=42";
+import { markCars, TownLight } from "./bake.js?v=42";
+import { Buffers } from "./buffers.js?v=42";
+import { Cars } from "./cars.js?v=42";
+import { Clearance } from "./clear.js?v=42";
+import { Crossings } from "./crossings.js?v=42";
+import { clockText, Desk, START } from "./desk.js?v=42";
+import { Forest } from "./forest.js?v=42";
+import { Ground } from "./ground.js?v=42";
+import { Grass } from "./grass.js?v=42";
+import { Lines } from "./lines.js?v=42";
+import { doorways, Gates } from "./gates.js?v=42";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=42";
+import { Mascon } from "./mascon.js?v=42";
+import { Lots } from "./lots.js?v=42";
+import { Overpasses } from "./overpasses.js?v=42";
+import { People } from "./people.js?v=42";
+import { Post } from "./post.js?v=42";
+import { Props } from "./props.js?v=42";
+import { Rails } from "./rails.js?v=42";
+import { Roam } from "./roam.js?v=42";
+import { loadRoute } from "./route.js?v=42";
+import { MATERIALS, Town } from "./scenery.js?v=42";
+import { Signals } from "./signals.js?v=42";
+import { Signs } from "./signs.js?v=42";
+import { CHANNELS, Sound } from "./sound.js?v=42";
+import { Site } from "./site.js?v=42";
+import { buildStation } from "./stations.js?v=42";
+import { endLamps, shadow, Traffic } from "./trains.js?v=42";
+import { Utility } from "./utility.js?v=42";
+import { Cabin, FLOOR } from "./cabin.js?v=42";
+import { Walker } from "./walker.js?v=42";
 
-import { Water } from "./water.js?v=41";
-import { City } from "./city.js?v=41";
-import { Yards } from "./yards.js?v=41";
+import { Water } from "./water.js?v=42";
+import { City } from "./city.js?v=42";
+import { Yards } from "./yards.js?v=42";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -468,8 +468,17 @@ async function startWalk() {
     world.updateMatrixWorld();
     return walker.board(2, 0, 1.5, way > 0 ? 0 : Math.PI);
   }
-  putWalker(platformSpot(stations[next].station, ownTrack()));
-  say(`${stations[next].name}駅のホームに降りました`);
+  const { station, name } = stations[next], to = platformSpot(station, ownTrack());
+  putWalker(to);
+  if (walker.at.y < to.y - 0.5) { // 空撮で遠くへ離れていて、ホームが片付けられている。作り直してから立たせる
+    busy = true;
+    reopen(`${name}へ戻っています`);
+    await prepare(0);
+    if (view === "walk") putWalker(to);
+    busy = false;
+    finish();
+  }
+  say(`${name}駅のホームに降りました`);
 }
 /** 歩くのをやめる。続けて、ほかの視点に切り替える。 */
 function endWalk() {
@@ -1102,6 +1111,7 @@ const fill = (from, to, label, count, items, update) => gradually(from, to, labe
 async function prepare(start) {
   const part = (t) => start + (0.94 - start) * t, at = focus(), reach = sightNow(), behind = at.free ? SIGHT : undefined;
   const build = () => town.update(at.s, 1, behind, reach, way);
+  town.update(at.s, 0, behind, reach, way); // 先に、離れた所の街を片付ける。作るのと同時だと数が増えず、fill が途中で終わる
   await fill(part(0), part(0.5), "街と駅を作っています", 57, town.chunks, build);
   await gradually(part(0.5), part(0.6), "街と駅を作っています", 45, () => { build(); return [...town.platforms.values()].some((p) => p.userData.later); });
   await fill(part(0.6), part(0.7), "地面と草木を敷いています", 70, land.tiles, () => land.update(at.here, 1, reach));

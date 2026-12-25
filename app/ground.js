@@ -2,8 +2,8 @@
 // 道路などは地面に沿わせ、奥行きを書かずに renderOrder の順で塗り重ねる。
 // 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=41";
-import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=41";
+import { SIGHT } from "./light.js?v=42";
+import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=42";
 
 const GROUND = -0.6;
 const flat = { depthWrite: false, roughness: 0.93 };

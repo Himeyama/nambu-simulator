@@ -1,8 +1,8 @@
 // 山の森。周りとの高低差が大きい所のうち、緑の地面と急な斜面を、木で埋め尽くす。
 // 見える範囲の区画だけを、近い順に作る。近くは葉のある木、中ほどは丸い木、遠くは大きな丸い木を少なく並べる。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=41";
-import { GREENS, lump } from "./props.js?v=41";
+import { SIGHT } from "./light.js?v=42";
+import { GREENS, lump } from "./props.js?v=42";
 
 const GROUND = -0.6;
 const SECTION = 200; // まとめて描く区画の大きさ (m)

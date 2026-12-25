@@ -2,7 +2,7 @@
 // データは scripts/build_city.py で作る。読み込みは走り出してから始めるので、起動の時間は変わらない。
 // 建物は大きい順に並んでいて、遠い区画では、画面で見えない小さい建物を省く。
 import * as THREE from "three";
-import { NOISE } from "./surface.js?v=41";
+import { NOISE } from "./surface.js?v=42";
 
 const GROUND = -0.6, KERB = 0.25;
 const MOST = 8; // 同時に読む区画の数

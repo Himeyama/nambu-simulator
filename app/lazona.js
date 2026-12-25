@@ -1,7 +1,7 @@
 // ラゾーナ川崎プラザ。2階の高さの丸い広場を、三日月形の棟と、大屋根の載った長い棟が囲む。その両端に赤い箱、裏に立体駐車場。
 // 座標は plaza.js と同じ（x = 線路からの横位置、左が正、z = 駅の中心からの距離）。輪郭は航空写真から、高さと色は現地の見た目からの推定。
 import * as THREE from "three";
-import { STEEL, bar, gap, glazing, inside, lerp, logo, prism, write } from "./plaza.js?v=41";
+import { STEEL, bar, gap, glazing, inside, lerp, logo, prism, write } from "./plaza.js?v=42";
 
 const GROUND = -0.6, FLOOR = 6.42, FOOT = GROUND - 1.5; // FLOOR は広場（2階）の床。FOOT は、敷地の低い所でも壁の下が浮かない深さ
 const F3 = 11.6, F4 = 16.8; // 3階と4階の床
