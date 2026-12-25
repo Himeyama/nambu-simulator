@@ -1,8 +1,8 @@
 // 宿河原駅の駅舎と、駅の周り。改札口の上屋、線路をまたぐ自由通路、駅前の店。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と駅正面の写真から、奥行きと高さは推定。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=35";
-import { STEEL, bar, flight, prism, rectangle, upright } from "./plaza.js?v=35";
+import { MATERIALS } from "./scenery.js?v=36";
+import { STEEL, bar, flight, prism, rectangle, upright } from "./plaza.js?v=36";
 
 const GROUND = -0.6, TOP = 1.1, DECK = 6.4;
 const CREAM = "#e9e0c8", BROWN = "#6b4a4a", BRICK = "#80574f", SLATE = "#7f8c97";

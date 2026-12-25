@@ -1,14 +1,14 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=35";
-import { fujitsu, nakahara } from "./nakahara.js?v=35";
-import { noborito } from "./noborito.js?v=35";
-import { shukugawara } from "./shukugawara.js?v=35";
-import { kawasaki } from "./plaza.js?v=35";
-import { kashimada, shitte, yako } from "./houses.js?v=35";
-import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=35";
-import { fixedDoors } from "./gates.js?v=35";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=35";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=36";
+import { fujitsu, nakahara } from "./nakahara.js?v=36";
+import { noborito } from "./noborito.js?v=36";
+import { shukugawara } from "./shukugawara.js?v=36";
+import { kawasaki } from "./plaza.js?v=36";
+import { kashimada, shitte, yako } from "./houses.js?v=36";
+import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=36";
+import { fixedDoors } from "./gates.js?v=36";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=36";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -404,10 +404,11 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         put(out < 0 ? names[0] : names[1], SIGN.width, SIGN.height, x + out * 0.065, y, z, out < 0 ? "x-" : "x+");
         put(out < 0 ? names[1] : names[0], SIGN.width, SIGN.height, x - out * 0.065, y, z, out < 0 ? "x+" : "x-");
       }
-      if (ours) { // 停止位置目標
-        b.box(edge(60) + inward * 0.55, TOP, 60.4, 0.08, 1.7, 0.08, "#d8dbdb");
-        b.box(edge(60) + inward * 0.55, TOP + 1.4, 60.4, 0.5, 0.5, 0.06, "#f0c400");
-        put(own(plate("6", { width: 128, back: "#f0c400", ink: "#16181a", size: 100 })), 0.46, 0.46, edge(60) + inward * 0.55, TOP + 1.65, 60.36, "z-");
+      if (ours || spec[0] === "down") { // 停止位置目標
+        const z = ours ? 60.4 : station.down - 60.4, x = edge(z) + inward * 0.55;
+        b.box(x, TOP, z, 0.08, 1.7, 0.08, "#d8dbdb");
+        b.box(x, TOP + 1.4, z, 0.5, 0.5, 0.06, "#f0c400");
+        put(own(plate("6", { width: 128, back: "#f0c400", ink: "#16181a", size: 100 })), 0.46, 0.46, x, TOP + 1.65, z + (ours ? -0.04 : 0.04), ours ? "z-" : "z+");
       }
     });
   });

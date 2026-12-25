@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="武蔵中原駅に停車中のE233系と運転台の計器">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app/style.css?v=35">
+<link rel="stylesheet" href="app/style.css?v=36">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -63,6 +63,9 @@
   </button>
   <div id="mixer" class="popup" role="group" aria-label="音量の調整" hidden></div>
   <div id="menu-more" class="popup" role="group" aria-label="メニュー" hidden>
+    <button data-way="1" aria-pressed="true">登戸 → 川崎</button>
+    <button data-way="-1" aria-pressed="false">川崎 → 登戸</button>
+    <button id="walk" aria-pressed="false">駅に降りて歩く</button>
     <button id="auto" aria-pressed="false">自動運転 オフ</button>
     <button id="ats-off" aria-pressed="false">ATS オフ</button>
     <button id="shinkansen" aria-pressed="false">新幹線モード</button>
@@ -71,6 +74,7 @@
   </div>
 </nav>
 
+<p id="place" aria-label="いまいる場所"><b></b><span></span></p>
 <div id="message" role="status"></div>
 
 <dialog id="licenses" aria-labelledby="licenses-title">
@@ -89,6 +93,8 @@
   <p>出典：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院 最適化ベクトルタイル</a>を加工して作成</p>
   <h3>駅と駅前の建物のロゴ</h3>
   <p><a href="https://commons.wikimedia.org/" target="_blank" rel="noopener">Wikimedia Commons</a> のパブリックドメインの画像を加工して使用。一部は似せた文字で描いています</p>
+  <h3>歩く人の3Dモデル</h3>
+  <p>AvatarSample_X　作者：Himeyama（<a href="https://vrm.dev/licenses/1.0/" target="_blank" rel="noopener">VRM Public License 1.0</a>）</p>
   <h3>商標</h3>
   <p>記載されている会社名・製品名・ロゴは、各社の商標または登録商標です。</p>
   <h3>3D表示</h3>
@@ -105,6 +111,14 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</pre></details>
   <form method="dialog"><button>閉じる</button></form>
 </dialog>
+
+<section id="stroll" aria-label="歩くときの操作">
+  <p><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>歩く</span><span><kbd>Shift</kbd>走る</span><span><kbd>スペース</kbd>跳ぶ</span><span>ドラッグ：見回す</span><span>ホイール：遠近</span></p>
+  <button id="act" hidden><span></span><kbd>F</kbd></button>
+  <button id="grab" hidden><span></span><kbd>G</kbd></button>
+  <button id="gate"><span>改札を出る</span><kbd>E</kbd></button>
+  <button id="board">電車に戻る</button>
+</section>
 
 <section id="desk" aria-label="運転台">
   <div id="handle" class="panel">
@@ -139,6 +153,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   <div id="brief"></div>
 </section>
 
-<script id="main" type="module" src="app/main.js?v=35"></script>
+<script id="main" type="module" src="app/main.js?v=36"></script>
 </body>
 </html>

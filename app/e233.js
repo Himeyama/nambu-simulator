@@ -2,8 +2,8 @@
 // 1両の三角形が多いので、同じ形をまとめて描き、近い車両だけに使う。遠い車両は rails.js の簡単な形のまま描く。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { greenCar, greenMaterial } from "./greencar.js?v=35";
-import { destination, shadowBox, hidden } from "./trains.js?v=35";
+import { greenCar, greenMaterial } from "./greencar.js?v=36";
+import { destination, shadowBox, hidden } from "./trains.js?v=36";
 
 const NEAR = 280, MOST = 44; // 細かい形で描く距離 (m) と、1種類あたりの両数の上限
 // 帯の色は、上から [窓の下の帯, その下の帯, いちばん下の細い線, 窓の上の帯]。to は [東京方面, 横浜方面] の行先

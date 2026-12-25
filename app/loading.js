@@ -41,11 +41,18 @@ export async function build(from, to, label, count, item) {
   return item;
 }
 
+/** 離れた駅へ移るときに、もう一度この画面を出す。 */
+export function reopen(title) {
+  shown = 0;
+  box.querySelector("span").textContent = title;
+  box.classList.remove("done");
+  document.body.setAttribute("aria-busy", "true");
+}
+
 export function finish() {
-  show(1, "まもなく発車します");
-  box.classList.add("done");
+  show(1);
+  box.classList.add("done"); // 見えなくなり、押せなくなる (style.css)
   document.body.removeAttribute("aria-busy");
-  setTimeout(() => box.remove(), 700);
 }
 
 export function fail(text) { window.loadingFailed(text); }

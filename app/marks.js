@@ -1,5 +1,5 @@
 // 駅前の看板のロゴと切り文字。位置と見た目は、ストリートビューと現地の写真で確かめたもの。
-import { logo, write } from "./plaza.js?v=35";
+import { logo, write } from "./plaza.js?v=36";
 
 /** 「川崎駅」の白い立体文字。右に、2行のローマ字が付く。 */
 export const kawasakiName = () => logo(null, 1536, 256, (g) => {

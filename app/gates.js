@@ -88,6 +88,16 @@ export class Gates {
     this.dummy = dummy;
   }
 
+  /** (x, z) の近くの、閉じている扉。half は長さの半分。 */
+  closed(x, z) {
+    const list = [];
+    for (const { mesh, leaves, open } of this.sets) if (mesh.visible && open < 0.5) for (const f of leaves) {
+      const along = (f.side * f.half) / 2, cx = f.x + Math.sin(f.angle) * along, cz = f.z + Math.cos(f.angle) * along;
+      if (Math.abs(cx - x) < 2 && Math.abs(cz - z) < 2) list.push({ x: cx, y: f.y, z: cz, angle: f.angle, half: f.half / 2 });
+    }
+    return list;
+  }
+
   /** wanted(station, track) は、いま開いているべきか。 */
   update(position, dt, wanted) {
     for (const set of this.sets) {

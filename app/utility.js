@@ -2,7 +2,7 @@
 // 形は x = 道に沿う向き、y = 上、z = 車道の側。足元が原点。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { seeded, swept } from "./site.js?v=35";
+import { seeded, swept } from "./site.js?v=36";
 
 const GROUND = -0.6;
 const SPAN = 30; // 電柱の間隔 (m)

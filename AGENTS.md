@@ -11,7 +11,7 @@
 配信元の Cloudflare は、js・css・データを長くキャッシュする。`no-cache` を付けても効かないので、URL の `?v=` を変えて新しいファイルを読ませる。
 
 - js か css を1つでも変えたら、`app/*.js` のすべての import と `index.html` の `?v=` を、同じ新しい番号にそろえる。
-- `app/data/` を変えたら `app/route.js` の、`app/logos/` を変えたら `app/plaza.js` の、`app/textures/` を変えたら `app/surface.js` の `?v=` を上げる。
+- `app/data/` を変えたら `app/route.js` の、`app/logos/` を変えたら `app/plaza.js` の、`app/textures/` を変えたら `app/surface.js` の、`models/` を変えたら `app/avatar.js` の `?v=` を上げる。
 
 ### 2. S3 へ上げる
 
@@ -26,6 +26,7 @@ aws s3 sync app "$to/app" @common --exclude '*' --include '*.css' --content-type
 aws s3 sync app "$to/app" @common --exclude '*.js' --exclude '*.mjs' --exclude '*.css'
 aws s3 sync . $to @common --exclude '*' --include 'favicon.svg' --include 'og-image.jpg' --include 'train-nambu-v0.2.2.mp3'
 aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --content-type 'model/gltf-binary'
+aws s3 sync models "$to/models" @common --exclude '*' --include '*.vrm' --content-type 'model/gltf-binary'
 
 aws s3 sync . $to @common --exclude '*' --include 'index.html' --content-type 'text/html; charset=utf-8'
 ```

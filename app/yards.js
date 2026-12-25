@@ -1,7 +1,7 @@
 // 建物の敷地。建物の周りの地面をコンクリート・砂利・土などに塗り分け、線路に近い家には塀や生け垣を付ける。
 // 近くの区画だけを作り、離れたら片づける。塀は、道路・線路・ホーム・川・ほかの建物にかかる所には立てない。
 import * as THREE from "three";
-import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=35";
+import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=36";
 
 const GROUND = -0.6;
 const CHUNK = 50; // buildings.json の1区画の長さ (m)
@@ -211,8 +211,8 @@ export class Yards {
   }
 
   /** 距離程 position の前後の区画をそろえる。1回に1区画だけ、近い順に作る。around なら、後ろも前と同じだけ作る。 */
-  update(position, around = false) {
-    const first = Math.floor((position - (around ? AHEAD : BEHIND)) / CHUNK), last = Math.floor((position + AHEAD) / CHUNK), here = position / CHUNK;
+  update(position, around = false, way = 1) {
+    const first = Math.floor((position - (around || way < 0 ? AHEAD : BEHIND)) / CHUNK), last = Math.floor((position + (around || way > 0 ? AHEAD : BEHIND)) / CHUNK), here = position / CHUNK;
     for (const [index, meshes] of this.chunks) if (index < first || index > last) {
       for (const mesh of meshes) { mesh.removeFromParent(); mesh.geometry.dispose(); }
       this.chunks.delete(index);

@@ -155,7 +155,7 @@ export const clockText = (time) => `${minutes(time)}:${two(time)}`;
 /** 秒を小さく右上に添えた時刻。 */
 const raised = (time, size, id = "") => `<tspan dy="${-size * 0.35}" font-size="${size * 0.62}"${id}>${two(time)}</tspan>`;
 
-function information(stations, limit, plan) {
+function information(stations, limit, plan, way) {
   const stop = (i) => LINE.left + ((LINE.right - LINE.left) * i) / (stations.length - 1);
   const reach = (LINE.right - LINE.left) / (stations.length - 1) / 2; // 駅を押せる幅の半分
   const wide = (x, y, scale, size, content, kind = "") => `<text transform="translate(${x} ${y}) scale(${scale} 1)" font-size="${size}" class="${kind}">${content}</text>`;
@@ -185,7 +185,7 @@ function information(stations, limit, plan) {
   // ドアと編成
   out += `<rect x="8" y="220" width="464" height="46" fill="#07090a"/><text x="16" y="235" class="s12">ドア</text>`;
   for (let i = 0; i < CARS; i++) {
-    const x = 84 + i * 58, number = CARS - i, motor = MOTORS.includes(number);
+    const x = 84 + i * 58, number = way > 0 ? CARS - i : i + 1, motor = MOTORS.includes(number);
     const body = i === 0 ? `M${x} 260V252L${x + 7} 245H${x + 58}V260Z` : i === CARS - 1 ? `M${x} 245H${x + 51}L${x + 58} 252V260H${x}Z` : `M${x} 245h58v15h-58z`;
     out += `<g class="door"><rect x="${x + 17}" y="224" width="24" height="15"/><text x="${x + 29}" y="236" class="mid s12">閉</text></g>`;
     out += `<g class="car${motor ? " motor" : ""}"><path d="${body}"/><text x="${x + 29}" y="257" class="mid s12">${number}</text></g>${[7, 14, 44, 51].map((dx) => `<circle cx="${x + dx}" cy="262" r="2" fill="${motor ? "#fff" : "#07090a"}" stroke="#fff" stroke-width="0.8"/>`).join("")}`;
@@ -208,12 +208,13 @@ const turn = (id, degrees, x, y) => $(id).setAttribute("transform", `rotate(${de
 const move = (id, x, y) => $(id).setAttribute("transform", `translate(${x} ${y})`);
 
 export class Desk {
-  /** warp(i): 路線図の駅名が押されたときに呼ぶ。 */
-  constructor(stations, limit, warp) {
+  /** stations は進む順の駅、way は向き。warp(i): 路線図の駅名が押されたときに呼ぶ。向きを変えたら作り直す。 */
+  constructor(stations, limit, warp, way = 1) {
     Object.assign(this, { stations, limit, plan: timetable(stations), bc: 0, mr: 840, filling: false, kv: 1.5 });
     $("#gauges").innerHTML = gauges(limit);
     $("#watch").innerHTML = watch();
-    $("#lcd").insertAdjacentHTML("afterbegin", information(stations, limit, this.plan));
+    $("#lcd svg")?.remove();
+    $("#lcd").insertAdjacentHTML("afterbegin", information(stations, limit, this.plan, way));
     for (const stop of document.querySelectorAll("#lcd .warp")) {
       stop.onclick = () => warp(Number(stop.dataset.station));
       stop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); stop.onclick(); } };

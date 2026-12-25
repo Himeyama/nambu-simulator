@@ -56,6 +56,7 @@ export class Signals {
     this.halo = Object.fromEntries(ORDER.map((name) => [name, new THREE.SpriteMaterial({ map: halo, color: COLORS[name], blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })]));
     const shape = frame(), lens = new THREE.CircleGeometry(0.125, 20).rotateY(Math.PI);
 
+    this.way = 1; // 自分の進む向き
     this.list = [];
     for (const way of [1, -1]) {
       const own = way > 0 ? "up" : "down";
@@ -134,16 +135,14 @@ export class Signals {
         const far = (q.s - position) * way;
         q.group.visible = Math.abs(far) < SHOWN;
         // 遠くでも見つけられるよう、にじみを距離に応じて少し大きくする。裏側からは見えない
-        q.sprite.visible = way > 0 && far > -2;
+        q.sprite.visible = way === this.way && far > -2;
         q.sprite.scale.setScalar(0.55 + Math.max(0, far) * 0.0035);
       }
     }
   }
 
-  /** 前方でいちばん近い赤信号。途中に別の信号があっても見つける。 */
+  /** 距離程 position から、前方でいちばん近い赤信号までの距離 (m)。途中に別の信号があっても見つける。なければ Infinity。 */
   nextRed(position) {
-    let best = null;
-    for (const q of this.list) if (q.way > 0 && q.aspect === "red" && q.s > position && (!best || q.s < best.s)) best = q;
-    return best;
+    return Math.min(...this.list.filter((q) => q.way === this.way && q.aspect === "red").map((q) => (q.s - position) * q.way).filter((d) => d > 0));
   }
 }

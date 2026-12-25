@@ -2,13 +2,13 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONTS, frontage } from "./fronts.js?v=35";
-import { SIGHT, SUN } from "./light.js?v=35";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=35";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=35";
-import { Turnouts } from "./turnouts.js?v=35";
-import { Skyline } from "./skyline.js?v=35";
-import { DEEP } from "./water.js?v=35";
+import { FRONTS, frontage } from "./fronts.js?v=36";
+import { SIGHT, SUN } from "./light.js?v=36";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=36";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=36";
+import { Turnouts } from "./turnouts.js?v=36";
+import { Skyline } from "./skyline.js?v=36";
+import { DEEP } from "./water.js?v=36";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -850,10 +850,11 @@ export class Town {
     }
   }
 
-  /** 距離程 position の前後だけを残し、足りない区画を作る。behind は、後ろへ描く距離 (m)。 */
-  update(position, budget = 1, behind = BEHIND, sight = SIGHT) {
-    const first = Math.floor((position - behind) / CHUNK);
-    const last = Math.floor((position + AHEAD) / CHUNK);
+  /** 距離程 position の前後だけを残し、足りない区画を作る。behind は、後ろへ描く距離 (m)、way は前の向き（1 = 川崎方面、-1 = 登戸方面）。 */
+  update(position, budget = 1, behind = BEHIND, sight = SIGHT, way = 1) {
+    const [back, fore] = way > 0 ? [behind, AHEAD] : [AHEAD, behind];
+    const first = Math.floor((position - back) / CHUNK);
+    const last = Math.floor((position + fore) / CHUNK);
     for (const [index, { group }] of this.chunks) {
       if (index < first || index > last) {
         dispose(group);
@@ -863,8 +864,8 @@ export class Town {
     // 目の前から順に作り、後ろは最後にする
     const here = Math.floor(position / CHUNK);
     const order = [];
-    for (let index = here - 2; index <= last; index++) order.push(index);
-    for (let index = here - 3; index >= first; index--) order.push(index);
+    for (let index = here - 2 * way; index >= first && index <= last; index += way) order.push(index);
+    for (let index = here - 3 * way; index >= first && index <= last; index -= way) order.push(index);
     if (behind > BEHIND) order.sort((a, b) => Math.abs(a - here) - Math.abs(b - here)); // 後ろも見える視点では、近い順に作る
     for (const index of order) {
       if (budget <= 0) break;
@@ -887,7 +888,7 @@ export class Town {
     } else this.skyline.update(false, 0, 0);
     for (const [index, { near }] of this.chunks) near.visible = Math.abs(index * CHUNK - position) < FINE;
     this.stations.forEach((station, i) => {
-      const near = station.at > position - Math.min(behind, 1300) - 80 && station.at < position + 1300;
+      const near = station.at > position - Math.min(back, 1300) - 80 && station.at < position + Math.min(fore, 1300);
       const group = this.platforms.get(i);
       if (near && !group) {
         const made = this.buildStation(this.route, this.lines, this.minutes, station, this.stations[i - 1]?.name ?? "中野島", this.stations[i + 1]?.name, this.land);

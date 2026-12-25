@@ -1,7 +1,7 @@
 // 空・太陽・環境光。空と同じ光を車体やガラスへ映り込ませる。
 import * as THREE from "three";
 import { CSM } from "three/addons/csm/CSM.js";
-import { NOISE } from "./surface.js?v=35";
+import { NOISE } from "./surface.js?v=36";
 
 export const SUN = new THREE.Vector3(-0.74, 0.56, 0.44).normalize(); // 午後の、西南西からの日差し（x = 東、z = 南）
 const HAZE = new THREE.Color("#b9cfe0");
@@ -200,4 +200,7 @@ export function tuneTrain(material, scene) {
   if (look.envMapIntensity) Object.assign(material, { envMap: scene.environment, envMapRotation: scene.environmentRotation });
   if (color) material.color.set(color);
   if (material.name === "stainless") steel(material);
+  if (material.name === "interior") material.onBeforeCompile = (shader) => { // 天井の明かりが、車内をいつも照らしている
+    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.2;");
+  };
 }
