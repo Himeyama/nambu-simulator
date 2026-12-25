@@ -1,9 +1,9 @@
 // 線路をまたぐ、高架の大きな道路。東名高速・第三京浜・厚木街道・府中街道バイパス。
 // 形は data/overpasses.json（scripts の外で OpenStreetMap から作った、路面の中心線と標高）による。車は cars.js が走らせる。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=36";
-import { MATERIALS, Builder } from "./scenery.js?v=36";
-import { DEEP } from "./water.js?v=36";
+import { SIGHT } from "./light.js?v=37";
+import { MATERIALS, Builder } from "./scenery.js?v=37";
+import { DEEP } from "./water.js?v=37";
 
 const GROUND = -0.6;
 const CELL = 24; // 路面を探す区画の大きさ (m)

@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-const FILE = "models/ningen.vrm?v=1";
+const FILE = "models/ningen-web.vrm?v=1";
 const BONES = ["hips", "spine", "chest", "neck", "leftUpperLeg", "leftLowerLeg", "leftFoot", "rightUpperLeg", "rightLowerLeg", "rightFoot", "leftUpperArm", "leftLowerArm", "leftHand", "rightUpperArm", "rightLowerArm", "rightHand"];
 const FINGERS = ["Index", "Middle", "Ring", "Little"].flatMap((f) => ["Proximal", "Intermediate", "Distal"].map((part) => `right${f}${part}`));
 const { lerp, clamp } = THREE.MathUtils;
