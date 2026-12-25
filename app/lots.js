@@ -1,8 +1,8 @@
 // 建物が取り壊された跡地と運動場。地形に沿わせて地面に重ねる。
 // 座標は、武蔵中原駅の中心から測った [横位置 x（左が正）, 距離 z（川崎側が正）]。形は航空写真から拾った。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=29";
-import { OVERLAY, detail } from "./surface.js?v=29";
+import { Builder } from "./scenery.js?v=30";
+import { OVERLAY, detail } from "./surface.js?v=30";
 
 const GROUND = -0.6;
 const STEP = 5; // 地形に沿わせるときの網の目 (m)

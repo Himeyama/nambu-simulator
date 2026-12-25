@@ -1,29 +1,31 @@
 // 南武線と並んだり交わったりする、ほかの路線。線路・高架橋・ホームと、その上を走る列車。
 // 車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=29";
-import { Journey } from "./motion.js?v=29";
-import { DEEP } from "./water.js?v=29";
-import { SIGHT } from "./light.js?v=29";
+import { Builder } from "./scenery.js?v=30";
+import { Journey } from "./motion.js?v=30";
+import { DEEP } from "./water.js?v=30";
+import { SIGHT } from "./light.js?v=30";
+import { Junctions } from "./turnouts.js?v=30";
 
 const GROUND = -0.6, CELL = 400, SHOWN = SIGHT + 300; // かすんで見えなくなる所まで描く
 const REACH = 800; // 列車を描く距離 (m)
 
-/** 折れ線に沿う帯。横位置 left〜right、高さ y〜y+h（線路の高さから）。down に地形を渡すと、下の端を地面に付ける。 */
-function along(b, pts, left, right, y, h, tint, { kind = "plain", skin = null, size = 1, under = false, down = null } = {}) {
-  let run = 0;
+/** 折れ線に沿う帯。横位置 left〜right、高さ y〜y+h（線路の高さから）。down に地形を渡すと、下の端を地面に付ける。left・right は点ごとの値の並びでもよく、null の所には作らない。run は、絵の始まりの位置。 */
+function along(b, pts, left, right, y, h, tint, { kind = "plain", skin = null, size = 1, under = false, down = null, run = 0 } = {}) {
+  const side = (d, i) => (typeof d === "number" ? d : d[i]);
   const corner = (i, d, top) => {
     const p = pts[i], a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)], dx = c[0] - a[0], dz = c[2] - a[2], l = Math.hypot(dx, dz) || 1;
     return [p[0] + (dz / l) * d, top === null ? Math.min(p[1] - 0.3, GROUND + down.at(p[0], p[2])) : p[1] + top, p[2] - (dx / l) * d];
   };
   for (let i = 1; i < pts.length; i++) {
     const n = i - 1, length = Math.hypot(pts[i][0] - pts[n][0], pts[i][2] - pts[n][2]), low = down ? null : y;
-    if (length < 0.05) continue;
-    const [a, c, d, e] = [corner(n, left, y + h), corner(i, left, y + h), corner(i, right, y + h), corner(n, right, y + h)];
+    const [ln, li, rn, ri] = [side(left, n), side(left, i), side(right, n), side(right, i)];
+    if (length < 0.01 || ln === null || li === null) { run += length; continue; }
+    const [a, c, d, e] = [corner(n, ln, y + h), corner(i, li, y + h), corner(i, ri, y + h), corner(n, rn, y + h)];
     const uv = skin && [[0, run / size], [0, (run + length) / size], [1, (run + length) / size], [1, run / size]];
     b.face(skin ?? kind, [a, d, c, a, e, d], [0, 1, 0], uv && [uv[0], uv[2], uv[1], uv[0], uv[3], uv[2]], tint);
     if (h > 0.001 || down) {
-      const [p, q, r, s] = [corner(n, left, low), corner(i, left, low), corner(i, right, low), corner(n, right, low)];
+      const [p, q, r, s] = [corner(n, ln, low), corner(i, li, low), corner(i, ri, low), corner(n, rn, low)];
       const nx = (pts[i][2] - pts[n][2]) / length, nz = -(pts[i][0] - pts[n][0]) / length;
       b.face(kind, [p, c, q, p, a, c], [nx, 0, nz], null, tint);
       b.face(kind, [s, r, d, s, d, e], [-nx, 0, -nz], null, tint);
@@ -188,17 +190,18 @@ export class Rails {
       if (!this.cells.has(key)) this.cells.set(key, { x: (Math.floor(x / CELL) + 0.5) * CELL, z: (Math.floor(z / CELL) + 0.5) * CELL, b: new Builder() });
       return this.cells.get(key).b;
     };
-    for (const flat of tracks) {
-      const all = [];
-      for (let i = 0; i < flat.length; i += 3) {
-        const p = [flat[i], flat[i + 1], flat[i + 2]], q = all.at(-1), n = q ? Math.max(1, Math.ceil(Math.hypot(p[0] - q[0], p[2] - q[2]) / 24)) : 1;
-        for (let k = 1; k <= n; k++) all.push(q ? q.map((v, j) => v + ((p[j] - v) * k) / n) : p);
-      }
+    const junctions = new Junctions(tracks), layouts = tracks.map((_, n) => junctions.lay(n));
+    for (const n of tracks.keys()) {
+      const { points, guards } = layouts[n], all = points.map(({ p }) => p), under = junctions.toes.some((q) => q.branch === n) ? 0.006 : 0; // 分かれる側の枕木は、本線のものの下に隠す
       let since = 8;
       for (let i = 0; i < all.length - 1; i += 6) {
         const pts = all.slice(i, i + 7), b = cell(pts[0][0], pts[0][2]), high = Math.max(...pts.map((p) => p[1] - terrain.at(p[0], p[2])));
-        along(b, pts, 1.35, -1.35, -0.2, 0, "#ffffff", { skin: "sleepers", size: 2.6 });
-        for (const x of [-0.565, 0.565]) along(b, pts, x + 0.033, x - 0.033, -0.17, 0.17, "#b9b3ad");
+        along(b, pts, 1.35, -1.35, -0.2 - under, 0, "#ffffff", { skin: "sleepers", size: 2.5, run: points[i].t });
+        for (const k of [0, 1]) {
+          const [right, left] = [0, 1].map((e) => points.slice(i, i + 7).map(({ heads }) => heads[k]?.[e] ?? null));
+          along(b, pts, left, right, -0.17, 0.155, "#5a4438");
+          along(b, pts, left, right, -0.015, 0.015, "#c9ccce", { skin: "steel" });
+        }
         along(b, pts, 0.012, -0.012, 5.02, 0.02, "#4a4f51");
         if (high > 3) {
           along(b, pts, 2.15, -2.15, -1.6, 1.35, "#b3b5b3", { under: true });
@@ -212,6 +215,17 @@ export class Rails {
           }
         } else along(b, pts, 2.2, -2.2, -0.25, 0, "#8b8781", { kind: "ballast", down: terrain });
       }
+    }
+    // ガードレールと転てつ機
+    const spot = (n, t, d) => { const { p, u } = junctions.at(n, t); return [p[0] + u[1] * d, p[1], p[2] - u[0] * d]; };
+    for (const n of tracks.keys()) for (const [from, to, d] of layouts[n].guards) {
+      const steps = Math.ceil((to - from) / 0.45), line = Array.from({ length: steps + 1 }, (_, i) => { const t = from + ((to - from) * i) / steps; return spot(n, t, d(t)); });
+      along(cell(line[0][0], line[0][2]), line, 0.03, -0.03, -0.17, 0.168, "#6d5b4f");
+    }
+    for (const { host, t, way, side } of junctions.toes) {
+      const at = t + way * 0.6, line = (a, c, y, h, wide, tint) => { const p = spot(host, at, a); along(cell(p[0], p[2]), [p, spot(host, at, c)], wide, -wide, y, h, tint); };
+      line(side * 0.53, -side * 1.7, -0.14, 0.04, 0.025, "#3c4042");
+      line(-side * 1.68, -side * 2.12, -0.2, 0.32, 0.4, "#5f676a");
     }
     for (const [y, ...flat] of platforms) {
       const ring = [];

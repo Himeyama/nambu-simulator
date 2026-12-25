@@ -2,11 +2,12 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONTS, frontage } from "./fronts.js?v=29";
-import { SIGHT } from "./light.js?v=29";
-import { ballast, plain, steel, wall } from "./surface.js?v=29";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=29";
-import { DEEP } from "./water.js?v=29";
+import { FRONTS, frontage } from "./fronts.js?v=30";
+import { SIGHT } from "./light.js?v=30";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=30";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=30";
+import { Turnouts } from "./turnouts.js?v=30";
+import { DEEP } from "./water.js?v=30";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -102,7 +103,7 @@ const WALLS = {
   }),
   front: wallTexture(FRONTS, 1024), // 1階だけの絵。fronts.js で作る
 };
-export const MATERIALS = { plain: plain(), ballast: ballast(), steel: steel() };
+export const MATERIALS = { plain: plain(), ballast: ballast(), steel: steel(), sleepers: sleepers() };
 for (const [name, [map, mask]] of Object.entries(WALLS)) MATERIALS[name] = wall(map, mask);
 
 for (const [name, draw] of Object.entries(SKINS)) MATERIALS[name] = wall(...wallTexture(draw));
@@ -512,15 +513,48 @@ function buildChunk(town, index) {
 
   // 線路。車止めの少し先で終わる
   const run = Math.min(CHUNK, route.end + 2.5 - start), bare = run <= 0;
-  const lay = (at, from, to, [track, fine]) => {
-    const strip = (builder, shift, half, y, h, tint, kind) => builder.ribbon(y, h, from, to, (z) => at(z) + shift + half, (z) => at(z) + shift - half, tint, { kind });
-    for (const side of [-0.565, 0.565]) {
-      strip(fine, side, 0.06, -0.165, 0.02, "#5a4438", "plain");
-      strip(track, side, 0.025, -0.165, 0.15, "#5a4438", "plain");
-      strip(track, side, 0.033, -0.014, 0.014, "#c9ccce", "steel");
+  const { turnouts } = town;
+  const lay = (line, from, to, [track, fine]) => {
+    const at = (z) => line.d(Math.min(line.s[1], Math.max(line.s[0], start + z))) ?? 0;
+    const strip = (builder, a, b, left, right, y, h, tint, kind, step = 5) => builder.ribbon(y, h, a, b, (z) => at(z) + left(z), (z) => at(z) + right(z), tint, { kind, step, caps: step < 5 });
+    /** 1本のレール。left・right は、頭の両端の横位置。 */
+    const rail = (a, b, left, right, step) => {
+      strip(fine, a, b, (z) => left(z) + 0.027, (z) => right(z) - 0.027, -0.165, 0.02, "#5a4438", "plain", step);
+      strip(track, a, b, (z) => left(z) - 0.008, (z) => right(z) + 0.008, -0.165, 0.15, "#5a4438", "plain", step);
+      strip(track, a, b, left, right, -0.014, 0.014, "#c9ccce", "steel", step);
+    };
+    for (const [s0, s1, shaped] of turnouts.cut(line, start + from, start + to)) for (const side of [-1, 1]) {
+      if (!shaped) {
+        rail(s0 - start, s1 - start, () => side * 0.565 + 0.033, () => side * 0.565 - 0.033);
+        continue;
+      }
+      // 分岐の中は細かく区切り、レールの無い所を空ける
+      const n = Math.max(1, Math.round((s1 - s0) / 0.4)), step = (s1 - s0) / n, heads = Array.from({ length: n + 1 }, (_, i) => turnouts.head(line, side, s0 + i * step));
+      const edge = (k) => (z) => heads[Math.round((start + z - s0) / step)][k];
+      for (let i = 0, a = 0; i <= n; i++) {
+        if (!heads[i]) a = i + 1;
+        else if ((i === n || !heads[i + 1]) && i > a) rail(s0 + a * step - start, s0 + i * step - start, edge(1), edge(0), step);
+      }
     }
-    for (const y of [5.01, 5.74]) strip(fine, 0, 0.01, y, 0.02, "#4a4f51", "plain"); // 架線
-    for (let z = from + 0.3; z < to; z += 0.625) fine.box(at(z), -0.27, z, 2.1, 0.12, 0.24, "#a6a8a9");
+    for (const [s0, s1, d] of turnouts.guards.get(line)) {
+      const a = Math.max(start + from, s0), b = Math.min(start + to, s1);
+      if (b - a > 0.05) strip(track, a - start, b - start, (z) => d(start + z) + 0.03, (z) => d(start + z) - 0.03, -0.165, 0.163, "#6d5b4f", "plain", 0.45);
+    }
+    for (const y of [5.01, 5.74]) strip(fine, from, to, () => 0.01, () => -0.01, y, 0.02, "#4a4f51", "plain"); // 架線
+  };
+  /** 枕木と、分岐の先端の転てつ機。 */
+  const tie = () => {
+    for (let z = 0.3; z < run; z += 0.625) for (const [left, right, long, low] of turnouts.sleepers(start + z)) (low ? yardFine : fine).box((left + right) / 2, -0.27, z, left - right, 0.12, 0.24, long ? "#8d8982" : "#a6a8a9");
+    for (const { s, way, host, branch, side } of turnouts.toes) {
+      if (s < start || s >= start + run) continue;
+      const at = (d) => 0.3 + 0.3125 + Math.round((s + way * d - start - 0.6125) / 0.625) * 0.625, middle = (z) => host.d(start + z) ?? 0, out = host.low && branch.low ? yardFine : fine; // 棒は、枕木の間を通す
+      const beside = [-side, side].find((k) => !hits(middle(at(0.6)) + k * 2.05, at(0.6), -0.3, 0.6, 1.5)) ?? -side;
+      for (const d of [0.6, 1.9]) if (at(d) > 0) out.box(middle(at(d)), -0.13, at(d), 1.06, 0.035, 0.05, "#3c4042");
+      out.box(middle(at(0.6)) + beside * 1.1, -0.14, at(0.6), 1.3, 0.04, 0.05, "#3c4042");
+      for (const z of [-0.3125, 0.3125]) out.box(middle(at(0.6)) + beside * 1.5, -0.27, at(0.6) + z, 1.6, 0.13, 0.24, "#8d8982");
+      out.box(middle(at(0.6)) + beside * 1.95, -0.15, at(0.6), 0.52, 0.25, 0.85, "#5f676a");
+      out.box(middle(at(0.6)) + beside * 1.95, 0.1, at(0.6), 0.44, 0.04, 0.76, "#747d80");
+    }
   };
   if (!bare) {
     if ([0, 25, 50].every((z) => !lines.split(start + z))) track.ribbon(-0.6, 0.33, 0, run, (z) => high(z) + 2.3, (z) => low(z) - 2.3, "#8b8781", { kind: "ballast" });
@@ -529,18 +563,20 @@ function buildChunk(town, index) {
       for (const [l, r] of cut ? [[(t) => high(t) + 2.3, (t) => at(t, 0) + 0.1], [(t) => at(t, 1) - 0.1, (t) => low(t) - 2.3]] : [[(t) => high(t) + 2.3, (t) => low(t) - 2.3]]) track.ribbon(-0.6, 0.33, z, z + 5, l, r, "#8b8781", { kind: "ballast" });
     }
     layYard();
-    lay(() => 0, 0, run, [track, fine]);
-    lay((z) => lines.downAt(start + z), 0, run, [track, fine]);
-    for (const e of lines.sidings) {
+    tie();
+    for (const line of turnouts.tracks.slice(0, 2)) lay(line, 0, run, [track, fine]);
+    for (const line of turnouts.tracks.slice(2)) {
+      const { e } = line;
       const from = Math.max(0, e.s[0] - start), to = Math.min(run, e.s.at(-1) - start);
       const at = (z) => lines.extraAt(e, Math.min(e.s.at(-1), Math.max(e.s[0], start + z))) ?? 0;
-      if (to - from > 1) lay(at, from, to, e.low ? [yard, yardFine] : [track, fine]);
+      if (to - from > 0.05) lay(line, from, to, e.low ? [yard, yardFine] : [track, fine]);
       // 高架から地上へ降りる坂
-      if (to - from > 1 && e.low && e.s.at(-1) > e.low[0] + 1) {
-        yard.ribbon(-0.6, 0.33, from, to, (z) => at(z) + 2, (z) => at(z) - 2, "#8b8781", { kind: "ballast" });
-        yard.ribbon(-1.6, 1, from, to, (z) => at(z) + 2.2, (z) => at(z) - 2.2, "#b3b6b8", { under: true });
-        for (const side of [2.15, -2.15]) yard.ribbon(-0.6, 1.2, from, to, (z) => at(z) + side + 0.08, (z) => at(z) + side - 0.08, "#c0c4c6");
-        for (let z = from + 5; z < to; z += 10) if (!hits(at(z), z, GROUND - 9, -9 + 0.1, 0) && climb(z) > 1.7 && !((p) => town.land.hasRoad(p.x, p.z))(clear.at(start + z, at(z)))) land.box(at(z), GROUND, z, 1.2, climb(z) - 1, 1.2, "#a9a7a0");
+      const foot = e.low ? Math.min(to, e.low[1] - start) : to; // 坂を上りきった先は、本線と同じ高架の上
+      if (foot - from > 1 && e.low && e.s.at(-1) > e.low[0] + 1) {
+        yard.ribbon(-0.6, 0.33, from, foot, (z) => at(z) + 2, (z) => at(z) - 2, "#8b8781", { kind: "ballast" });
+        yard.ribbon(-1.6, 1, from, foot, (z) => at(z) + 2.2, (z) => at(z) - 2.2, "#b3b6b8", { under: true });
+        for (const side of [2.15, -2.15]) yard.ribbon(-0.6, 1.2, from, foot, (z) => at(z) + side + 0.08, (z) => at(z) + side - 0.08, "#c0c4c6");
+        for (let z = from + 5; z < foot; z += 10) if (!hits(at(z), z, GROUND - 9, -9 + 0.1, 0) && climb(z) > 1.7 && !((p) => town.land.hasRoad(p.x, p.z))(clear.at(start + z, at(z)))) land.box(at(z), GROUND, z, 1.2, climb(z) - 1, 1.2, "#a9a7a0");
       }
     }
   }
@@ -759,6 +795,7 @@ export class Town {
   constructor(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain, roofs, overpasses) {
     Object.assign(this, { world, route, buildings, lines, clear, water, terrain, roofs, overpasses, stations: lines.stations, land, buildStation, gaps: route.gaps, chunks: new Map(), platforms: new Map() });
     this.crossings = crossings.list; // 踏切の距離程 s と、道の幅 span
+    this.turnouts = new Turnouts(lines);
     this.real = this.made = 0;
     this.minutes = 600; // いまの時刻（0 時からの分）。発車標に使う
     this.seen = new Set();

@@ -32,9 +32,30 @@ export const SOIL = `
 /** 地面には、周りの壁や空から回り込む光を足し、日陰が黒くつぶれないようにする。 */
 export const BOUNCE = "reflectedLight.indirectDiffuse *= 1.7;";
 
-/** 頂点の座標を渡し（foot があれば、高さはその足元の地面から測る）、色を決める GLSL (paint) と、間接光を弱める GLSL (shade) を差し込む。 */
-export function detail(material, name, { head = "", vertex = "", tail = "", pars = "", paint = "", shade = "" }) {
+/** Blender で焼いた、繰り返し使える絵 (scripts/bake_textures.py)。 */
+const loader = new THREE.TextureLoader();
+function baked(name) {
+  const map = loader.load(new URL(`textures/${name}.jpg?v=1`, import.meta.url).href);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 8;
+  if (!name.endsWith("normal")) map.colorSpace = THREE.SRGBColorSpace;
+  return { value: map };
+}
+const CONCRETE = { concrete_: baked("concrete") };
+/** コンクリートのしみと粒を、面の向きに合わせて貼る。平均が 1 の倍率を返す。 */
+const GRAIN = `
+  uniform sampler2D concrete_;
+  vec3 grain_(vec3 p) {
+    vec3 w = abs(cross(dFdx(p), dFdy(p)));
+    vec2 at = w.y > max(w.x, w.z) ? p.xz : w.x > w.z ? p.zy : p.xy;
+    vec3 near_ = texture2D(concrete_, at / 1.7).rgb, wide_ = texture2D(concrete_, at.yx / 11.3).rgb;
+    return mix(vec3(1.0), near_ * wide_ / 0.16, 0.75);
+  }`;
+
+/** 頂点の座標を渡し（foot があれば、高さはその足元の地面から測る）、色を決める GLSL (paint) と、面の向きを変える GLSL (bump)、間接光を弱める GLSL (shade) を差し込む。 */
+export function detail(material, name, { head = "", vertex = "", tail = "", pars = "", paint = "", shade = "", bump = "", uniforms = {} }) {
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nattribute float foot;\nvarying vec3 local;${head}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\nlocal = position - vec3(0.0, foot, 0.0);${vertex}`)
@@ -42,6 +63,7 @@ export function detail(material, name, { head = "", vertex = "", tail = "", pars
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying vec3 local;${NOISE}${pars}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n{${paint}}`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n{${bump}}`)
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n{${shade}}`);
   };
   material.customProgramCacheKey = () => name;
@@ -65,6 +87,8 @@ export const OVERLAY = `
   gl_Position.z = (projectionMatrix[2][2] * before_ + projectionMatrix[3][2]) / 0.96;`;
 
 export const wall = (map, mask) => detail(new THREE.MeshStandardMaterial({ map, roughnessMap: mask, vertexColors: true, roughness: 0.92 }), "wall", {
+  uniforms: CONCRETE,
+  pars: GRAIN,
   paint: `
     vec2 room = floor(vMapUv);
     float glass = 1.0 - texture2D(roughnessMap, vRoughnessMapUv).g;
@@ -75,6 +99,7 @@ export const wall = (map, mask) => detail(new THREE.MeshStandardMaterial({ map, 
     vec3 pane = mix(diffuseColor.rgb * (0.35 + 0.9 * other), cloth, drawn * 0.75);
     diffuseColor.rgb = mix(diffuseColor.rgb, pane, glass);
     ${DIRT}
+    diffuseColor.rgb *= mix(vec3(1.0), grain_(local), 0.5 * (1.0 - glass));
     // 雨だれの筋と、足元の汚れ
     float streak = noise(vec2(vMapUv.x * 7.0, local.y * 0.09));
     diffuseColor.rgb *= 1.0 - (1.0 - glass) * (0.16 * smoothstep(0.55, 0.95, streak) + 0.14 * smoothstep(1.6, -0.6, local.y));`,
@@ -82,16 +107,30 @@ export const wall = (map, mask) => detail(new THREE.MeshStandardMaterial({ map, 
 });
 
 /** 屋根・コンクリートなど、絵の無い面。 */
-export const plain = () => detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }), "plain", { paint: DIRT });
+export const plain = () => detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }), "plain", { uniforms: CONCRETE, pars: GRAIN, paint: `${DIRT} diffuseColor.rgb *= grain_(local);` });
 
-/** 砕石。 */
+/** 砕石。同じ絵の繰り返しが目立たないように、大きさと向きの違う2枚を、むらに合わせて混ぜる。 */
 export const ballast = () => detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), "ballast", {
+  uniforms: { stones_: baked("ballast"), slant_: baked("ballast-normal") },
+  pars: `
+    uniform sampler2D stones_, slant_;
+    uniform mat3 normalMatrix;
+    float swap_(vec2 at) { return smoothstep(0.42, 0.58, noise(at * 0.7)); }
+    vec2 other_(vec2 at) { return vec2(at.x * 0.8 - at.y * 0.6, at.x * 0.6 + at.y * 0.8) / 2.9; }`,
   paint: `
-    float near_ = smoothstep(45.0, 6.0, vViewPosition.z);
-    float stone = hash(floor(local.xz * 19.0)) * 0.6 + noise(local.xz * 27.0) * 0.4;
+    vec3 stone = mix(texture2D(stones_, local.xz / 2.5).rgb, texture2D(stones_, other_(local.xz)).rgb, swap_(local.xz));
     float rust = noise(local.xz * 0.5);
-    diffuseColor.rgb *= mix(0.78, 0.35 + 0.95 * stone, near_) * mix(vec3(1.0), vec3(0.94, 0.86, 0.79), rust * 0.6);`,
+    diffuseColor.rgb *= stone * 5.4 * mix(vec3(1.0), vec3(0.94, 0.86, 0.79), rust * 0.6);`,
+  bump: `
+    vec3 slant = texture2D(slant_, local.xz / 2.5).xyz * 2.0 - 1.0, turned = texture2D(slant_, other_(local.xz)).xyz * 2.0 - 1.0;
+    turned.xy = vec2(turned.x * 0.8 + turned.y * 0.6, turned.y * 0.8 - turned.x * 0.6); // 回して貼った分を戻す
+    slant = mix(slant, turned, swap_(local.xz));
+    float keep = smoothstep(40.0, 8.0, vViewPosition.z) * 0.8;
+    normal = normalize(mix(normal, normalize(normalMatrix * vec3(slant.x, slant.z, slant.y)), keep));`,
 });
+
+/** 枕木と砕石を1枚に焼いた、ほかの路線の線路。 */
+export const sleepers = () => new THREE.MeshStandardMaterial({ map: baked("track").value, normalMap: baked("track-normal").value, vertexColors: true, color: new THREE.Color(1.25, 1.22, 1.16), roughness: 1 });
 
 /** 車輪で磨かれたレールの上面。 */
 export const steel = () => new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.3 });

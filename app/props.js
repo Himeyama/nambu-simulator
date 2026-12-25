@@ -1,7 +1,7 @@
 // 木と、駐車場に止めてある車。位置は航空写真から拾ったもの (scripts/find_trees_cars.py)、形はここで作る。
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
-import { detail } from "./surface.js?v=29";
+import { detail } from "./surface.js?v=30";
 
 const GROUND = -0.6;
 const SECTION = 200; // まとめて描く区画の大きさ (m)
@@ -75,8 +75,9 @@ function foliage(seed, cards) {
   for (const [name, list, n] of [["position", position, 3], ["normal", normal, 3], ["uv", uv, 2], ["color", color, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
   return g;
 }
-function lump(seed) {
-  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, rng = seeded(seed), color = [];
+/** 遠くの木の、丸い樹冠。 */
+export function lump(seed, detail = 1) {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, rng = seeded(seed), color = [];
   const waves = Array.from({ length: 6 }, () => new THREE.Vector3(rng() - 0.5, rng() - 0.5, rng() - 0.5).multiplyScalar(9));
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
@@ -94,7 +95,7 @@ const trunk = () => {
   for (let i = 0; i < 4; i++) limbs.push(new THREE.CylinderGeometry(0.012, 0.03, 0.42, 5).translate(0, 0.21, 0).rotateZ(0.55).rotateY(i * 1.6).translate(0, 0.38, 0));
   return tint(plainOf(mergeGeometries(limbs)), "#5b4f45");
 };
-const GREENS = ["#5f7a3c", "#4e6d36", "#6f8344", "#46643a", "#7a8648", "#577345"];
+export const GREENS = ["#5f7a3c", "#4e6d36", "#6f8344", "#46643a", "#7a8648", "#577345"];
 
 // ---------- 車 ----------
 /** 断面を長さ方向につないだ箱。sections: [z, 下端, 上端, 下の半幅, 上の半幅] */

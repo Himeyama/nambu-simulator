@@ -1,34 +1,35 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=29";
-import { Buffers } from "./buffers.js?v=29";
-import { Cars } from "./cars.js?v=29";
-import { Clearance } from "./clear.js?v=29";
-import { Crossings } from "./crossings.js?v=29";
-import { clockText, Desk, START } from "./desk.js?v=29";
-import { Ground } from "./ground.js?v=29";
-import { Grass } from "./grass.js?v=29";
-import { Lines } from "./lines.js?v=29";
-import { doorways, Gates } from "./gates.js?v=29";
-import { Mascon } from "./mascon.js?v=29";
-import { Lots } from "./lots.js?v=29";
-import { Overpasses } from "./overpasses.js?v=29";
-import { People } from "./people.js?v=29";
-import { Post } from "./post.js?v=29";
-import { Props } from "./props.js?v=29";
-import { Rails } from "./rails.js?v=29";
-import { loadRoute } from "./route.js?v=29";
-import { MATERIALS, Town } from "./scenery.js?v=29";
-import { Signals } from "./signals.js?v=29";
-import { Signs } from "./signs.js?v=29";
-import { CHANNELS, Sound } from "./sound.js?v=29";
-import { Site } from "./site.js?v=29";
-import { buildStation } from "./stations.js?v=29";
-import { shadow, Traffic } from "./trains.js?v=29";
-import { Utility } from "./utility.js?v=29";
-import { Water } from "./water.js?v=29";
-import { Yards } from "./yards.js?v=29";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=30";
+import { Buffers } from "./buffers.js?v=30";
+import { Cars } from "./cars.js?v=30";
+import { Clearance } from "./clear.js?v=30";
+import { Crossings } from "./crossings.js?v=30";
+import { clockText, Desk, START } from "./desk.js?v=30";
+import { Forest } from "./forest.js?v=30";
+import { Ground } from "./ground.js?v=30";
+import { Grass } from "./grass.js?v=30";
+import { Lines } from "./lines.js?v=30";
+import { doorways, Gates } from "./gates.js?v=30";
+import { Mascon } from "./mascon.js?v=30";
+import { Lots } from "./lots.js?v=30";
+import { Overpasses } from "./overpasses.js?v=30";
+import { People } from "./people.js?v=30";
+import { Post } from "./post.js?v=30";
+import { Props } from "./props.js?v=30";
+import { Rails } from "./rails.js?v=30";
+import { loadRoute } from "./route.js?v=30";
+import { MATERIALS, Town } from "./scenery.js?v=30";
+import { Signals } from "./signals.js?v=30";
+import { Signs } from "./signs.js?v=30";
+import { CHANNELS, Sound } from "./sound.js?v=30";
+import { Site } from "./site.js?v=30";
+import { buildStation } from "./stations.js?v=30";
+import { shadow, Traffic } from "./trains.js?v=30";
+import { Utility } from "./utility.js?v=30";
+import { Water } from "./water.js?v=30";
+import { Yards } from "./yards.js?v=30";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -74,6 +75,7 @@ const strikes = (x, z, low, high, radius) => { const y = terrain.at(x, z); retur
 const dry = ([x, z]) => !water.at(x / 10, z / 10) && !strikes(x / 10, z / 10, -0.6, 3, 2.4) && !overpasses.over(x / 10, z / 10, 2) && !lots.has(x / 10, z / 10); // 川と線路の上には木や車を置かない
 const greens = new Props(world, { trees: props.trees.filter(dry), cars: props.cars.filter(dry) }, terrain);
 const grass = new Grass(world, terrain, (x, z) => !land.onRoad(x, z, 0.5) && !water.at(x, z) && !strikes(x, z, -0.6, 1, 3.4) && !overpasses.over(x, z) && !lots.has(x, z));
+const forest = new Forest(world, { terrain, route, buildings, cars: props.cars }, greens, (x, z) => !land.onRoad(x, z, 2) && !water.at(x, z) && !strikes(x, z, -0.6, 12, 5) && !overpasses.over(x, z, 3) && !lots.has(x, z)); // 山を埋める木
 const parked = new Set(props.cars.map(([x, z]) => `${Math.round(x / 30)},${Math.round(z / 30)}`)); // 止めてある車のある 3 m のマス目
 const yards = new Yards(world, { route, buildings, lines, terrain }, (x, z) => land.onRoad(x, z, 0.4) || water.at(x, z) || strikes(x, z, -0.6, 2, 3.4) || overpasses.over(x, z, 1.5) || lots.has(x, z) || parked.has(`${Math.round(x / 3)},${Math.round(z / 3)}`)); // 建物の敷地と塀
 const crossings = new Crossings(world, route, lines, roads.roads, clear);
@@ -814,6 +816,7 @@ function warp(index) {
   town.update(position, 99);
   land.update(route.at(position), 999);
   grass.update(route.at(position + 40), 999);
+  forest.update(route.at(position + 150), 12);
   setDoors("opening");
   say(index === stations.length - 1 ? `終点、${stations[index].name}です` : `${stations[index].name}に移動しました`);
 }
@@ -875,6 +878,7 @@ renderer.setAnimationLoop((now) => {
   rails.update(here, time);
   signals.update(position, [...others.list, { center: position - HALF, way: 1 }]);
   greens.update(route.at(position + 150), SIGHT);
+  forest.update(route.at(position + 150));
   people.update(here, town.platforms);
   utility.update(route.at(position + 100));
   signs.update(position);
@@ -900,6 +904,7 @@ renderer.setAnimationLoop((now) => {
 town.update(position, 99);
 land.update(route.at(position), 999);
 grass.update(route.at(position + 40), 999);
+forest.update(route.at(position + 150), 12);
 setNotch(NEUTRAL);
 setView("cab");
 say("登戸発、川崎行きです。Z で加速、Q でブレーキです");

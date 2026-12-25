@@ -1,5 +1,6 @@
 // 上り線（横位置 0）に対する、下り線・側線の横位置。左が正。5 m ごとの値を補間する。
-import { STATIONS } from "./stations-data.js?v=29";
+import { STATIONS } from "./stations-data.js?v=30";
+import { lead } from "./turnouts.js?v=30";
 
 export const SPREAD = 2.95; // 端の線路の中心から、架線柱や柵まで
 
@@ -7,6 +8,7 @@ export class Lines {
   constructor(data, stations) {
     Object.assign(this, data);
     this.stations = stations.map((t, i) => ({ ...t, i, ...STATIONS[t.name] }));
+    this.extras = this.#tidy(data.extras);
     this.sidings = this.extras; // 実際に敷く側線。settle で整える
   }
 
@@ -19,8 +21,8 @@ export class Lines {
   /** 側線 e の横位置。区間の外なら null。 */
   extraAt(e, s) {
     if (s < e.s[0] || s > e.s.at(-1)) return null;
-    let i = 0;
-    while (i < e.s.length - 2 && e.s[i + 1] < s) i++;
+    let i = 0, end = e.s.length - 1;
+    while (end - i > 1) { const m = (i + end) >> 1; if (e.s[m] <= s) i = m; else end = m; }
     return e.d[i] + ((e.d[i + 1] - e.d[i]) * (s - e.s[i])) / (e.s[i + 1] - e.s[i]);
   }
   /** 側線 e のレールの、地面からの高さ。deck は本線の高さ。low = [坂の下, 坂の上] のある線は、高架の本線と分かれて地上に降りる。 */
@@ -50,9 +52,54 @@ export class Lines {
     return best ?? d;
   }
 
+  /** データの側線を、つながった滑らかな線に整える。本線と重なり続ける線は除き、分かれる所は本線に接するように延ばす。 */
+  #tidy(extras) {
+    const slope = (e, end) => { const [a, b] = end ? [e.s.length - 2, e.s.length - 1] : [0, 1]; return (e.d[b] - e.d[a]) / (e.s[b] - e.s[a]); };
+    const doubled = (e) => { // 同じ線路が、別の線としても入っているもの
+      const near = e.s.filter((s, i) => Math.min(Math.abs(e.d[i]), Math.abs(e.d[i] - this.downAt(s))) < 1.6);
+      return e.s.at(-1) - e.s[0] > 150 && near.length > e.s.length * 0.8; // 短いものは、上り線と下り線をつなぐ渡り線
+    };
+    let list = extras.filter((e) => !doubled(e)).map((e) => ({ ...e, s: [...e.s], d: [...e.d] }));
+    // 途中で区切られた線をつなぐ。3本が集まる所では、まっすぐに近い2本をつなぐ
+    const joints = list.flatMap((a) => list.filter((b) => a !== b && Math.abs(b.s[0] - a.s.at(-1)) < 1 && Math.abs(b.d[0] - a.d.at(-1)) < 0.3 && `${a.low}` === `${b.low}`).map((b) => ({ a, b, bend: Math.abs(slope(a, true) - slope(b, false)) })));
+    const next = new Map(), taken = new Set();
+    for (const { a, b, bend } of joints.sort((p, q) => p.bend - q.bend)) if (bend < 0.15 && !next.has(a) && !taken.has(b)) { next.set(a, b); taken.add(b); }
+    list = list.filter((e) => !taken.has(e)).map((e) => {
+      const s = [...e.s], d = [...e.d];
+      for (let q = next.get(e); q; q = next.get(q)) q.s.forEach((v, i) => { if (v > s.at(-1) + 0.5) { s.push(v); d.push(q.d[i]); } });
+      return { ...e, s, d };
+    });
+    // 折れ目をならす
+    list = list.map((e) => {
+      const n = Math.max(2, Math.round((e.s.at(-1) - e.s[0]) / 5)), s = Array.from({ length: n + 1 }, (_, i) => e.s[0] + ((e.s.at(-1) - e.s[0]) * i) / n);
+      let d = s.map((v) => this.extraAt(e, v));
+      for (let k = 0; k < 6; k++) d = d.map((v, i) => (i && i < n ? (d[i - 1] + 2 * v + d[i + 1]) / 4 : v));
+      return { ...e, s, d };
+    });
+    // 端が、ほかの線路に付いているもの。out は、端より先の向き
+    const hosts = [{ s: [-Infinity, Infinity], d: () => 0 }, { s: [-Infinity, Infinity], d: (s) => this.downAt(s) }, ...list.map((e) => ({ e, low: e.low, get s() { return [e.s[0], e.s.at(-1)]; }, d: (s) => this.extraAt(e, s) }))];
+    const ends = [];
+    for (const e of list) for (const out of [-1, 1]) {
+      const s = out < 0 ? e.s[0] : e.s.at(-1), d = out < 0 ? e.d[0] : e.d.at(-1);
+      const near = hosts.filter((h) => h.e !== e && h.s[0] <= s && h.s[1] >= s && Math.abs(this.deckAt(h, s, 1) - this.deckAt(e, s, 1)) < 0.03 && Math.abs(h.d(s) - d) < 1).sort((p, q) => Math.abs(p.d(s) - d) - Math.abs(q.d(s) - d))[0];
+      if (near && !ends.some((p) => p.host.e === e && p.e === near.e)) ends.push({ e, out, s, host: near });
+    }
+    for (const { e, out, s, host } of ends) {
+      const facing = ends.filter((p) => p.host === host && p.out === -out && (p.s - s) * out > 0).map((p) => ((p.s - s) * out) / 2 - 1); // 向かい合う分岐とは、間を分け合う
+      const curve = lead((x) => { const at = s - out * x, d = this.extraAt(e, at); return d === null ? null : d - host.d(at); }, Math.min(40, out > 0 ? host.s[1] - s : s - host.s[0], ...facing), Math.min(90, e.s.at(-1) - e.s[0] - 7));
+      if (!curve) continue;
+      const from = s - out * curve.x, toe = from + out * curve.length, steps = Math.ceil(curve.length), bend = [];
+      for (let i = 0; i <= steps; i++) { const at = toe + ((from - toe) * i) / steps; bend.push([at, host.d(at) + curve.gap * (i / steps) ** 2]); }
+      const rest = e.s.map((v, i) => [v, e.d[i]]).filter(([v]) => (from - v) * out > 1), all = [...rest, ...bend].sort((p, q) => p[0] - q[0]);
+      e.s = all.map((p) => p[0]);
+      e.d = all.map((p) => p[1]);
+    }
+    return list;
+  }
+
   /** 側線を敷く区間を決める。ホームに少しかかる所は横へずらし、大きくかかる所と blocked(s, d) の所は敷かない。 */
   settle(blocked) {
-    const GAP = 1.6, STEP = 5, EASE = 5; // 線路の中心からホームまで、調べる間隔 (m)、ずらし始めるまでの点の数
+    const GAP = 1.6, STEP = 1, EASE = 25; // 線路の中心からホームまで、調べる間隔 (m)、ずらし始めるまでの点の数
     this.sidings = this.extras.flatMap((e) => {
       const list = [];
       for (let s = e.s[0]; s < e.s.at(-1); s += STEP) list.push(s);
