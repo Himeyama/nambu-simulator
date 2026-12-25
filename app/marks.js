@@ -1,13 +1,15 @@
 // 駅前の看板のロゴと切り文字。位置と見た目は、ストリートビューと現地の写真で確かめたもの。
-import { logo, write } from "./plaza.js?v=32";
+import { logo, write } from "./plaza.js?v=33";
 
-/** 「川崎駅」の切り文字。下にローマ字が付く。 */
-export const kawasakiName = () => logo(null, 1024, 320, (g) => {
-  g.textAlign = "center";
-  g.letterSpacing = "70px";
-  write(g, "川崎駅", 547, 112, "bold 196px", "#15191b", 960);
-  g.letterSpacing = "6px";
-  write(g, "KAWASAKI STATION", 515, 270, "bold 76px Arial,", "#15191b", 980);
+/** 「川崎駅」の白い立体文字。右に、2行のローマ字が付く。 */
+export const kawasakiName = () => logo(null, 1536, 256, (g) => {
+  for (const [shift, ink] of [[7, "#59656b"], [0, "#fbfcfb"]]) { // 影と、文字の面
+    g.letterSpacing = "30px";
+    write(g, "川崎駅", 20 + shift, 130 + shift, "bold 226px", ink, 860);
+    g.letterSpacing = "0px";
+    write(g, "Kawasaki", 900 + shift, 74 + shift, "bold 124px Arial,", ink, 610);
+    write(g, "Station", 900 + shift, 190 + shift, "bold 124px Arial,", ink, 610);
+  }
 });
 
 /** 川崎アゼリアの、飾りのある欧文の切り文字。 */

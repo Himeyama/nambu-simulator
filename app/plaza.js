@@ -2,9 +2,9 @@
 // ルフロン・ラゾーナ・川崎タワーへ続く歩行者デッキ、北口の通路とバス乗り場の屋根。ラゾーナの建物は lazona.js で作る。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は OSM と航空写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { PLAZA, lazona } from "./lazona.js?v=32";
-import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=32";
-import shape from "./plaza-data.js?v=32";
+import { PLAZA, lazona } from "./lazona.js?v=33";
+import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=33";
+import shape from "./plaza-data.js?v=33";
 
 const GROUND = -0.6, DECK = 6.4, ROOF = 3.4; // ROOF はバス乗り場の上屋の高さ
 export const STEEL = "#e3e7e7", STONE = "#c3c4bf", FRAME = "#d9dedd";
@@ -264,13 +264,15 @@ export function* kawasaki(b, sign, plate, onRoad) {
   }
   // 北の角のガラスの出窓
   const [g0, g1] = [46, Z1 + 0.5];
-  for (const [p, q, n] of [[[X1 - 0.6, g0], [X1 - 0.6, g1], [-1, 0]], [[X1 - 0.6, g1], [X1 + 14, g1], [0, 1]], [[X1 - 0.6, g0], [X1, g0], [0, -1]]]) upright(b, p, q, 6.2, 14.6, n, "#dfeaec", "glass", [Math.max(1, Math.round(gap(p, q) / 3)), 3]);
-  prism(b, rectangle(X1 - 0.6, X1 + 14, g0, g1), 6, 6.2, "#d5d8d5");
-  prism(b, rectangle(X1 - 0.9, X1 + 14, g0, g1 + 0.3), 14.6, LID + 0.2, "#eeeeea");
+  for (const [p, q, n] of [[[X1 - 1.3, g0], [X1 - 1.3, g1], [-1, 0]], [[X1 - 1.3, g1], [X1 + 14, g1], [0, 1]], [[X1 - 1.3, g0], [X1, g0], [0, -1]]]) upright(b, p, q, 6.2, 14.6, n, "#dfeaec", "glass", [Math.max(1, Math.round(gap(p, q) / 3)), 3]);
+  prism(b, rectangle(X1 - 1.3, X1 + 14, g0, g1), 6, 6.2, "#d5d8d5");
+  prism(b, rectangle(X1 - 1.6, X1 + 14, g0, g1 + 0.3), 14.6, LID + 0.2, "#eeeeea");
   const atre = logo(null, 512, 192, (g) => { g.textAlign = "center"; write(g, "atré", 256, 100, "500 190px Georgia, 'Times New Roman', serif,", "#b3202c", 500); });
-  sign(atre, 5.6, 2.1, X1 - 1, 15.7, 57, [-1, 0]);
+  upright(b, [X1 - 1.65, g0], [X1 - 1.65, g1], 15.35, 16.15, [-1, 0], "#7f8f96", "ribbon", [7, 1]); // 文字の後ろを通る細い帯窓
+  // 角の帯に、左から駅名、アトレの順に並ぶ切り文字。会社の標章は入れない
+  sign(kawasakiName(), 12, 2, X1 - 1.8, 15.8, 50.7, [-1, 0], true);
+  sign(atre, 5.6, 2.1, X1 - 1.8, 15.8, 60.2, [-1, 0], true);
   sign(atre, 5.6, 2.1, X1 + 6, 15.7, Z1 + 0.9, [0, 1]);
-  sign(atre, 6.4, 2.4, X1 - 1.3, 14.6, -46, [-1, 0], true);
   sign(atre, 8, 3, -88.6, 41.2, -46, [-1, 0]); // 駐車場の塔
   // 屋上の設備と庭
   for (const [x, z, w, d, h] of [[-104, -52, 14, 22, 3.2], [-112, -20, 10, 22, 2.4], [-104, 4, 12, 10, 3], [-116, 60, 14, 5, 2.6]]) b.box(x, LID - 0.4, z, w, h, d, "#b9bdbb");
@@ -288,10 +290,6 @@ export function* kawasaki(b, sign, plate, onRoad) {
   b.box(-130.3, GROUND, -11, 0.7, 18, 32, "#f0f2f1");
   glazing(b, [-130.8, -25], [-130.8, 3], DECK, 11, 2.3);
   glazing(b, [-130.8, -25], [-130.8, 3], GROUND, DECK - 0.8, 2.3);
-  // 駅名の切り文字。東口の大屋根の上と、南の端の壁。どちらも会社の標章は入れない
-  const title = kawasakiName();
-  sign(title, 10.5, 3.28, X1 - 1.75, 14.5, -31, [-1, 0], true);
-  sign(title, 12, 3.75, (X0 + X1) / 2, 13.6, Z0 - 0.4, [0, -1], true);
 
   yield;
   // ---- 東口の大屋根と階段 ----
