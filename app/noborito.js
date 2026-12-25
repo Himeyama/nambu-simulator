@@ -1,7 +1,8 @@
 // 登戸駅の橋上駅舎と駅前広場、上をまたぐ小田急線のホーム。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=31";
+import { bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=32";
+import { odakyuName } from "./marks.js?v=32";
 
 const GROUND = -0.6, FLOOR = 6.4, FACE = -17.6; // FACE は広場に面した壁
 const CONCRETE = "#74736f", PANEL = "#dfe2e2", FIN = "#d3d8d8", WHITE = "#e9eceb", BRONZE = "#4b4441";
@@ -105,11 +106,18 @@ export function* noborito(b, sign, plate, onRoad) {
   deck.forEach((p, i) => {
     const q = deck[(i + 1) % deck.length], l = gap(p, q);
     if (p[0] === FACE || q[0] === FACE && p[1] === -33) return; // 駅舎につながる所
-    if (i === 0) return;
+    if (i === 0 || i === 4) return; // i = 4 は小田急の中央口
     glazing(b, q, p, FLOOR, 7.6, 2.4);
     for (let k = 0, n = Math.round(l / 5); k <= n; k++) { const c = lerp(p, q, k / n); b.box(c[0], 7.6, c[1], 0.18, 2, 0.18, WHITE); }
   });
   for (let x = -60; x < -19; x += 7) for (let z = -58; z < -18; z += 7) if (inside([x, z], deck) && !onRoad(x, z)) b.box(x, GROUND, z, 0.8, FLOOR - 0.7 - GROUND, 0.8, "#c6c9c6");
+
+  // 通路の先の、小田急の中央口。明るい構内の上に、ガラスの壁と看板がある
+  upright(b, [-42, -61], [-63, -61], FLOOR, 8, [0, 1], "#e9ddc2");
+  for (const x of [-62.8, -57.6, -52.5, -47.4, -42.2]) b.box(x, FLOOR, -60.8, 0.34, 3.2, 0.34, WHITE);
+  glazing(b, [-42, -60.9], [-63, -60.9], 8, 9.6, 2.4);
+  b.box(-52.5, 8.1, -60.62, 7.4, 1.4, 0.12, "#8e9597");
+  sign(odakyuName(), 7.2, 1.275, -52.5, 8.8, -60.5, [0, 1]);
 
   yield;
   // ---- 広場へ降りる階段。斜めのガラス屋根と、両側の白い壁 ----
@@ -232,7 +240,6 @@ export function* noborito(b, sign, plate, onRoad) {
       for (const [f, t] of [[north, a], [c, south]]) if (f === c || (x >= -80 && x < 60)) b.box(x + 5, 11.6, (along(f, x + 5) + along(t, x + 5)) / 2, 0.4, 5.8, 0.4, "#8d9799");
     }
   }
-  sign(plate("小田急線　登戸駅", { back: "#f4f5f3", ink: "#26302c", size: 56 }), 7, 1.75, -40, 15, along(north, -40) + 3.0, [0, 1]);
 }
 
 /** 株立ちの、葉のまばらな若木。 */

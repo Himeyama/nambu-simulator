@@ -2,12 +2,12 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONTS, frontage } from "./fronts.js?v=31";
-import { SIGHT } from "./light.js?v=31";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=31";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=31";
-import { Turnouts } from "./turnouts.js?v=31";
-import { DEEP } from "./water.js?v=31";
+import { FRONTS, frontage } from "./fronts.js?v=32";
+import { SIGHT, SUN } from "./light.js?v=32";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=32";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=32";
+import { Turnouts } from "./turnouts.js?v=32";
+import { DEEP } from "./water.js?v=32";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -701,7 +701,7 @@ function buildChunk(town, index) {
   const near = fine.bend(route, start, origin, true).take(raise(yardFine).bend(route, start, origin, false)).build(false);
   group.add(near);
   group.position.set(origin.x, 0, origin.z);
-  return { group, near, real: list.length, made };
+  return { group, near, box: enclose(group, route.angle(Math.max(0, start))), real: list.length, made };
 }
 
 // 駅名標の文字：[駅番号, かな, ローマ字, 中国語, 韓国語]
@@ -790,6 +790,23 @@ function dispose(group) {
   group.removeFromParent();
 }
 
+/** 区画の物がすべて入る、線路の向き angle にそろえた箱。中心は地図の上の点で、along・across・tall は長さの半分。 */
+function enclose(group, angle) {
+  const sin = Math.sin(angle), cos = Math.cos(angle), low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  group.traverse(({ geometry }) => {
+    const p = geometry?.attributes.position?.array;
+    for (let i = 0; p && i < p.length; i += 3) {
+      const at = [p[i] * sin + p[i + 2] * cos, p[i + 1], p[i] * cos - p[i + 2] * sin];
+      for (let k = 0; k < 3; k++) { if (at[k] < low[k]) low[k] = at[k]; if (at[k] > high[k]) high[k] = at[k]; }
+    }
+  });
+  if (low[0] > high[0]) return null;
+  const [a, y, c] = low.map((v, k) => (v + high[k]) / 2), [along, tall, across] = low.map((v, k) => (high[k] - v) / 2);
+  return { x: group.position.x + a * sin + c * cos, y, z: group.position.z + a * cos - c * sin, sin, cos, along, tall, across };
+}
+
+const lens = new THREE.Matrix4(), view = new THREE.Frustum();
+
 export class Town {
   /** world: 街を入れるグループ。stations: [{ name, at, middle }]（at は停止位置の距離程） */
   constructor(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain, roofs, overpasses) {
@@ -816,9 +833,24 @@ export class Town {
     return best;
   }
 
-  /** 先頭位置 position の前後だけを残し、足りない区画を作る。 */
-  update(position, budget = 1) {
-    const first = Math.floor((position - BEHIND) / CHUNK);
+  /** 画面に映らず、画面の中へ影も落とさない区画を隠す。影の計算のためだけに描くのを防ぐ。カメラと街の位置が決まってから呼ぶ。 */
+  hide(camera) {
+    camera.updateMatrixWorld();
+    this.world.updateMatrix();
+    view.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.world.matrix)); // 地図の座標で表した視野
+    for (const { group, box } of this.chunks.values()) {
+      if (!box) continue;
+      const fall = (box.tall * 2 + 10) / SUN.y; // 屋根の影が地面に届くまでの長さ
+      group.visible = view.planes.every(({ normal: n, constant }) =>
+        n.x * box.x + n.y * box.y + n.z * box.z + constant
+        + Math.abs(n.x * box.sin + n.z * box.cos) * box.along + Math.abs(n.y) * box.tall + Math.abs(n.x * box.cos - n.z * box.sin) * box.across
+        + Math.max(0, -n.dot(SUN) * fall) >= 0);
+    }
+  }
+
+  /** 距離程 position の前後だけを残し、足りない区画を作る。behind は、後ろへ描く距離 (m)。 */
+  update(position, budget = 1, behind = BEHIND) {
+    const first = Math.floor((position - behind) / CHUNK);
     const last = Math.floor((position + AHEAD) / CHUNK);
     for (const [index, { group }] of this.chunks) {
       if (index < first || index > last) {
@@ -831,6 +863,7 @@ export class Town {
     const order = [];
     for (let index = here - 2; index <= last; index++) order.push(index);
     for (let index = here - 3; index >= first; index--) order.push(index);
+    if (behind > BEHIND) order.sort((a, b) => Math.abs(a - here) - Math.abs(b - here)); // 後ろも見える視点では、近い順に作る
     for (const index of order) {
       if (budget <= 0) break;
       if (this.chunks.has(index)) continue;
@@ -846,7 +879,7 @@ export class Town {
     }
     for (const [index, { near }] of this.chunks) near.visible = Math.abs(index * CHUNK - position) < FINE;
     this.stations.forEach((station, i) => {
-      const near = station.at > position - BEHIND - 80 && station.at < position + 1300;
+      const near = station.at > position - Math.min(behind, 1300) - 80 && station.at < position + 1300;
       const group = this.platforms.get(i);
       if (near && !group) {
         const made = this.buildStation(this.route, this.lines, this.minutes, station, this.stations[i - 1]?.name ?? "中野島", this.stations[i + 1]?.name, this.land);

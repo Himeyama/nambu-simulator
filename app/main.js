@@ -1,35 +1,35 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=31";
-import { Buffers } from "./buffers.js?v=31";
-import { Cars } from "./cars.js?v=31";
-import { Clearance } from "./clear.js?v=31";
-import { Crossings } from "./crossings.js?v=31";
-import { clockText, Desk, START } from "./desk.js?v=31";
-import { Forest } from "./forest.js?v=31";
-import { Ground } from "./ground.js?v=31";
-import { Grass } from "./grass.js?v=31";
-import { Lines } from "./lines.js?v=31";
-import { doorways, Gates } from "./gates.js?v=31";
-import { Mascon } from "./mascon.js?v=31";
-import { Lots } from "./lots.js?v=31";
-import { Overpasses } from "./overpasses.js?v=31";
-import { People } from "./people.js?v=31";
-import { Post } from "./post.js?v=31";
-import { Props } from "./props.js?v=31";
-import { Rails } from "./rails.js?v=31";
-import { loadRoute } from "./route.js?v=31";
-import { MATERIALS, Town } from "./scenery.js?v=31";
-import { Signals } from "./signals.js?v=31";
-import { Signs } from "./signs.js?v=31";
-import { CHANNELS, Sound } from "./sound.js?v=31";
-import { Site } from "./site.js?v=31";
-import { buildStation } from "./stations.js?v=31";
-import { shadow, Traffic } from "./trains.js?v=31";
-import { Utility } from "./utility.js?v=31";
-import { Water } from "./water.js?v=31";
-import { Yards } from "./yards.js?v=31";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=32";
+import { Buffers } from "./buffers.js?v=32";
+import { Cars } from "./cars.js?v=32";
+import { Clearance } from "./clear.js?v=32";
+import { Crossings } from "./crossings.js?v=32";
+import { clockText, Desk, START } from "./desk.js?v=32";
+import { Forest } from "./forest.js?v=32";
+import { Ground } from "./ground.js?v=32";
+import { Grass } from "./grass.js?v=32";
+import { Lines } from "./lines.js?v=32";
+import { doorways, Gates } from "./gates.js?v=32";
+import { Mascon } from "./mascon.js?v=32";
+import { Lots } from "./lots.js?v=32";
+import { Overpasses } from "./overpasses.js?v=32";
+import { People } from "./people.js?v=32";
+import { Post } from "./post.js?v=32";
+import { Props } from "./props.js?v=32";
+import { Rails } from "./rails.js?v=32";
+import { loadRoute } from "./route.js?v=32";
+import { MATERIALS, Town } from "./scenery.js?v=32";
+import { Signals } from "./signals.js?v=32";
+import { Signs } from "./signs.js?v=32";
+import { CHANNELS, Sound } from "./sound.js?v=32";
+import { Site } from "./site.js?v=32";
+import { buildStation } from "./stations.js?v=32";
+import { shadow, Traffic } from "./trains.js?v=32";
+import { Utility } from "./utility.js?v=32";
+import { Water } from "./water.js?v=32";
+import { Yards } from "./yards.js?v=32";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -59,7 +59,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "h
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(35, 1, 0.2, SIGHT * 1.5);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.2, SIGHT); // これより遠くは、かすみに溶け込んで見えない
 const light = setupLight(renderer, scene, camera);
 const post = new Post(renderer, scene, camera);
 
@@ -204,6 +204,34 @@ function sight() {
   const { x, z } = route.at(position), a = route.angle(position);
   return { x, z, ux: Math.sin(a), uz: Math.cos(a), spread: Math.tan((camera.fov * Math.PI) / 360) * camera.aspect };
 }
+/**
+ * 景色を描く中心。運転台では電車の前方。ほかの視点では、カメラと見ている点の中間に合わせ、マウスで電車から離れても周りを描く。
+ * s はいちばん近い線路の距離程、here・ahead は地図の上の点。free は、前後のどちらも見える視点か。
+ */
+const eye = new THREE.Vector3();
+function focus() {
+  if (view === "cab") return { s: position, here: route.at(position - 40), ahead: (d) => route.at(position + d), free: false };
+  eye.addVectors(camera.position, controls.target).multiplyScalar(0.5).sub(world.position).applyAxisAngle(UP, -world.rotation.y);
+  const here = { x: eye.x, z: eye.z };
+  return { s: route.nearest(eye.x, eye.z), here, ahead: () => here, free: true };
+}
+let shown = null; // 前のフレームで描いた中心
+/** 中心 at の周りの地面と街をそろえる。視点を切り替えて遠くへ飛んだときは、近くをまとめて作る。 */
+function showAround({ s, here, ahead, free }) {
+  const jumped = shown && Math.hypot(shown.x - here.x, shown.z - here.z) > 300;
+  shown = here;
+  town.update(s, jumped ? 10 : 1, free ? SIGHT : undefined);
+  land.update(here, jumped ? 999 : undefined);
+  overpasses.update(here);
+  yards.update(s, free);
+  grass.update(ahead(40), jumped ? 999 : undefined);
+  greens.update(ahead(150), SIGHT);
+  forest.update(ahead(150), jumped ? 12 : undefined);
+  people.update(here, town.platforms);
+  utility.update(ahead(100));
+  signs.update(s);
+  buffers.update(s);
+}
 for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => setView(b.dataset.view);
 $("#spin").onclick = () => {
   const on = !controls.autoRotate;
@@ -337,7 +365,7 @@ function nextView() {
 $("#change-view").onclick = nextView;
 $("#rebuild").onclick = () => {
   town.reset();
-  town.update(position, 99);
+  town.update(focus().s, 99);
   say("街の色を変えました");
 };
 
@@ -861,8 +889,8 @@ renderer.setAnimationLoop((now) => {
   drive(dt);
   runDoors(dt);
   const crossing = town.nearestCrossing(position);
-  const time = 36000 + clock, here = route.at(position - 40);
-  others.update(position, time, dt);
+  const time = 36000 + clock, at = focus();
+  others.update(position, time, dt, at.s);
   // すれ違う列車の風切り音。運転台の横を編成が通り過ぎる間だけ大きくなる
   const passing = others.list.reduce((most, t) => {
     const gap = Math.max(0, Math.abs(t.center - position) - HALF);
@@ -870,23 +898,13 @@ renderer.setAnimationLoop((now) => {
   }, 0);
   sound.update({ speed: Math.min(speed, 120 + Math.max(0, speed - 120) * 0.2), force, position, moved: position - before, dt, crossing, passing });
   town.minutes = time / 60;
-  town.update(position);
-  land.update(here);
-  overpasses.update(here);
-  yards.update(position);
-  grass.update(route.at(position + 40));
-  rails.update(here, time);
-  signals.update(position, [...others.list, { center: position - HALF, way: 1 }]);
-  greens.update(route.at(position + 150), SIGHT);
-  forest.update(route.at(position + 150));
-  people.update(here, town.platforms);
-  utility.update(route.at(position + 100));
-  signs.update(position);
-  crossings.update(position, dt, [...others.list, { head: position, way: 1 }]);
-  streetcars.update(route.at(position + 60), dt, sight()); // 踏切の開閉が決まってから動かす
+  showAround(at);
+  rails.update(at.here, time);
+  signals.update(at.s, [...others.list, { center: position - HALF, way: 1 }]);
+  crossings.update(at.s, dt, [...others.list, { head: position, way: 1 }]);
+  streetcars.update(at.ahead(60), dt, sight()); // 踏切の開閉が決まってから動かす
   moveDoors(dt);
-  gates.update(position, dt, (station, track) => (track === "up" && station === stations[next] && arrived && doorsOpen()) || others.openings.has(`${station.name} ${track}`));
-  buffers.update(position);
+  gates.update(at.s, dt, (station, track) => (track === "up" && station === stations[next] && arrived && doorsOpen()) || others.openings.has(`${station.name} ${track}`));
   placeWorld();
   if (view !== "cab") placeCars();
   if (view === "cab") {
@@ -894,6 +912,7 @@ renderer.setAnimationLoop((now) => {
     const [x, y, z] = views.cab.position;
     camera.position.set(x + Math.sin(position * 0.21) * shake, y + Math.sin(position * 0.5) * shake, z);
   } else controls.update();
+  town.hide(camera);
   showMessage(dt);
   light.update(clock, world.rotation.y);
   showGauges(dt, crossing);

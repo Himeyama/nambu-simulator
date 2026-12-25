@@ -2,8 +2,9 @@
 // ルフロン・ラゾーナ・川崎タワーへ続く歩行者デッキ、北口の通路とバス乗り場の屋根。ラゾーナの建物は lazona.js で作る。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は OSM と航空写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { PLAZA, lazona } from "./lazona.js?v=31";
-import shape from "./plaza-data.js?v=31";
+import { PLAZA, lazona } from "./lazona.js?v=32";
+import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=32";
+import shape from "./plaza-data.js?v=32";
 
 const GROUND = -0.6, DECK = 6.4, ROOF = 3.4; // ROOF はバス乗り場の上屋の高さ
 export const STEEL = "#e3e7e7", STONE = "#c3c4bf", FRAME = "#d9dedd";
@@ -152,7 +153,6 @@ export function* kawasaki(b, sign, plate, onRoad) {
       if (clear(...c)) b.box(c[0], GROUND, c[1], 1, DECK - 0.75 - GROUND, 1, "#c9ccc9");
     }
   });
-  sign(plate("川崎ルフロン　→", { back: "#2c3338", size: 62 }), 6, 1.5, -62, DECK + 2.2, -147.4, [0, 1]);
 
   yield;
   // ---- 中央通路。ベージュの板の壁に大きな窓が並び、平らな屋根のまん中にかまぼこ形の屋根が載る ----
@@ -270,7 +270,7 @@ export function* kawasaki(b, sign, plate, onRoad) {
   const atre = logo(null, 512, 192, (g) => { g.textAlign = "center"; write(g, "atré", 256, 100, "500 190px Georgia, 'Times New Roman', serif,", "#b3202c", 500); });
   sign(atre, 5.6, 2.1, X1 - 1, 15.7, 57, [-1, 0]);
   sign(atre, 5.6, 2.1, X1 + 6, 15.7, Z1 + 0.9, [0, 1]);
-  sign(atre, 6.4, 2.4, X1 - 0.1, 14.6, -40, [-1, 0]);
+  sign(atre, 6.4, 2.4, X1 - 1.3, 14.6, -46, [-1, 0], true);
   sign(atre, 8, 3, -88.6, 41.2, -46, [-1, 0]); // 駐車場の塔
   // 屋上の設備と庭
   for (const [x, z, w, d, h] of [[-104, -52, 14, 22, 3.2], [-112, -20, 10, 22, 2.4], [-104, 4, 12, 10, 3], [-116, 60, 14, 5, 2.6]]) b.box(x, LID - 0.4, z, w, h, d, "#b9bdbb");
@@ -288,7 +288,10 @@ export function* kawasaki(b, sign, plate, onRoad) {
   b.box(-130.3, GROUND, -11, 0.7, 18, 32, "#f0f2f1");
   glazing(b, [-130.8, -25], [-130.8, 3], DECK, 11, 2.3);
   glazing(b, [-130.8, -25], [-130.8, 3], GROUND, DECK - 0.8, 2.3);
-  sign(plate("川　崎　駅", { back: "#f4f5f3", ink: "#26302c", size: 88 }), 10, 2.5, -130.75, 14.4, -11, [-1, 0]);
+  // 駅名の切り文字。東口の大屋根の上と、南の端の壁。どちらも会社の標章は入れない
+  const title = kawasakiName();
+  sign(title, 10.5, 3.28, X1 - 1.75, 14.5, -31, [-1, 0], true);
+  sign(title, 12, 3.75, (X0 + X1) / 2, 13.6, Z0 - 0.4, [0, -1], true);
 
   yield;
   // ---- 東口の大屋根と階段 ----
@@ -333,13 +336,12 @@ export function* kawasaki(b, sign, plate, onRoad) {
       for (const s of [-1, 1]) glazing(b, [-164, z + dz + (s * w) / 2], [-180, z + dz + (s * w) / 2], GROUND + 0.1, 0.55, 4);
     }
   });
-  const name = plate("川崎アゼリア　AZALEA", { width: 1024, back: "#f6f8f7", ink: "#0f7f86", size: 74 });
-  sign(name, 9, 1.05, -157.7, 3.5, -1, [1, 0]);
-  sign(name, 9, 1.05, -200.2, 3, 4, [-1, 0]);
-  sign(name, 9, 1.05, -170, 3.6, 6.9, [0, 1]);
-  sign(name, 9, 1.05, -170, 3.6, -8, [0, -1]);
+  // 駅を向いた屋根の縁に立つ、金属の切り文字。裏からは逆向きに見える
+  const letters = azaleaLetters("#2f3538");
+  letters.side = THREE.DoubleSide;
+  sign(letters, 5, 1.46, -157.6, 5.45, 2.6, [1, 0]);
   // 広場の周りにある、地下街への小さな階段の上屋
-  const small = plate("アゼリア　地下街 ↓", { back: "#0f7f86", size: 48 });
+  const small = azaleaMark(), frosted = azaleaLetters("rgba(240, 248, 246, 0.8)"); // 端の板と、横のガラスのすりガラスの文字
   for (const [p0, q0] of shape.stairs) {
     const l = gap(p0, q0), p = lerp(p0, q0, -0.8 / l), q = lerp(p0, q0, 1 + 0.8 / l), u = (q[1] - p[1]) / gap(p, q), v = -(q[0] - p[0]) / gap(p, q), w = 1.9;
     for (const s of [-1, 1]) glazing(b, [p[0] + u * s * w, p[1] + v * s * w], [q[0] + u * s * w, q[1] + v * s * w], GROUND, 2.5, 1.8);
@@ -347,8 +349,10 @@ export function* kawasaki(b, sign, plate, onRoad) {
     bar(b, p0, q0, 3, GROUND + 0.04, GROUND + 0.06, "#1a1c1d", { under: false });
     for (let i = 0; i < 7; i++) bar(b, lerp(p0, q0, i * 0.09), lerp(p0, q0, i * 0.09 + 0.05), 2.9, GROUND + 0.07, GROUND + 0.08, new THREE.Color("#a5a49e").multiplyScalar(1 - i / 7.5), { under: false });
     const ux = (q[0] - p[0]) / gap(p, q), uz = (q[1] - p[1]) / gap(p, q);
-    sign(small, 3.4, 0.6, p[0] - ux * 0.05, 2.15, p[1] - uz * 0.05, [-ux, -uz]);
-    sign(small, 3.4, 0.6, q[0] + ux * 0.05, 2.15, q[1] + uz * 0.05, [ux, uz]);
+    sign(small, 1.8, 0.6, p[0] - ux * 0.05, 2.15, p[1] - uz * 0.05, [-ux, -uz]);
+    sign(small, 1.8, 0.6, q[0] + ux * 0.05, 2.15, q[1] + uz * 0.05, [ux, uz]);
+    const [mx, mz] = lerp(p, q, 0.5);
+    for (const s of [-1, 1]) sign(frosted, 2.6, 0.76, mx + u * s * (w + 0.06), 0.5, mz + v * s * (w + 0.06), [u * s, v * s]);
   }
 
   yield;
@@ -428,7 +432,6 @@ export function* kawasaki(b, sign, plate, onRoad) {
   }
   yield;
   yield* lazona(b, sign, onRoad);
-  sign(plate("川崎ルフロン", { back: "#f5f4ef", ink: "#27405e", size: 80 }), 20, 4.6, -81.4, 39, -226, [1, 0]);
 
   yield;
   // ---- ルフロンの正面。ロゴは Wikimedia Commons の公有のもの。無いものは似た文字で描く ----

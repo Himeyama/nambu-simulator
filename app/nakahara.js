@@ -1,8 +1,9 @@
 // 武蔵中原駅の周り。北口のデッキ、屋根付きの通路、高架下の店、駐輪場、南口の広場と、富士通の庭。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と OSM から、高さは推定。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=31";
-import { STEEL, bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=31";
+import { MATERIALS } from "./scenery.js?v=32";
+import { STEEL, bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=32";
+import { welfareName } from "./marks.js?v=32";
 
 const GROUND = -0.6, DECK = 4.7, PINK = "#b98e86", ROOF = "#aeb4b1", PILLAR = "#c3c7c4";
 MATERIALS.water = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.2 });
@@ -104,7 +105,9 @@ export function* nakahara(b, sign, plate, onRoad, edges) {
   for (const z of [-37, -28.5, -20]) post(south - 4.4, z, GROUND, 3, 0.2);
   sign(plate("武蔵中原駅　南口", { back: "#f4f5f3", ink: "#26302c", size: 54 }), 6.4, 0.72, south - 4.76, 3.4, -28.5, [-1, 0]);
   bar(b, [south - 4.6, -32], [south - 4.6, -25], 0.24, 3, 3.8, "#8d9694");
-  sign(plate("エポックなかはら", { back: "#efeae0", ink: "#37506b", size: 60 }), 10, 2.4, 31.4, 15, -10, [-1, 0.08]);
+  // エポックなかはらの、道に面した壁のいちばん上。文字の後ろは窓のない壁
+  bar(b, [32.93, 5], [34.42, 24.1], 0.2, 25.95, 28.72, "#e6e0d4");
+  sign(welfareName(), 16, 1.56, 33.45, 27.35, 14, [-1, 0.078], true);
   yield;
 
   // ---- 線路ぎわの建物と、駐輪場の屋根 ----

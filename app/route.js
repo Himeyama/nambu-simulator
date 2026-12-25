@@ -1,6 +1,6 @@
 // 実際の線路の形。距離程 s (m) から、位置・高さ・向きを求める。
 // 座標は x = 東、y = 上、z = 南。高さは標高 (m) をもとにする。
-import { Terrain } from "./terrain.js?v=31";
+import { Terrain } from "./terrain.js?v=32";
 
 export class Route {
   constructor(data) { Object.assign(this, data); }
@@ -14,6 +14,16 @@ export class Route {
     const level = (list) => (t >= 0 && t <= 1 ? mix(list) : list[t < 0 ? 0 : last]);
     const deck = level(this.h), g = level(this.g);
     return { x: mix(this.x), z: mix(this.z), h: deck + g, g, deck };
+  }
+
+  /** (x, z) にいちばん近い線路の距離程。 */
+  nearest(x, z) {
+    let best = Infinity, at = 0;
+    for (let i = 0; i < this.x.length; i++) {
+      const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2;
+      if (d < best) { best = d; at = i; }
+    }
+    return Math.min(this.end, at * this.step);
   }
 
   /** 距離程 s での進む向き。0 が +z、左へ曲がると増える。 */

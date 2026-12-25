@@ -1,7 +1,7 @@
 // 南武線のほかの列車。下り（登戸方面）は時刻表どおりに走り、上りは自分の前を1本走る。
 import * as THREE from "three";
-import { doorways } from "./gates.js?v=31";
-import { Journey } from "./motion.js?v=31";
+import { doorways } from "./gates.js?v=32";
+import { Journey } from "./motion.js?v=32";
 
 const HALF = 60;
 const SHOWN = 950;
@@ -121,8 +121,8 @@ export class Traffic {
     this.lead = { journey: new Journey(stops, { start: 0, top: 25.8, rate: 0.85 }), time: LEAD };
   }
 
-  /** position は自分の先頭の距離程、clock は 0 時からの秒数。 */
-  update(position, clock, dt) {
+  /** position は自分の先頭の距離程、clock は 0 時からの秒数、seen は画面が見ている所の距離程。 */
+  update(position, clock, dt, seen = position) {
     this.list = [];
     this.openings.clear();
     for (const journey of this.downs) {
@@ -139,7 +139,7 @@ export class Traffic {
       else this.add(now, now.s, 1, journey, "up");
     }
     // 近い列車から順に、編成の形を割り当てる
-    const near = this.list.filter((t) => Math.abs(t.center - position) < SHOWN).sort((a, b) => Math.abs(a.center - position) - Math.abs(b.center - position));
+    const near = this.list.filter((t) => Math.abs(t.center - seen) < SHOWN).sort((a, b) => Math.abs(a.center - seen) - Math.abs(b.center - seen));
     this.pool.forEach((f, i) => {
       const t = near[i];
       f.root.visible = Boolean(t);
