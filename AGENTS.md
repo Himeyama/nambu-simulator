@@ -1,0 +1,41 @@
+# nambu-simulator
+
+ビルドの要らない、three.js の鉄道シミュレーター。手元では `python -m http.server 8765` で開く。
+
+## 公開の手順
+
+変更したら、版番号を上げ、コミットと push をしてから、`aws s3 sync` で S3 へ上げる。
+
+### 1. 版番号を上げる
+
+配信元の Cloudflare は、js・css・データを長くキャッシュする。`no-cache` を付けても効かないので、URL の `?v=` を変えて新しいファイルを読ませる。
+
+- js か css を1つでも変えたら、`app/*.js` のすべての import と `index.html` の `?v=` を、同じ新しい番号にそろえる。
+- `app/data/` を変えたら `app/route.js` の、`app/logos/` を変えたら `app/plaza.js` の、`app/textures/` を変えたら `app/surface.js` の `?v=` を上げる。
+
+### 2. S3 へ上げる
+
+`aws s3 cp` でファイルを1つずつ上げず、`aws s3 sync` を使う。リポジトリの直下で、PowerShell から上から順に実行する。`index.html` は、ほかがすべて成功してから最後に上げる。
+
+```powershell
+$to = 's3://1finity/static/nambu-line'
+$common = '--region', 'ap-south-1', '--cache-control', 'no-cache'
+
+aws s3 sync app "$to/app" @common --exclude '*' --include '*.js' --include '*.mjs' --content-type 'text/javascript; charset=utf-8'
+aws s3 sync app "$to/app" @common --exclude '*' --include '*.css' --content-type 'text/css; charset=utf-8'
+aws s3 sync app "$to/app" @common --exclude '*.js' --exclude '*.mjs' --exclude '*.css'
+aws s3 sync . $to @common --exclude '*' --include 'favicon.svg' --include 'og-image.jpg' --include 'train-nambu-v0.2.2.mp3'
+aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --content-type 'model/gltf-binary'
+
+aws s3 sync . $to @common --exclude '*' --include 'index.html' --content-type 'text/html; charset=utf-8'
+```
+
+- 送られるファイルを先に見るには、各行に `--dryrun` を付ける。
+- 直下を sync するときは、必ず `--exclude '*'` から始める。省くと `.git` や `.claude` まで公開される。直下に公開するファイルを足したら、`--include` も足す。
+- `--delete` は付けない。前の版を開いている人のファイルまで消えることがある。
+- 複数の `aws` を同時に動かさない。認証の回数制限（429）で失敗する。
+- セッションが切れていたら、`aws login` をやり直す。
+
+### 3. 確かめる
+
+S3 の URL ではなく、利用者が開く https://nambu.hikari-dev.com/ で、新しい `?v=` のファイルが読まれ、エラーなく動くことを見る。
