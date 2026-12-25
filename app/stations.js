@@ -1,13 +1,13 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=30";
-import { fujitsu, nakahara } from "./nakahara.js?v=30";
-import { noborito } from "./noborito.js?v=30";
-import { shukugawara } from "./shukugawara.js?v=30";
-import { kawasaki } from "./plaza.js?v=30";
-import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=30";
-import { fixedDoors } from "./gates.js?v=30";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=30";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=31";
+import { fujitsu, nakahara } from "./nakahara.js?v=31";
+import { noborito } from "./noborito.js?v=31";
+import { shukugawara } from "./shukugawara.js?v=31";
+import { kawasaki } from "./plaza.js?v=31";
+import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=31";
+import { fixedDoors } from "./gates.js?v=31";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=31";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -74,6 +74,8 @@ Object.assign(MATERIALS, {
   tactile: painted(tactile, 0.75), inner: painted(inner, 0.75), floor: painted(floor, 0.85), ribs: painted(ribs, 0.6),
   tube: new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#fff6e0", emissiveIntensity: 2.2 }),
   pane: new THREE.MeshStandardMaterial({ color: "#6d8792", roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+  green: new THREE.MeshStandardMaterial({ color: "#6fae97", roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.62, side: THREE.DoubleSide }), // 川崎駅東口の大屋根のガラス
+  cream: new THREE.MeshStandardMaterial({ color: "#e9e6d3", roughness: 0.4, transparent: true, opacity: 0.72, side: THREE.DoubleSide }), // 光を通す乳白の屋根
 });
 
 const vending = glowing(picture(256, 384, (g) => {
@@ -168,13 +170,17 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     mesh.rotation.y = angle + { "z+": 0, "z-": Math.PI, "x+": Math.PI / 2, "x-": -Math.PI / 2 }[facing];
     signs.push(mesh);
   };
-  /** 斜めの壁にも付けられる看板。向きは [横, 進む向き] の成分。高さは駅の足元の地面から。 */
-  const hang = (material, width, height, x, y, z, [nx, nz]) => {
+  /** 斜めの壁にも付けられる看板。向きは [横, 進む向き] の成分。高さは駅の足元の地面から。exact なら、線路のカーブに沿って曲がった後の壁の向きに合わせる。 */
+  const hang = (material, width, height, x, y, z, [nx, nz], exact = false) => {
     if (!materials.includes(material)) materials.push(material);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
     const pose = route.at(middle + z), angle = route.angle(middle + z);
     mesh.position.set(pose.x - origin.x + Math.cos(angle) * x, pose.g + y, pose.z - origin.z - Math.sin(angle) * x);
     mesh.rotation.y = angle + Math.atan2(nx, nz);
+    if (exact) {
+      const [a, c] = [-0.5, 0.5].map((t) => { const s = middle + z - nx * width * t, p = route.at(s), turn = route.angle(s), d = x + nz * width * t; return [p.x + Math.cos(turn) * d, p.z - Math.sin(turn) * d]; });
+      mesh.rotation.y = Math.atan2(a[1] - c[1], c[0] - a[0]);
+    }
     signs.push(mesh);
   };
   const own = (material) => (materials.push(material), material);

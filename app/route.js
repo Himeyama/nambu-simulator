@@ -1,6 +1,6 @@
 // 実際の線路の形。距離程 s (m) から、位置・高さ・向きを求める。
 // 座標は x = 東、y = 上、z = 南。高さは標高 (m) をもとにする。
-import { Terrain } from "./terrain.js?v=30";
+import { Terrain } from "./terrain.js?v=31";
 
 export class Route {
   constructor(data) { Object.assign(this, data); }
@@ -25,7 +25,7 @@ export class Route {
 
 export async function loadRoute() {
   const open = async (name) => {
-    const response = await fetch(new URL(`data/${name}?v=10`, import.meta.url));
+    const response = await fetch(new URL(`data/${name}?v=11`, import.meta.url));
     if (!response.ok) throw new Error(`${name}: ${response.status}`);
     return response;
   };
