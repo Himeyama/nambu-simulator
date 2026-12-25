@@ -14,7 +14,40 @@ export class Terrain {
   }
 
   /** 格子の点 (i, k) の高さ。 */
-  node(i, k) { return this.heights[Math.min(this.nz - 1, Math.max(0, k)) * this.nx + Math.min(this.nx - 1, Math.max(0, i))]; }
+  node(i, k) {
+    const { far } = this;
+    if (far) {
+      const u = (i - far.i) / far.step, v = (k - far.k) / far.step, a = Math.min(far.nx - 2, Math.max(0, Math.floor(u))), c = Math.min(far.nz - 2, Math.max(0, Math.floor(v))), n = c * far.nx + a;
+      if (!(far.marks[n] & 2) || i < 0 || k < 0 || i >= this.nx || k >= this.nz) {
+        const s = Math.min(1, Math.max(0, u - a)), t = Math.min(1, Math.max(0, v - c)), h = far.heights, p = h[n + 1], q = h[n + far.nx];
+        return s + t <= 1 ? h[n] + (p - h[n]) * s + (q - h[n]) * t : h[n + far.nx + 1] * (s + t - 1) + q * (1 - s) + p * (1 - t);
+      }
+    }
+    return this.heights[Math.min(this.nz - 1, Math.max(0, k)) * this.nx + Math.min(this.nx - 1, Math.max(0, i))];
+  }
+
+  /** 沿線の外側の、粗い地形 (city.js) をつなぐ。 */
+  extend(head, bytes) {
+    const count = head.nx * head.nz, all = new Uint8Array(bytes), heights = new Float32Array(count);
+    for (let k = 0, n = 0; k < head.nz; k++) for (let i = 0, v = 0; i < head.nx; i++, n++) heights[n] = (v += ((all[n] | (all[n + count] << 8)) << 16) >> 16) * head.unit;
+    this.far = { nx: head.nx, nz: head.nz, step: head.cell / this.cell, i: (head.x - this.x) / this.cell, k: (head.z - this.z) / this.cell, heights, marks: all.slice(count * 2) };
+  }
+
+  /** (x, z) のマスの、外側の街の印。4 = 建物がある、8 = 建物の周り。 */
+  town(x, z) {
+    const { far } = this;
+    if (!far) return 0;
+    const a = Math.round(((x - this.x) / this.cell - far.i) / far.step), c = Math.round(((z - this.z) / this.cell - far.k) / far.step);
+    return a < 0 || c < 0 || a >= far.nx || c >= far.nz ? 0 : far.marks[c * far.nx + a] & 12;
+  }
+
+  /** (x, z) が、沿線の細かい地形の中か。 */
+  fine(x, z) {
+    const { far } = this;
+    if (!far) return true;
+    const a = Math.floor(((x - this.x) / this.cell - far.i) / far.step), c = Math.floor(((z - this.z) / this.cell - far.k) / far.step);
+    return a >= 0 && c >= 0 && a < far.nx && c < far.nz && (far.marks[c * far.nx + a] & 2) > 0;
+  }
 
   /** (x, z) の地面の高さ。描く三角形と同じ分け方で補間するので、地面にぴったり合う。 */
   at(x, z) {
@@ -34,6 +67,11 @@ export class Terrain {
   /** (x, z) にいちばん近い点の、草の種類。 */
   plant(x, z) {
     const i = Math.round((x - this.x) / this.cell), k = Math.round((z - this.z) / this.cell);
+    const { far } = this;
+    if (far && !this.fine(x, z)) {
+      const a = Math.round((i - far.i) / far.step), c = Math.round((k - far.k) / far.step);
+      return a < 0 || c < 0 || a >= far.nx || c >= far.nz ? 0 : far.marks[c * far.nx + a] & 1;
+    }
     return i < 0 || k < 0 || i >= this.nx || k >= this.nz ? 0 : this.plants[k * this.nx + i];
   }
 

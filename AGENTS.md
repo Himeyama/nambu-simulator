@@ -2,6 +2,16 @@
 
 ビルドの要らない、three.js の鉄道シミュレーター。手元では `python -m http.server 8765` で開く。
 
+## 川崎市と鶴見区の街・東京湾
+
+沿線の外側の建物・地形・水面は、`app/data/city/` に 1024 m の区画ごとに分けてあり、`app/city.js` が近づいた所だけ読む。元データ（約 2.2 GB）の出典は `scripts/fetch_city.py` にある。沿線の `buildings.json`・`terrain.*`・`water.json`・`lines.json`・`roads.json` を変えたら、重なりを除き直すために `build_city.py` を走らせる（約80秒。その間は手元のページを開かない）。陰影の焼き直しは要らない。
+
+```powershell
+python -I scripts/fetch_city.py 元データ --list  # 大きさだけを見る。--list を外すと取る
+14101, 14131, 14132, 14133, 14134, 14135, 14136, 14137 | ForEach-Object { uv run --no-project --with numpy --with shapely --with DracoPy python -I scripts/read_city.py 元データ $_ }
+uv run --no-project --with numpy --with scipy --with pillow --with shapely --with mapbox-vector-tile --with mapbox-earcut python -I scripts/build_city.py 元データ app/data
+```
+
 ## 陰影の焼き直し
 
 陰影は Blender で計算して、ファイルに焼いてある。形を変えたら焼き直す。`pack_town.py` には numpy・scipy・pillow が要る。
@@ -29,7 +39,7 @@ blender -b --factory-startup -P scripts/bake_train.py -- e233-nambu-6cars.glb ap
 配信元の Cloudflare は、js・css・データを長くキャッシュする。`no-cache` を付けても効かないので、URL の `?v=` を変えて新しいファイルを読ませる。
 
 - js か css を1つでも変えたら、`app/*.js` のすべての import と `index.html` の `?v=` を、同じ新しい番号にそろえる。
-- `app/data/` を変えたら `app/route.js` の、`app/logos/` を変えたら `app/plaza.js` の、`app/textures/` を変えたら `app/surface.js`（`train.jpg` は `app/bake.js`）の、`app/light/` を変えたら `app/bake.js` の、`models/` を変えたら `app/avatar.js` の `?v=` を上げる。`models/ningen-web.vrm` は、元の `models/ningen.vrm` から `scripts/slim_avatar.py` で作る。
+- `app/data/` を変えたら `app/route.js` の、`app/data/city/` を変えたら `app/city.js` の、`app/logos/` を変えたら `app/plaza.js` の、`app/textures/` を変えたら `app/surface.js`（`train.jpg` は `app/bake.js`）の、`app/light/` を変えたら `app/bake.js` の、`models/` を変えたら `app/avatar.js` の `?v=` を上げる。`models/ningen-web.vrm` は、元の `models/ningen.vrm` から `scripts/slim_avatar.py` で作る。
 
 ### 2. S3 へ上げる
 

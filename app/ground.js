@@ -2,8 +2,8 @@
 // 道路などは地面に沿わせ、奥行きを書かずに renderOrder の順で塗り重ねる。
 // 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=40";
-import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=40";
+import { SIGHT } from "./light.js?v=41";
+import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=41";
 
 const GROUND = -0.6;
 const flat = { depthWrite: false, roughness: 0.93 };
@@ -279,6 +279,21 @@ export class Ground {
     missing.sort((p, q) => p[0] - q[0]);
     for (const [, a, c] of missing.slice(0, budget)) tiles.set(`${a},${c}`, { a, c, ...this.#tile(a, c) });
     this.#beyond(x, z, sight, budget);
+  }
+
+  /** 外側の地形が届いたとき、形の変わる区画だけを捨てて、作り直させる。changed は、緑でなくなった点。 */
+  refresh(changed = []) {
+    const { terrain } = this, parts = [0, 0.25, 0.5, 0.75, 1];
+    for (const [list, size] of [[this.tiles, TILE * terrain.cell], [this.blocks, TILE * terrain.cell * WIDE]]) {
+      const touched = new Set(changed.map(([x, z]) => `${Math.floor((x - terrain.x) / size)},${Math.floor((z - terrain.z) / size)}`));
+      for (const [key, { a, c, geometry, meshes }] of list) {
+        if (!touched.has(key) && parts.every((s) => parts.every((t) => terrain.fine(terrain.x + (a + s) * size, terrain.z + (c + t) * size)))) continue;
+        for (const mesh of meshes) mesh.removeFromParent();
+        geometry.setIndex(null); // 三角形は、ほかの区画と共有している
+        geometry.dispose();
+        list.delete(key);
+      }
+    }
   }
 
   /** 道の区間を、onRoad で探せるように登録する。half は、歩道を含む幅の半分。 */

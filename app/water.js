@@ -1,6 +1,6 @@
 // 川・用水・池。国土地理院のベクトルタイルから取った実際の形に地面をくり抜き、一段低い所に水面を張る。水面は、岸の標高に沿わせる。
 import * as THREE from "three";
-import { detail, OVERLAY, plain } from "./surface.js?v=40";
+import { detail, OVERLAY, plain } from "./surface.js?v=41";
 
 const GROUND = -0.6, CELL = 100, PIECE = 20; // PIECE は、地形に沿わせるために水面を分ける大きさ (m)
 export const DEEP = 1.7; // 地面から水面までの深さ (m)
@@ -89,18 +89,28 @@ export class Water {
     cut.position.y = GROUND;
     cut.renderOrder = -0.8;
 
-    const surface = new THREE.Mesh(sheet, detail(new THREE.MeshStandardMaterial({ color: "#3e4d43", roughness: 0.16, envMapIntensity: 1.3 }), "water", {
+    const film = (name, tint, spot) => detail(new THREE.MeshStandardMaterial({ color: "#3e4d43", roughness: 0.16, envMapIntensity: 1.3 }), name, {
       // 裏向きの三角形もあるので、面の向きは常に上とする。さざ波の分だけ揺らす
       paint: `
-        float broad = noise(local.xz * 0.07), ripple = noise(local.xz * vec2(1.3, 2.1)) * 0.6 + noise(local.xz * 4.7) * 0.4;
+        ${tint}
+        vec2 spot = ${spot};
+        float broad = noise(local.xz * 0.07), ripple = noise(spot * vec2(1.3, 2.1)) * 0.6 + noise(spot * 4.7) * 0.4;
         diffuseColor.rgb *= 0.72 + 0.4 * broad + 0.3 * ripple * smoothstep(160.0, 10.0, vViewPosition.z);`,
-    }));
-    surface.material.side = THREE.DoubleSide;
-    const compile = surface.material.onBeforeCompile;
-    surface.material.onBeforeCompile = (shader) => {
-      compile(shader);
-      shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
+    });
+    const level = (material) => {
+      const compile = material.onBeforeCompile;
+      material.side = THREE.DoubleSide;
+      material.onBeforeCompile = (shader) => {
+        compile(shader);
+        shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
+      };
+      return material;
     };
+    // 海面に近い所ほど、海の色にする。height は、その水面の標高
+    const salt = (height) => `diffuseColor.rgb = mix(vec3(0.026, 0.068, 0.092), diffuseColor.rgb, smoothstep(0.0, 3.0, ${height}));`;
+    const surface = new THREE.Mesh(sheet, level(film("water", salt(`local.y - ${(DEEP - GROUND).toFixed(2)}`), "local.xz")));
+    // 街の外側の川と海 (city.js)。原点から遠いので、細かい波は 512 m ごとに繰り返す
+    const sea = level(film("sea", salt("local.y"), "mod(local.xz, 512.0)"));
     surface.position.y = GROUND - DEEP;
     surface.renderOrder = -0.75;
     surface.receiveShadow = true;
@@ -129,6 +139,7 @@ export class Water {
     bank.material.customProgramCacheKey = () => "bank";
     bank.renderOrder = -0.75;
     bank.receiveShadow = true;
+    this.looks = { mark: mark.material, cut: cut.material, sea, bank: bank.material };
     return [mark, cut, surface, bank];
   }
 }

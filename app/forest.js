@@ -1,8 +1,8 @@
 // 山の森。周りとの高低差が大きい所のうち、緑の地面と急な斜面を、木で埋め尽くす。
 // 見える範囲の区画だけを、近い順に作る。近くは葉のある木、中ほどは丸い木、遠くは大きな丸い木を少なく並べる。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=40";
-import { GREENS, lump } from "./props.js?v=40";
+import { SIGHT } from "./light.js?v=41";
+import { GREENS, lump } from "./props.js?v=41";
 
 const GROUND = -0.6;
 const SECTION = 200; // まとめて描く区画の大きさ (m)
@@ -34,6 +34,7 @@ export class Forest {
     this.#occupy(route, buildings, cars);
     // 森の地面は緑にする
     const { nx, nz, x, z, cell, plants } = terrain;
+    this.given = plants.slice(); // 森として緑にする前の、もとの草の種類
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) if (!plants[k * nx + i] && this.#hilly(x + i * cell, z + k * cell) && this.#wild(x + i * cell, z + k * cell)) plants[k * nx + i] = 1;
   }
 
@@ -76,9 +77,27 @@ export class Forest {
     });
   }
 
+  /** 外側の街 (city.js) が届いたとき、その建物の所の森をやめる。緑でなくなった地面の点を返す。 */
+  yield() {
+    const { terrain, given } = this, { nx, nz, x, z, cell, plants } = terrain, changed = [];
+    for (let k = 0, n = 0; k < nz; k++) for (let i = 0; i < nx; i++, n++) if (plants[n] && !given[n]) {
+      const px = x + i * cell, pz = z + k * cell;
+      if (this.#settled(px, pz)) { plants[n] = 0; changed.push([px, pz]); }
+    }
+    for (const [key, cell] of this.cells) if (cell.trees.some(([px, , pz]) => this.#settled(px, pz))) { this.#strip(cell); this.cells.delete(key); }
+    return changed;
+  }
+  /** 外側の街の中で、木を植えない所か。 */
+  #settled(x, z) {
+    const mark = this.terrain.town(x, z);
+    if (!mark || mark & 4) return mark > 0;
+    const { terrain } = this, i = Math.round((x - terrain.x) / terrain.cell), k = Math.round((z - terrain.z) / terrain.cell);
+    return !this.given[k * terrain.nx + i] && terrain.normal(x, z)[1] >= 1 / Math.hypot(1, STEEP);
+  }
+
   /** 緑の地面か急な斜面、または街から離れた所か。 */
   #wild(x, z) {
-    if (this.built.has(Math.floor(x / WAY) * 65536 + Math.floor(z / WAY))) return false;
+    if (this.built.has(Math.floor(x / WAY) * 65536 + Math.floor(z / WAY)) || this.#settled(x, z)) return false;
     return !this.town.has(Math.floor(x / TOWN) * 65536 + Math.floor(z / TOWN)) || this.terrain.plant(x, z) > 0 || this.terrain.normal(x, z)[1] < 1 / Math.hypot(1, STEEP);
   }
 
