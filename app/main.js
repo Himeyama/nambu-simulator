@@ -1,34 +1,34 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=28";
-import { Buffers } from "./buffers.js?v=28";
-import { Cars } from "./cars.js?v=28";
-import { Clearance } from "./clear.js?v=28";
-import { Crossings } from "./crossings.js?v=28";
-import { clockText, Desk, START } from "./desk.js?v=28";
-import { Ground } from "./ground.js?v=28";
-import { Grass } from "./grass.js?v=28";
-import { Lines } from "./lines.js?v=28";
-import { doorways, Gates } from "./gates.js?v=28";
-import { Mascon } from "./mascon.js?v=28";
-import { Lots } from "./lots.js?v=28";
-import { Overpasses } from "./overpasses.js?v=28";
-import { People } from "./people.js?v=28";
-import { Post } from "./post.js?v=28";
-import { Props } from "./props.js?v=28";
-import { Rails } from "./rails.js?v=28";
-import { loadRoute } from "./route.js?v=28";
-import { MATERIALS, Town } from "./scenery.js?v=28";
-import { Signals } from "./signals.js?v=28";
-import { Signs } from "./signs.js?v=28";
-import { CHANNELS, Sound } from "./sound.js?v=28";
-import { Site } from "./site.js?v=28";
-import { buildStation } from "./stations.js?v=28";
-import { shadow, Traffic } from "./trains.js?v=28";
-import { Utility } from "./utility.js?v=28";
-import { Water } from "./water.js?v=28";
-import { Yards } from "./yards.js?v=28";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=29";
+import { Buffers } from "./buffers.js?v=29";
+import { Cars } from "./cars.js?v=29";
+import { Clearance } from "./clear.js?v=29";
+import { Crossings } from "./crossings.js?v=29";
+import { clockText, Desk, START } from "./desk.js?v=29";
+import { Ground } from "./ground.js?v=29";
+import { Grass } from "./grass.js?v=29";
+import { Lines } from "./lines.js?v=29";
+import { doorways, Gates } from "./gates.js?v=29";
+import { Mascon } from "./mascon.js?v=29";
+import { Lots } from "./lots.js?v=29";
+import { Overpasses } from "./overpasses.js?v=29";
+import { People } from "./people.js?v=29";
+import { Post } from "./post.js?v=29";
+import { Props } from "./props.js?v=29";
+import { Rails } from "./rails.js?v=29";
+import { loadRoute } from "./route.js?v=29";
+import { MATERIALS, Town } from "./scenery.js?v=29";
+import { Signals } from "./signals.js?v=29";
+import { Signs } from "./signs.js?v=29";
+import { CHANNELS, Sound } from "./sound.js?v=29";
+import { Site } from "./site.js?v=29";
+import { buildStation } from "./stations.js?v=29";
+import { shadow, Traffic } from "./trains.js?v=29";
+import { Utility } from "./utility.js?v=29";
+import { Water } from "./water.js?v=29";
+import { Yards } from "./yards.js?v=29";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -81,7 +81,7 @@ const gates = new Gates(world, route, lines); // ホームドア
 const buffers = new Buffers(world, route, layout);
 const signs = new Signs(world, route, stations, SPEED_LIMIT);
 const signals = new Signals(world, route, lines);
-const rails = new Rails(world, { ...layout, tracks: [...layout.tracks, layout.tail] }, clear, water, terrain); // 並行・交差するほかの路線
+const rails = new Rails(world, { ...layout, tracks: [...layout.tracks, layout.tail] }, clear, water, terrain, (x, z) => land.hasRoad(x, z)); // 並行・交差するほかの路線
 const others = new Traffic(world, route, lines); // 南武線のほかの列車
 const streetcars = new Cars(world, streets, crossings, { shapes: greens.shapes.cars, paint: greens.paint, trim: greens.trim }, (x, z) => strikes(x, z, -0.6, 1.5, 1.2), terrain, overpasses);
 others.reset(0);

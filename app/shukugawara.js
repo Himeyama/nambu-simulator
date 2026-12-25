@@ -1,8 +1,8 @@
 // 宿河原駅の駅舎と、駅の周り。改札口の上屋、線路をまたぐ自由通路、駅前の店。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と駅正面の写真から、奥行きと高さは推定。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=28";
-import { STEEL, bar, flight, prism, rectangle, upright } from "./plaza.js?v=28";
+import { MATERIALS } from "./scenery.js?v=29";
+import { STEEL, bar, flight, prism, rectangle, upright } from "./plaza.js?v=29";
 
 const GROUND = -0.6, TOP = 1.1, DECK = 6.4;
 const CREAM = "#e9e0c8", BROWN = "#6b4a4a", BRICK = "#80574f", SLATE = "#7f8c97";
@@ -18,8 +18,8 @@ function picture(width, height, draw) {
   map.anisotropy = 8;
   return map;
 }
-const panel = (width, height, draw, options) => new THREE.MeshBasicMaterial({ map: picture(width, height, draw), color: new THREE.Color().setScalar(0.8), ...options });
-const write = (g, text, x, y, font, fill, align = "center", width) => { Object.assign(g, { font, fillStyle: fill, textAlign: align, textBaseline: "middle" }); g.fillText(text, x, y, width); };
+export const panel = (width, height, draw, options) => new THREE.MeshBasicMaterial({ map: picture(width, height, draw), color: new THREE.Color().setScalar(0.8), ...options });
+export const write = (g, text, x, y, font, fill, align = "center", width) => { Object.assign(g, { font, fillStyle: fill, textAlign: align, textBaseline: "middle" }); g.fillText(text, x, y, width); };
 
 // 灰色のタイルに、濃い色のタイルを散らした床。1枚が 2.4 m 角
 const tiles = picture(256, 256, (g) => {
@@ -49,7 +49,7 @@ function ramp(b, p, q, w, y0, y1, h, tint, shift = 0, kind = "plain") {
   block(b, at(0), at(h), tint, kind);
 }
 /** 床に敷く四角。絵1枚が size m。 */
-function mat(b, x0, x1, z0, z1, y, kind, size, tint = "#ffffff") {
+export function mat(b, x0, x1, z0, z1, y, kind, size, tint = "#ffffff") {
   const p = [[x0, z0], [x0, z1], [x1, z1], [x1, z0]], order = [0, 1, 2, 0, 2, 3];
   b.face(kind, order.map((i) => [p[i][0], y, p[i][1]]), [0, 1, 0], order.map((i) => [p[i][0] / size, p[i][1] / size]), tint);
 }
@@ -75,20 +75,20 @@ const nameBoard = () => panel(1360, 440, (g, w, h) => {
 }, { transparent: true, alphaTest: 0.5 });
 const STOPS = ["川崎", "尻手", "矢向", "鹿島田", "平間", "向河原", "武蔵小杉", "武蔵中原", "武蔵新城", "武蔵溝ノ口", "津田山", "久地", "宿河原", "登戸", "中野島", "稲田堤", "矢野口", "稲城長沼", "南多摩", "府中本町", "分倍河原", "西府", "谷保", "矢川", "西国立", "立川"];
 /** 券売機の上の路線図。 */
-const routeMap = () => panel(1400, 300, (g, w, h) => {
+export const routeMap = (station) => panel(1400, 300, (g, w, h) => {
   g.fillStyle = "#f7f8f5"; g.fillRect(0, 0, w, h);
   g.fillStyle = "#2f8a57"; g.fillRect(0, 0, w, 44);
   write(g, "きっぷ運賃表　南武線", w / 2, 23, `bold 30px ${GOTHIC}`, "#fff");
   g.fillStyle = "#e0b21c"; g.fillRect(40, 104, w - 80, 12);
   STOPS.forEach((name, i) => {
-    const x = 56 + (i * (w - 112)) / 25, here = name === "宿河原";
+    const x = 56 + (i * (w - 112)) / 25, here = name === station;
     g.fillStyle = here ? "#d0342c" : "#fff"; g.strokeStyle = "#444"; g.lineWidth = 3;
     g.beginPath(); g.arc(x, 110, here ? 14 : 10, 0, 7); g.fill(); g.stroke();
     [...name].forEach((c, k) => write(g, c, x, 146 + k * 25, `bold 23px ${GOTHIC}`, here ? "#d0342c" : "#222"));
   });
 });
 /** 券売機。 */
-const machine = () => panel(256, 384, (g, w, h) => {
+export const machine = () => panel(256, 384, (g, w, h) => {
   g.fillStyle = "#c9cdcb"; g.fillRect(0, 0, w, h);
   g.fillStyle = "#26333b"; g.fillRect(28, 40, 150, 120);
   for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x + y) % 3 ? "#9ed0e6" : "#f3d36b"; g.fillRect(36 + x * 35, 48 + y * 27, 29, 21); }
@@ -195,7 +195,7 @@ export function* shukugawara(b, sign, plate, onRoad) {
   const face3 = machine();
   for (const z of [12.75, 14.4, 16.05]) { sign(face3, 1.25, 1.6, -20.84, FLOOR + 1.42, z, [-1, 0]); b.box(-20.95, FLOOR + 1.02, z, 0.3, 0.05, 1.2, "#c6cbc9"); }
   sign(plate("きっぷ　Tickets", { back: "#2f8a57", size: 60, height: 100 }), 2.2, 0.3, -20.85, FLOOR + 2.4, 14.4, [-1, 0]);
-  sign(routeMap(), 4.6, 0.72, -20.72, FLOOR + 2.98 - 0.02, 14.4, [-1, 0]);
+  sign(routeMap("宿河原"), 4.6, 0.72, -20.72, FLOOR + 2.98 - 0.02, 14.4, [-1, 0]);
   // 置き看板・案内図・屋根の上の物
   b.box(-25.8, FLOOR, 11.1, 0.36, 1.25, 0.8, "#2a62a8");
   sign(panel(256, 320, (g, w, h) => { g.fillStyle = "#2a62a8"; g.fillRect(0, 0, w, h); ["北口・自由通路", "エレベーター", "→"].forEach((t, i) => write(g, t, w / 2, 70 + i * 85, `bold ${i < 2 ? 36 : 80}px ${GOTHIC}`, "#fff")); }), 0.72, 0.9, -25.99, FLOOR + 0.74, 11.1, [-1, 0]);

@@ -2,11 +2,11 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONTS, frontage } from "./fronts.js?v=28";
-import { SIGHT } from "./light.js?v=28";
-import { ballast, plain, steel, wall } from "./surface.js?v=28";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=28";
-import { DEEP } from "./water.js?v=28";
+import { FRONTS, frontage } from "./fronts.js?v=29";
+import { SIGHT } from "./light.js?v=29";
+import { ballast, plain, steel, wall } from "./surface.js?v=29";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=29";
+import { DEEP } from "./water.js?v=29";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -441,12 +441,14 @@ const DOWNTOWN = 350; // 駅からこの距離までの事務所は、1階を店
 function realBuildings(b, rng, list, { clear, terrain, land, route, stations }, origin, tops, start) {
   const track = [0, 25, 50].map((d) => route.at(start + d)).map((p) => [p.x - origin.x, p.z - origin.z]), downtown = stations.some((s) => Math.abs(s.middle - start) < DOWNTOWN);
   const road = (x, z) => land.hasRoad(origin.x + x, origin.z + z);
+  const cleared = stations.flatMap((s) => (s.clearing ?? []).map(([z, d]) => { const p = route.at(s.middle + z), angle = route.angle(s.middle + z); return [p.x + Math.cos(angle) * d - origin.x, p.z - Math.sin(angle) * d - origin.z]; }));
   let last = null; // 1つ前の建物の見た目
   for (const [index, [code, size, ...steps]] of list.entries()) {
     const type = code % 100, low = Math.floor(code / 100) / 10, height = size / 10; // low は、道をまたぐ建物の床の下の高さ (scripts/clear_roads.py)
     const ring = [];
     let x = 0, z = 0;
     for (let i = 0; i < steps.length; i += 2) ring.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);
+    if (cleared.some(([cx, cz]) => Math.hypot(ring.reduce((n, p) => n + p[0], 0) / ring.length - cx, ring.reduce((n, p) => n + p[1], 0) / ring.length - cz) < 7)) continue; // 駅舎として作る建物
     const area = Math.abs(ring.reduce((n, p, i) => { const q = ring[(i + 1) % ring.length]; return n + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
     const look = low && height - low < 2 ? SLAB : lookOf(type, height, area);
     // 坂では、建物の周りの平均の高さに床を合わせ、低い側は基礎を地面まで伸ばす
@@ -538,7 +540,7 @@ function buildChunk(town, index) {
         yard.ribbon(-0.6, 0.33, from, to, (z) => at(z) + 2, (z) => at(z) - 2, "#8b8781", { kind: "ballast" });
         yard.ribbon(-1.6, 1, from, to, (z) => at(z) + 2.2, (z) => at(z) - 2.2, "#b3b6b8", { under: true });
         for (const side of [2.15, -2.15]) yard.ribbon(-0.6, 1.2, from, to, (z) => at(z) + side + 0.08, (z) => at(z) + side - 0.08, "#c0c4c6");
-        for (let z = from + 5; z < to; z += 10) if (!hits(at(z), z, GROUND - 9, -9 + 0.1, 0) && climb(z) > 1.7) land.box(at(z), GROUND, z, 1.2, climb(z) - 1, 1.2, "#a9a7a0");
+        for (let z = from + 5; z < to; z += 10) if (!hits(at(z), z, GROUND - 9, -9 + 0.1, 0) && climb(z) > 1.7 && !((p) => town.land.hasRoad(p.x, p.z))(clear.at(start + z, at(z)))) land.box(at(z), GROUND, z, 1.2, climb(z) - 1, 1.2, "#a9a7a0");
       }
     }
   }
@@ -560,6 +562,13 @@ function buildChunk(town, index) {
     yard.box((a + c) / 2, 6.5, 2, a - c, 0.26, 0.26, "#9da3a4");
   }
 
+  /** 区画の中の位置 z の前後 2.5 m で、歩道を含む道が線路敷の下を横切るか。縁に沿うだけの道は数えない。低い盛土の下は通れない。 */
+  const passes = (z) => [-2.5, 0, 2.5].some((dz) => {
+    const s = start + z + dz, { left, right } = lines.bounds(s);
+    if (route.at(s).deck < 3.4) return false;
+    for (let x = right + 2; x < left - 1.9; x += 2) { const p = clear.at(s, x); if (town.land.onRoad(p.x, p.z)) return true; }
+    return false;
+  });
   // 高架・盛土・柵
   for (let z = 2.5; z < run; z += 5) {
     const { deck: h } = route.at(start + z), { left, right, station } = lines.bounds(start + z);
@@ -576,7 +585,10 @@ function buildChunk(town, index) {
         land.box(x, GROUND - foot, z, 1.1, h - 1 + foot, 1.1, "#a9a7a0");
       }
     } else if (h > 0.3) {
-      track.ribbon(-h - 0.7, h + 0.13, z - 2.5, z + 2.5, (t) => l(t) + 0.25, (t) => r(t) - 0.25, "#a9adb0");
+      if (passes(z)) { // 道が下をくぐる所は、鉄の橋げたにする
+        track.ribbon(-1.5, 0.93, z - 2.5, z + 2.5, (t) => l(t) + 0.25, (t) => r(t) - 0.25, "#9aa3a8", { side: "#46709c", under: true });
+        for (const at of [l, r]) track.ribbon(-1.75, 1.2, z - 2.5, z + 2.5, (t) => at(t) + 0.32, (t) => at(t) - 0.32, "#46709c", { under: true });
+      } else track.ribbon(-h - 0.7, h + 0.13, z - 2.5, z + 2.5, (t) => l(t) + 0.25, (t) => r(t) - 0.25, "#a9adb0", { caps: passes(z - 5) || passes(z + 5) });
     }
     // 川を渡る所は橋げたで支える
     if (h <= 0.3 && [-2.5, 0, 2.5].some((dz) => [0, lines.downAt(start + z)].some((d) => { const p = clear.at(start + z + dz, d); return water.at(p.x, p.z); }))) track.ribbon(-1.25, 0.66, z - 2.5, z + 2.5, (t) => high(t) + 2.3, (t) => low(t) - 2.3, "#6f7f7c", { under: true, caps: true });

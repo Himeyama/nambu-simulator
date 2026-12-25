@@ -1,12 +1,13 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=28";
-import { fujitsu, nakahara } from "./nakahara.js?v=28";
-import { noborito } from "./noborito.js?v=28";
-import { shukugawara } from "./shukugawara.js?v=28";
-import { kawasaki } from "./plaza.js?v=28";
-import { fixedDoors } from "./gates.js?v=28";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=28";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=29";
+import { fujitsu, nakahara } from "./nakahara.js?v=29";
+import { noborito } from "./noborito.js?v=29";
+import { shukugawara } from "./shukugawara.js?v=29";
+import { kawasaki } from "./plaza.js?v=29";
+import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=29";
+import { fixedDoors } from "./gates.js?v=29";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=29";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -225,6 +226,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     }
     // 端の柵
     for (const z of [p.from + 0.3, p.to - 0.3]) {
+      if (station.houses?.some((h) => h.way === "end" && Math.abs(z - h.gate[1]) < 2 && Math.sign(h.d[0]) === Math.sign(l(z) + r(z)))) continue; // 改札からホームへ上がる所
       b.box((l(z) + r(z)) / 2, TOP + 1, z, Math.abs(l(z) - r(z)) - 1.4, 0.05, 0.05, "#d8dbdb");
       for (let k = 0; k <= 4; k++) b.box(r(z) + 0.7 + ((l(z) - r(z) - 1.4) * k) / 4, TOP, z, 0.05, 1.05, 0.05, "#d8dbdb");
     }
@@ -426,13 +428,23 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     }
     for (let z = a + 0.6; z <= c - 0.4; z += Math.max(6, (len - 1.2) / Math.round(len / 9))) {
       const e = lines.bounds(middle + z);
-      for (const x of [d0 + 0.5, d1 - 0.5]) if (x > e.left - 0.2 || x < e.right + 0.2) ground.box(x, GROUND, z, 0.7, y0 + level - GROUND, 0.7, "#b4b8b6");
+      for (const x of h.grounded ? [d0 + 0.5] : [d0 + 0.5, d1 - 0.5]) if (x > e.left - 0.2 || x < e.right + 0.2) ground.box(x, GROUND, z, 0.7, y0 + level - GROUND, 0.7, "#b4b8b6");
     }
     // 線路の外側に、地上へ降りる階段の棟
     for (const x of [d0, d1]) {
       const e = lines.bounds(middle + cz), out = x > 0 ? x - e.left : e.right - x;
-      if (out > 4 && !h.bare && !h.shell) ground.box(x > 0 ? (x + e.left) / 2 + 0.5 : (x + e.right) / 2 - 0.5, GROUND, cz, out - 1.4, y0 + level - GROUND, Math.min(len - 1, 12), h.wall, "office", [3.4, 3.6]);
+      if (h.bare || h.shell || h.grounded) continue;
+      if (out <= 4) { // 真下に空きが無ければ、駅舎の外側に付ける
+        const near = x - Math.sign(x) * 0.6, far = x + Math.sign(x) * 3.6;
+        if (h.doors?.includes(Math.sign(x))) stairBlock(ground, hang, station.name, { x0: Math.min(near, far), x1: Math.max(near, far), z: cz, len: Math.min(len - 1, 12), height: y0 + level + 3 - GROUND, wall: h.wall, open: true });
+        continue;
+      }
+      const m = x > 0 ? (x + e.left) / 2 + 0.5 : (x + e.right) / 2 - 0.5, w = (out - 1.4) / 2;
+      stairBlock(ground, hang, station.name, { x0: m - w, x1: m + w, z: cz, len: Math.min(len - 1, 12), height: y0 + level - GROUND, wall: h.wall, open: h.doors?.includes(Math.sign(x)) });
     }
+    if (h.name) for (const [x, out] of [[d0, -1], [d1, 1]]) nameplate(hang, station.name, x, level + (y0 + 3.4 + y1) / 2, cz, out);
+    if (h.porch) portal(ground, hang, { x: d1, z: h.porch[0], out: 1, y: level + y0 - 0.1, w: h.porch[1], h: 3, depth: 1.4 }); // 歩行者デッキからの入口
+    if (h.grounded) frontage(ground, hang, station.name, { x: d1 + 0.4, inner: lines.bounds(middle + cz).left + 0.8, z0: a, z1: c, top: y1 + level + 0.4, wall: h.wall });
   }
   // 跨線橋・自由通路
   for (const h of station.bridges ?? []) {
@@ -482,7 +494,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
   for (const h of station.decks ?? []) {
     const [a, c] = h.s, [d0, d1] = h.d, cx = (d0 + d1) / 2, cz = (a + c) / 2, w = d1 - d0, len = c - a;
     ground.box(cx, h.y - 0.5, cz, w, 0.6, len, "#b9bcb8");
-    for (const x of [d0 + 0.1, d1 - 0.1]) ground.ribbon(h.y + 0.1, 1.1, a, c, () => x + 0.05, () => x - 0.05, "#c9d0cf");
+    for (const x of [d0 + 0.1, d1 - 0.1]) for (const [from, to] of h.gate && x < cx ? [[a, h.gate[0]], [h.gate[1], c]] : [[a, c]]) ground.ribbon(h.y + 0.1, 1.1, from, to, () => x + 0.05, () => x - 0.05, "#c9d0cf");
     for (let z = a + 3; z < c; z += 12) {
       for (const x of [d0 + 1, d1 - 1]) {
         ground.box(x, GROUND, z, 0.6, h.y - 0.5 - GROUND, 0.6, "#a7aba8");
@@ -494,13 +506,20 @@ export function buildStation(route, lines, minutes, station, before, next, land)
   // 地上の駅舎
   for (const h of station.houses ?? []) {
     if (h.elsewhere) continue; // 駅ごとのファイルで作る
-    const [a, c] = h.s, [d0, d1] = h.d, cx = (d0 + d1) / 2, cz = (a + c) / 2, w = d1 - d0, len = c - a;
-    ground.box(cx, GROUND, cz, w, h.h, len, h.wall, "office", [3.4, h.h]);
-    ground.box(cx, GROUND + h.h, cz, w + 1.2, 0.3, len + 1.2, h.roof);
-    const out = Math.sign(cx), face = out > 0 ? d1 + 0.62 : d0 - 0.62;
-    ground.box(face - out * 0.04, GROUND + h.h - 0.75, cz, 0.08, 1, Math.min(len, 7), "#3fa35c");
-    const board = own(plate(`${station.name}駅`, { back: "#f4f5f3", ink: "#1d5b37", size: 84 }));
-    put(board, Math.min(len - 0.6, 5), 0.9, face + out * 0.01, GROUND + h.h - 0.25 - level, cz, out > 0 ? "x+" : "x-");
+    groundHouse(ground, hang, station.name, h);
+  }
+  // 駅舎と盛土の上のホームをつなぐ建屋
+  for (const h of station.links ?? []) {
+    const [a, c] = h.s, [d0, d1] = h.d, [y0, y1] = h.y, cx = (d0 + d1) / 2, cz = (a + c) / 2;
+    ground.box(cx, y0, cz, d1 - d0, y1 - y0, c - a, h.wall);
+    ground.box(d1 + 0.02, y1 - 1.7, cz, 0.05, 0.9, c - a - 1, "#4c5d67");
+    ground.box(cx, y1, cz, d1 - d0 + 0.8, 0.2, c - a + 0.8, "#8d8782");
+    for (const z of [a + 0.4, c - 0.4]) ground.box(d1 - 0.4, GROUND, z, 0.4, y0 - GROUND, 0.4, "#a9aaa5");
+  }
+  // 高架下の改札口
+  if (station.under) {
+    const [z0, z1] = station.under.s, e = lines.bounds(middle + (z0 + z1) / 2);
+    underpass(ground, hang, station.name, { left: e.left - 0.6, right: e.right + 0.6, z0, z1, low: level - 1.72, wall: station.under.wall });
   }
 
   if (station.logos) {

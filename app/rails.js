@@ -1,10 +1,10 @@
 // 南武線と並んだり交わったりする、ほかの路線。線路・高架橋・ホームと、その上を走る列車。
 // 車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=28";
-import { Journey } from "./motion.js?v=28";
-import { DEEP } from "./water.js?v=28";
-import { SIGHT } from "./light.js?v=28";
+import { Builder } from "./scenery.js?v=29";
+import { Journey } from "./motion.js?v=29";
+import { DEEP } from "./water.js?v=29";
+import { SIGHT } from "./light.js?v=29";
 
 const GROUND = -0.6, CELL = 400, SHOWN = SIGHT + 300; // かすんで見えなくなる所まで描く
 const REACH = 800; // 列車を描く距離 (m)
@@ -180,7 +180,7 @@ function shell(length, nose) {
 }
 
 export class Rails {
-  constructor(world, { tracks, paths, platforms, poles, portals }, clear, water, terrain) {
+  constructor(world, { tracks, paths, platforms, poles, portals }, clear, water, terrain, hasRoad) {
     const floor = (x, z) => GROUND + terrain.at(x, z);
     this.cells = new Map();
     const cell = (x, z) => {
@@ -205,7 +205,7 @@ export class Rails {
           for (const x of [-2.1, 2.1]) for (const run of besides(clear, pts, x, -0.4, 0.55)) along(b, run, x + 0.08, x - 0.08, -0.4, 0.95, "#c3c6c5");
           for (let k = 1; k < pts.length; k++) {
             const [p, q] = [pts[k - 1], pts[k]], l = Math.hypot(q[0] - p[0], q[2] - p[2]);
-            if ((since += l) < 20 || clear.hit(q[0], q[2], floor(q[0], q[2]), q[1] - 1.6, 2.6)) continue; // 下を線路が通る所には立てず、次の点へ送る
+            if ((since += l) < 20 || clear.hit(q[0], q[2], floor(q[0], q[2]), q[1] - 1.6, 2.6) || (since < 45 && hasRoad(q[0], q[2]))) continue; // 下を線路や車道が通る所には立てず、次の点へ送る
             since = 0;
             const foot = floor(q[0], q[2]) - (water.at(q[0], q[2]) ? DEEP : 0.3); // 川の中では水底から立てる
             b.box(q[0], foot, q[2], 1.5, q[1] - 1.6 - foot, 1.5, "#aaaba6");
