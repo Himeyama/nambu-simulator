@@ -2,8 +2,9 @@
 // 1両の三角形が多いので、同じ形をまとめて描き、近い車両だけに使う。遠い車両は rails.js の簡単な形のまま描く。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { greenCar, greenMaterial } from "./greencar.js?v=37";
-import { destination, shadowBox, hidden } from "./trains.js?v=37";
+import { wear } from "./bake.js?v=38";
+import { greenCar, greenMaterial } from "./greencar.js?v=38";
+import { destination, shadowBox, hidden } from "./trains.js?v=38";
 
 const NEAR = 280, MOST = 44; // 細かい形で描く距離 (m) と、1種類あたりの両数の上限
 // 帯の色は、上から [窓の下の帯, その下の帯, いちばん下の細い線, 窓の上の帯]。to は [東京方面, 横浜方面] の行先
@@ -29,7 +30,7 @@ function parts(node) {
   node.traverse((o) => {
     if (!o.isMesh || SKIP.has(o.material.name)) return;
     const shape = new THREE.BufferGeometry(), { attributes, index } = o.geometry;
-    for (const name of ["position", "normal", ...(o.material.map ? ["uv"] : [])]) shape.setAttribute(name, attributes[name].clone());
+    for (const name of ["position", "normal", "spot", ...(o.material.map ? ["uv"] : [])]) shape.setAttribute(name, attributes[name].clone());
     shape.setIndex(index?.clone() ?? Array.from({ length: attributes.position.count }, (_, i) => i));
     shape.applyMatrix4(home.clone().multiply(o.matrixWorld));
     if (!lists.has(o.material)) lists.set(o.material, []);
@@ -63,7 +64,7 @@ export class E233 {
         count: 0,
         meshes: [...list.map(([name, material, geometry]) => {
           const band = BANDS.indexOf(name);
-          const skin = band >= 0 ? dye(material, `${path.kind} ${name}`, (m) => { const c = m.clone(); c.color.set(look.bands[band]); return c; }) : material.name === "display" ? dye(material, to, (m) => destination(m, look.kind, to))
+          const skin = band >= 0 ? dye(material, `${path.kind} ${name}`, (m) => { const c = wear(m.clone()); c.color.set(look.bands[band]); return c; }) : material.name === "display" ? dye(material, to, (m) => destination(m, look.kind, to))
             : material.transparent ? dye(material, "closed", (m) => Object.assign(m.clone(), { opacity: 0.9 })) : material; // 車内を描かないので、窓は向こう側が透けない濃さにする
           return this.#mesh(world, geometry, skin, false);
         }), this.#mesh(world, shadowBox, hidden, true)],

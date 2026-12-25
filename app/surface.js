@@ -70,12 +70,6 @@ export function detail(material, name, { head = "", vertex = "", tail = "", pars
   return material;
 }
 
-// 建物の谷間は空が狭いので、低い所ほど空からの光が届かない
-const CANYON = `
-  float open_ = mix(0.42, 1.0, smoothstep(-2.0, 15.0, local.y));
-  reflectedLight.indirectDiffuse *= open_;
-  reflectedLight.indirectSpecular *= open_;`;
-
 const DIRT = `
   float broad = noise(local.xz * 0.21 + local.y * 0.13), fine_ = noise(local.xz * 2.3 + local.y * 1.7);
   diffuseColor.rgb *= 0.84 + 0.17 * broad + 0.07 * fine_;`;
@@ -103,7 +97,6 @@ export const wall = (map, mask) => detail(new THREE.MeshStandardMaterial({ map, 
     // 雨だれの筋と、足元の汚れ
     float streak = noise(vec2(vMapUv.x * 7.0, local.y * 0.09));
     diffuseColor.rgb *= 1.0 - (1.0 - glass) * (0.16 * smoothstep(0.55, 0.95, streak) + 0.14 * smoothstep(1.6, -0.6, local.y));`,
-  shade: CANYON,
 });
 
 /** 屋根・コンクリートなど、絵の無い面。 */

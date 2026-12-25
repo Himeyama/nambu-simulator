@@ -1,40 +1,41 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=37";
-import { Buffers } from "./buffers.js?v=37";
-import { Cars } from "./cars.js?v=37";
-import { Clearance } from "./clear.js?v=37";
-import { Crossings } from "./crossings.js?v=37";
-import { clockText, Desk, START } from "./desk.js?v=37";
-import { Forest } from "./forest.js?v=37";
-import { Ground } from "./ground.js?v=37";
-import { Grass } from "./grass.js?v=37";
-import { Lines } from "./lines.js?v=37";
-import { doorways, Gates } from "./gates.js?v=37";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=37";
-import { Mascon } from "./mascon.js?v=37";
-import { Lots } from "./lots.js?v=37";
-import { Overpasses } from "./overpasses.js?v=37";
-import { People } from "./people.js?v=37";
-import { Post } from "./post.js?v=37";
-import { Props } from "./props.js?v=37";
-import { Rails } from "./rails.js?v=37";
-import { Roam } from "./roam.js?v=37";
-import { loadRoute } from "./route.js?v=37";
-import { MATERIALS, Town } from "./scenery.js?v=37";
-import { Signals } from "./signals.js?v=37";
-import { Signs } from "./signs.js?v=37";
-import { CHANNELS, Sound } from "./sound.js?v=37";
-import { Site } from "./site.js?v=37";
-import { buildStation } from "./stations.js?v=37";
-import { endLamps, shadow, Traffic } from "./trains.js?v=37";
-import { Utility } from "./utility.js?v=37";
-import { Cabin, FLOOR } from "./cabin.js?v=37";
-import { Walker } from "./walker.js?v=37";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=38";
+import { markCars, TownLight } from "./bake.js?v=38";
+import { Buffers } from "./buffers.js?v=38";
+import { Cars } from "./cars.js?v=38";
+import { Clearance } from "./clear.js?v=38";
+import { Crossings } from "./crossings.js?v=38";
+import { clockText, Desk, START } from "./desk.js?v=38";
+import { Forest } from "./forest.js?v=38";
+import { Ground } from "./ground.js?v=38";
+import { Grass } from "./grass.js?v=38";
+import { Lines } from "./lines.js?v=38";
+import { doorways, Gates } from "./gates.js?v=38";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=38";
+import { Mascon } from "./mascon.js?v=38";
+import { Lots } from "./lots.js?v=38";
+import { Overpasses } from "./overpasses.js?v=38";
+import { People } from "./people.js?v=38";
+import { Post } from "./post.js?v=38";
+import { Props } from "./props.js?v=38";
+import { Rails } from "./rails.js?v=38";
+import { Roam } from "./roam.js?v=38";
+import { loadRoute } from "./route.js?v=38";
+import { MATERIALS, Town } from "./scenery.js?v=38";
+import { Signals } from "./signals.js?v=38";
+import { Signs } from "./signs.js?v=38";
+import { CHANNELS, Sound } from "./sound.js?v=38";
+import { Site } from "./site.js?v=38";
+import { buildStation } from "./stations.js?v=38";
+import { endLamps, shadow, Traffic } from "./trains.js?v=38";
+import { Utility } from "./utility.js?v=38";
+import { Cabin, FLOOR } from "./cabin.js?v=38";
+import { Walker } from "./walker.js?v=38";
 
-import { Water } from "./water.js?v=37";
-import { Yards } from "./yards.js?v=37";
+import { Water } from "./water.js?v=38";
+import { Yards } from "./yards.js?v=38";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -74,7 +75,8 @@ document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(35, 1, 0.2, SIGHT); // これより遠くは、かすみに溶け込んで見えない
-const light = setupLight(renderer, scene, camera);
+const townLight = new TownLight(renderer, terrain); // 街の焼いた明るさ
+const light = setupLight(renderer, scene, camera, townLight.uniforms);
 const post = new Post(renderer, scene, camera);
 
 // 編成の先頭を画面の決まった位置に置き、街のほうを動かす
@@ -282,6 +284,7 @@ $("#spin").onclick = () => {
 /** 受け取った車両を、自分の電車とほかの列車に使う。 */
 async function dressTrains(gltf) {
   train = gltf.scene;
+  markCars(train);
   const lamps = endLamps(train), boards = [];
   for (let i = 1; i <= 6; i++) {
     const node = train.getObjectByName(`Car${i}`);
@@ -1105,6 +1108,7 @@ async function prepare(start) {
   await fill(part(0.78), part(0.85), "景色を整えています", 26, yards.chunks, () => yards.update(at.s, at.free, way));
   shown = at.here;
   await stage(part(0.86), "景色を整えています", () => showAround(at, reach));
+  await townLight.ready(at.here);
 }
 
 /** 重い環境では画質を1段ずつ下げ、余裕が続けば戻す。下げても速くならないとき（ブラウザ側の上限など）は元に戻す。 */
@@ -1193,6 +1197,7 @@ function frame(now) {
   showMessage(dt);
   if (now - told > 300) { told = now; showPlace(); }
   light.update(clock, world.rotation.y);
+  townLight.update(at.here, world, camera);
   showGauges(dt, crossing);
   post.render();
   watchPace(now);

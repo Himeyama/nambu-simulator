@@ -1,7 +1,8 @@
 // 空・太陽・環境光。空と同じ光を車体やガラスへ映り込ませる。
 import * as THREE from "three";
 import { CSM } from "three/addons/csm/CSM.js";
-import { NOISE } from "./surface.js?v=37";
+import { wear, wears } from "./bake.js?v=38";
+import { NOISE } from "./surface.js?v=38";
 
 export const SUN = new THREE.Vector3(-0.74, 0.56, 0.44).normalize(); // 午後の、西南西からの日差し（x = 東、z = 南）
 const HAZE = new THREE.Color("#b9cfe0");
@@ -67,7 +68,8 @@ const skyMaterial = (forEnvironment) => new THREE.ShaderMaterial({
     }`,
 });
 
-export function setupLight(renderer, scene, camera) {
+/** baked は、街の焼いた明るさ (bake.js) の uniforms。 */
+export function setupLight(renderer, scene, camera, baked) {
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
@@ -111,7 +113,7 @@ export function setupLight(renderer, scene, camera) {
         const own = Object.hasOwn(material, "onBeforeCompile") ? material.onBeforeCompile : null;
         csm.setupMaterial(material);
         const shadows = material.onBeforeCompile;
-        material.onBeforeCompile = (shader, r) => { shadows(shader, r); own?.(shader, r); };
+        material.onBeforeCompile = (shader, r) => { shadows(shader, r); own?.(shader, r); if (baked) Object.assign(shader.uniforms, baked); };
         material.needsUpdate = true;
       }
     },
@@ -141,50 +143,42 @@ export function setupLight(renderer, scene, camera) {
   };
 }
 
-/** 磨いたステンレスの車体。細い横筋の入った金属に、空・街並み・地面を映し、板のわずかな歪みで映り込みを揺らす。 */
+/** ヘアライン仕上げのステンレスの車体。細い横筋の入った、つや消しに近い金属に、空・街並み・地面をぼんやり映し、板のわずかな歪みで映り込みを揺らす。 */
 const STEEL = {
+  vertex: "varying vec3 steelPlace, steelNormal, steelUp;",
+  begin: "steelPlace = position; steelNormal = normal; steelUp = normalMatrix * vec3(0.0, 1.0, 0.0);",
+  pars: `varying vec3 steelPlace, steelNormal, steelUp;${NOISE}`,
   normal: `
     vec3 grain_ = normalize(steelNormal);
     float flank_ = smoothstep(0.55, 0.9, abs(grain_.x)); // 側面だけに筋と歪みと、上は空・下は地面を映すゆるい丸みを付ける
     float close_ = smoothstep(60.0, 6.0, vViewPosition.z);
     float wave_ = noise(steelPlace.zy * vec2(0.9, 1.6)) - 0.5 + 0.5 * (noise(steelPlace.zy * vec2(2.7, 0.7) + 9.0) - 0.5);
     float line_ = noise(vec2(steelPlace.z * 2.0, steelPlace.y * 260.0)) - 0.5;
-    normal = normalize(normal + normalize(steelUp) * flank_ * (0.2 * (steelPlace.y - 1.9) + 0.05 * wave_ + 0.028 * line_ * close_));`,
+    normal = normalize(normal + normalize(steelUp) * flank_ * (0.16 * (steelPlace.y - 1.9) + 0.035 * wave_ + 0.016 * line_ * close_));`,
   rough: `
     float hair_ = noise(vec2(steelPlace.z * 1.3, steelPlace.y * 190.0));
-    roughnessFactor = clamp(roughnessFactor + (hair_ - 0.5) * 0.07 + (noise(steelPlace.zy * vec2(0.5, 1.3)) - 0.5) * 0.06, 0.05, 1.0);`,
+    roughnessFactor = clamp(roughnessFactor + (hair_ - 0.5) * 0.1, 0.05, 1.0);`,
   // 空だけの映り込みに、向かいの街並みと地面を足し、日の当たる所はぎらつかせる。向きは画面の座標から街の座標へ戻す
-  mirror: `
+  shade: `
     vec3 bounce_ = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
     float turn_ = atan(bounce_.x, bounce_.z) * 7.0 + steelPlace.z * 0.16;
     float roof_ = 0.1 + 0.2 * noise(vec2(floor(turn_ * 1.6), 3.0)) + 0.06 * noise(vec2(turn_ * 3.0, 8.0));
-    float town_ = smoothstep(roof_ + 0.07, roof_ - 0.05, bounce_.y) * smoothstep(-0.12, 0.02, bounce_.y);
-    float road_ = smoothstep(0.02, -0.16, bounce_.y);
-    float front_ = 0.2 + 0.75 * noise(vec2(floor(turn_ * 1.6), 17.0));
-    reflectedLight.indirectSpecular *= mix(1.0, front_, town_) * mix(1.0, 0.95, road_) * (1.0 + 0.9 * smoothstep(0.12, 0.3, bounce_.y) * smoothstep(0.95, 0.4, bounce_.y));
-    reflectedLight.directSpecular *= 2.2;`,
+    float town_ = smoothstep(roof_ + 0.16, roof_ - 0.14, bounce_.y) * smoothstep(-0.2, 0.06, bounce_.y);
+    float road_ = smoothstep(0.06, -0.26, bounce_.y);
+    float front_ = 0.4 + 0.5 * noise(vec2(floor(turn_ * 1.6), 17.0));
+    reflectedLight.indirectSpecular *= mix(1.0, front_, town_) * mix(1.0, 0.95, road_) * (1.0 + 0.3 * smoothstep(0.12, 0.4, bounce_.y) * smoothstep(0.95, 0.4, bounce_.y));`,
 };
-function steel(material) {
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 steelPlace, steelNormal, steelUp;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nsteelPlace = position; steelNormal = normal; steelUp = normalMatrix * vec3(0.0, 1.0, 0.0);");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 steelPlace, steelNormal, steelUp;${NOISE}`)
-      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n{${STEEL.rough}}`)
-      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n{${STEEL.normal}}`)
-      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n{${STEEL.mirror}}`);
-  };
-  material.customProgramCacheKey = () => "steel";
-}
 
+const tuned = new WeakSet(); // 材質は多くの部品で使い回す。2度整えると、adopt で足した影の計算を消してしまう
 /** 車両の材質を、空の映り込みに合わせて整える。 */
 export function tuneTrain(material, scene) {
-  const film = { roughness: 0.07, envMapIntensity: 0.75 }; // 帯は、つやのあるフィルム
+  if (tuned.has(material)) return;
+  tuned.add(material);
+  const film = { roughness: 0.2, envMapIntensity: 0.65 }; // 帯は、少しつやのあるフィルム
   const looks = {
-    stainless: { metalness: 1, roughness: 0.1, color: "#f3f5f6", envMapIntensity: 1.5 },
-    front_pillar: { metalness: 0.75, roughness: 0.1, envMapIntensity: 0.95 },
-    front_lower: { metalness: 0.95, roughness: 0.13, color: "#cdd1d3", envMapIntensity: 1.1 },
+    stainless: { metalness: 0.94, roughness: 0.25, color: "#e8ebec", envMapIntensity: 1.35 },
+    front_pillar: { metalness: 0.75, roughness: 0.26, envMapIntensity: 0.9 },
+    front_lower: { metalness: 0.9, roughness: 0.3, color: "#c6cacc", envMapIntensity: 1 },
     front_panel: { roughness: 0.05, envMapIntensity: 1 },
     band_yellow: film, band_orange: film, band_brown: film,
     window: { roughness: 0.04, metalness: 0.0, envMapIntensity: 1.1 },
@@ -199,7 +193,7 @@ export function tuneTrain(material, scene) {
   // 材質ごとの映り込みの強さ（envMapIntensity）は、材質が自分の envMap を持つときだけ効く
   if (look.envMapIntensity) Object.assign(material, { envMap: scene.environment, envMapRotation: scene.environmentRotation });
   if (color) material.color.set(color);
-  if (material.name === "stainless") steel(material);
+  if (wears(material)) wear(material, material.name === "stainless" ? STEEL : undefined);
   if (material.name === "interior") material.onBeforeCompile = (shader) => { // 天井の明かりが、車内をいつも照らしている
     shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.2;");
   };

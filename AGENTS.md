@@ -2,6 +2,24 @@
 
 ビルドの要らない、three.js の鉄道シミュレーター。手元では `python -m http.server 8765` で開く。
 
+## 陰影の焼き直し
+
+陰影は Blender で計算して、ファイルに焼いてある。形を変えたら焼き直す。`pack_town.py` には numpy・scipy・pillow が要る。
+
+- 街（建物・駅・線路・木・地形）を変えたら、`app/light/` を作り直す。書き出しは、開いたブラウザーの題名が「書き出しました」になるまで待つ。
+
+```powershell
+python scripts/export_town.py 街の形のフォルダー  # http://localhost:8770/ を開く
+blender -b --factory-startup -P scripts/bake_town.py -- 街の形のフォルダー 焼いた値のフォルダー
+python scripts/pack_town.py 焼いた値のフォルダー app/light
+```
+
+- 車両を変えたら、`app/textures/train.jpg` を作り直す。
+
+```powershell
+blender -b --factory-startup -P scripts/bake_train.py -- e233-nambu-6cars.glb app/textures
+```
+
 ## 公開の手順
 
 変更したら、版番号を上げ、コミットと push をしてから、`aws s3 sync` で S3 へ上げる。
@@ -11,7 +29,7 @@
 配信元の Cloudflare は、js・css・データを長くキャッシュする。`no-cache` を付けても効かないので、URL の `?v=` を変えて新しいファイルを読ませる。
 
 - js か css を1つでも変えたら、`app/*.js` のすべての import と `index.html` の `?v=` を、同じ新しい番号にそろえる。
-- `app/data/` を変えたら `app/route.js` の、`app/logos/` を変えたら `app/plaza.js` の、`app/textures/` を変えたら `app/surface.js` の、`models/` を変えたら `app/avatar.js` の `?v=` を上げる。`models/ningen-web.vrm` は、元の `models/ningen.vrm` から `scripts/slim_avatar.py` で作る。
+- `app/data/` を変えたら `app/route.js` の、`app/logos/` を変えたら `app/plaza.js` の、`app/textures/` を変えたら `app/surface.js`（`train.jpg` は `app/bake.js`）の、`app/light/` を変えたら `app/bake.js` の、`models/` を変えたら `app/avatar.js` の `?v=` を上げる。`models/ningen-web.vrm` は、元の `models/ningen.vrm` から `scripts/slim_avatar.py` で作る。
 
 ### 2. S3 へ上げる
 
