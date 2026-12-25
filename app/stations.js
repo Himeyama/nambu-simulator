@@ -1,14 +1,14 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=42";
-import { fujitsu, nakahara } from "./nakahara.js?v=42";
-import { noborito } from "./noborito.js?v=42";
-import { shukugawara } from "./shukugawara.js?v=42";
-import { kawasaki } from "./plaza.js?v=42";
-import { kashimada, shitte, yako } from "./houses.js?v=42";
-import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=42";
-import { fixedDoors } from "./gates.js?v=42";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=42";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=43";
+import { fujitsu, nakahara } from "./nakahara.js?v=43";
+import { noborito } from "./noborito.js?v=43";
+import { shukugawara } from "./shukugawara.js?v=43";
+import { kawasaki } from "./plaza.js?v=43";
+import { kashimada, shitte, yako } from "./houses.js?v=43";
+import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=43";
+import { fixedDoors } from "./gates.js?v=43";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=43";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -92,7 +92,7 @@ const vending = glowing(picture(256, 384, (g) => {
   g.fillStyle = "#dfe2e2"; g.fillRect(190, 244, 48, 54);
 }, false), 0.5);
 
-const departures = (number, way, first) => glowing(picture(...PIXELS, (g) => drawBoard(g, `${number}番線　南武線　${way}`, first, GOTHIC), false), 0.9);
+const departures = (number, line, way, first) => glowing(picture(...PIXELS, (g) => drawBoard(g, `${number}番線　${line}　${way}`, first, GOTHIC), false), 0.9);
 const plate = (text, { width = 512, height = 128, back = "#16344d", ink = "#fff", size = 70 } = {}) => glowing(picture(width, height, (g) => {
   g.fillStyle = back; g.fillRect(0, 0, width, height);
   g.fillStyle = ink; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `bold ${size}px ${GOTHIC}`;
@@ -113,23 +113,28 @@ function arrow(g, x, y, size, down = false) {
 }
 // 番線の案内に載せる主な駅。[駅の番号, 駅名, ローマ字]。立川は登戸より先
 const MAJOR = [[-1, "立川", "Tachikawa"], [0, "登戸", "Noborito"], [4, "武蔵溝ノ口", "Musashi-Mizonokuchi"], [7, "武蔵小杉", "Musashi-Kosugi"], [13, "川崎", "Kawasaki"]];
-/** 番線の案内。白地に、矢印・ラインカラーの帯・番号・行き先。up は川崎方面。 */
-const numberSign = (number, i, up) => glowing(picture(1024, 256, (g) => {
+const NAMBU = { name: "南武線", roman: "Nambu Line", color: "#ffd400" };
+/** 南武線の i 番目の駅の、番線の案内に書く行き先。[日本語の各行, ローマ字]。up は川崎方面。 */
+function toward(i, up) {
   const ahead = up ? MAJOR.filter(([at]) => at > i) : MAJOR.filter(([at]) => at < i).reverse();
   const names = ahead.map(([, name]) => name), roman = ahead.map(([, , name]) => name);
   const last = names.length > 3 ? names.splice(-2) : names.splice(-1); // 2行目に書く駅
   const lines = names.length ? [names.join("・"), `${last.join("・")}方面`] : [`${last[0]}方面`];
+  const tail = roman.pop();
+  return [lines, `for ${roman.length ? `${roman.join(", ")} & ` : ""}${tail}`];
+}
+/** 番線の案内。白地に、矢印・ラインカラーの帯・番号・行き先。 */
+const numberSign = (number, { name, roman, color }, [lines, latin]) => glowing(picture(1024, 256, (g) => {
   g.fillStyle = "#f7f8f6"; g.fillRect(0, 0, 1024, 256);
-  g.fillStyle = "#ffd400"; g.fillRect(172, 24, 60, 208);
+  g.fillStyle = color; g.fillRect(172, 24, 60, 208);
   g.fillStyle = g.strokeStyle = "#1b1b1b";
   arrow(g, 92, 128, 124);
   g.textAlign = "center"; g.font = "170px Arial"; g.fillText(number, 318, 160, 130);
   g.textAlign = "left";
-  g.font = `bold 52px ${GOTHIC}`; g.fillText("南武線", 412, 60);
-  g.font = "bold 30px Arial"; g.fillText("Nambu Line", 412, 94);
+  g.font = `bold 52px ${GOTHIC}`; g.fillText(name, 412, 60);
+  g.font = "bold 30px Arial"; g.fillText(roman, 412, 94);
   g.font = `bold 52px ${GOTHIC}`; lines.forEach((text, k) => g.fillText(text, 412, 148 + k * 54, 596));
-  const tail = roman.pop();
-  g.font = "bold 26px Arial"; g.fillText(`for ${roman.length ? `${roman.join(", ")} & ` : ""}${tail}`, 412, lines.length > 1 ? 238 : 190, 596);
+  g.font = "bold 26px Arial"; g.fillText(latin, 412, lines.length > 1 ? 238 : 190, 596);
 }, false), 0.55);
 /** 出口の案内。黄色地に黒。ratio は板の縦横比。 */
 const exitSign = (ratio, down) => glowing(picture(Math.round(128 * ratio), 128, (g) => {
@@ -162,6 +167,7 @@ const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara, 宿河原: shukugawar
 
 export function buildStation(route, lines, minutes, station, before, next, land) {
   const b = new Builder(), ground = new Builder();
+  const { look, cars } = lines; // look は、南武線でない路線の名前や色 (rides.js)
   const middle = station.middle, origin = route.at(middle), level = origin.deck;
   const materials = [], group = new THREE.Group(), signs = [];
   /** 看板。facing は、板の表が向く方向（"z+" は進む向き）。 */
@@ -190,7 +196,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
   const under = (z, pad = 0) => covers.some((h) => z > h.s[0] - pad && z < h.s[1] + pad);
   const time = (minutes) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
   /** これから出る2本を、時刻表から選ぶ。 */
-  const coming = (table, to) => table.filter((t) => (t[station.i + 1] ?? 0) > minutes).sort((a, c) => a[station.i + 1] - c[station.i + 1]).slice(0, 2).map((t) => [t[0] ? "快速" : "各停", time(t[station.i + 1]), to]);
+  const coming = (table, to) => look ? [] : table.filter((t) => (t[station.i + 1] ?? 0) > minutes).sort((a, c) => a[station.i + 1] - c[station.i + 1]).slice(0, 2).map((t) => [t[0] ? "快速" : "各停", time(t[station.i + 1]), to]);
 
   const heads = []; // 橋上へ上がる階段の上端。跨線橋とは踊り場でつなぐ
   station.platforms.forEach((p, index) => {
@@ -212,7 +218,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         strip(1.12, 1.27, 0.016, "#ffffff", { skin: "inner", size: 0.15, side: "#b98f14" });
         // 縁の下の待避用のすき間
         b.ribbon(0.55, 0.3, p.from + 1, p.to - 1, inward < 0 ? (z) => edge(z) + 0.012 : (z) => edge(z) + 0.005, inward < 0 ? (z) => edge(z) - 0.005 : (z) => edge(z) - 0.012, "#3a3b3b");
-        fixedDoors(b, station, spec, edge, inward, p);
+        fixedDoors(b, station, spec, edge, inward, p, cars);
       } else {
         // 外側は壁か柵
         const wall = (z) => edge(z) + inward * 0.05;
@@ -230,6 +236,13 @@ export function buildStation(route, lines, minutes, station, before, next, land)
             b.box(x + inward * 0.03, TOP + 1.35, z + 1.2, 0.04, 0.2, 1.2, "#48667c");
           }
         }
+      }
+    }
+    if (look && level > 3) { // 高架の駅は、ホームの下も床で支える
+      b.ribbon(-1.7, 1.12, p.from, p.to, (z) => l(z) + 0.2, (z) => r(z) - 0.2, "#b3b5b3", { under: true });
+      for (let z = p.from + 6; z < p.to; z += 15) {
+        const x = (l(z) + r(z)) / 2, s = middle + z, at = route.at(s), angle = route.angle(s);
+        if (!land.hasRoad(at.x + Math.cos(angle) * x, at.z - Math.sin(angle) * x)) ground.box(x, GROUND, z, 1.2, at.deck - 1.7 - GROUND, 1.2, "#aaaba6");
       }
     }
     // 端の柵
@@ -377,8 +390,10 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       const over = (z) => edge(z) + inward * Math.min(1.9, wide(z) * 0.36);
       const list = way === "川崎方面" ? (station.name === "川崎" ? coming(lines.timetable, "立川") : coming(lines.ups, "川崎")) : coming(lines.timetable, "立川");
       const up = way === "川崎方面" && station.name !== "川崎"; // 川崎では、どの番線も立川方面へ折り返す
-      const board = own(departures(number, up ? way : station.i === 0 || station.name === "川崎" ? "立川方面" : "登戸・立川方面", list)), sign = own(numberSign(number, station.i, up));
-      const names = [own(stationSign(station.name, before, next, "right")), own(stationSign(station.name, next, before, "left"))];
+      const { ways } = look ?? {}, to = ours ? 1 : -1;
+      const board = own(look ? departures(number, look.name, ways[to][0], lines.coming(station, to, minutes)) : departures(number, NAMBU.name, up ? way : station.i === 0 || station.name === "川崎" ? "立川方面" : "登戸・立川方面", list));
+      const sign = own(look ? numberSign(number, look, [[ways[to][0]], ways[to][1]]) : numberSign(number, NAMBU, toward(station.i, up)));
+      const names = [own(stationSign(station.name, before, next, "right", look)), own(stationSign(station.name, next, before, "left", look))];
       const taken = [];
       for (const at of [-34, 26]) nearby(at, taken, (z) => {
         if (!suspend([-0.7, 0.7].map((dx) => [over(z) + dx, z]), TOP + 3)) return false;
@@ -405,10 +420,10 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         put(out < 0 ? names[1] : names[0], SIGN.width, SIGN.height, x - out * 0.065, y, z, out < 0 ? "x+" : "x-");
       }
       if (ours || spec[0] === "down") { // 停止位置目標
-        const z = ours ? 60.4 : station.down - 60.4, x = edge(z) + inward * 0.55;
+        const z = ours ? cars * 10 + 0.4 : station.down - cars * 10 - 0.4, x = edge(z) + inward * 0.55;
         b.box(x, TOP, z, 0.08, 1.7, 0.08, "#d8dbdb");
         b.box(x, TOP + 1.4, z, 0.5, 0.5, 0.06, "#f0c400");
-        put(own(plate("6", { width: 128, back: "#f0c400", ink: "#16181a", size: 100 })), 0.46, 0.46, x, TOP + 1.65, z + (ours ? -0.04 : 0.04), ours ? "z-" : "z+");
+        put(own(plate(String(cars), { width: 128, back: "#f0c400", ink: "#16181a", size: 100 })), 0.46, 0.46, x, TOP + 1.65, z + (ours ? -0.04 : 0.04), ours ? "z-" : "z+");
       }
     });
   });
@@ -437,6 +452,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     }
     for (let z = a + 0.6; z <= c - 0.4; z += Math.max(6, (len - 1.2) / Math.round(len / 9))) {
       const e = lines.bounds(middle + z);
+      if (h.posts) { for (const x of h.posts) ground.box(x, GROUND, z, 0.7, y0 + level - GROUND, 0.7, "#b4b8b6"); continue; }
       for (const x of h.grounded ? [d0 + 0.5] : [d0 + 0.5, d1 - 0.5]) if (x > e.left - 0.2 || x < e.right + 0.2) ground.box(x, GROUND, z, 0.7, y0 + level - GROUND, 0.7, "#b4b8b6");
     }
     // 線路の外側に、地上へ降りる階段の棟
@@ -535,7 +551,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
   for (const mesh of signs) group.add(mesh);
   group.position.set(origin.x, 0, origin.z);
   group.userData.materials = materials;
-  if (AROUND[station.name]) group.userData.later = surroundings();
+  if (!look && AROUND[station.name]) group.userData.later = surroundings();
   return group;
 
   /** 駅の周り。呼ばれるたびに一区切りずつ作って足す。 */

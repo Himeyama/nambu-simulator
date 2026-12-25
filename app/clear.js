@@ -2,6 +2,12 @@
 const CELL = 4; // 探す区画の大きさ (m)。これより遠い線路は見つけない
 const BOTTOM = 0.3, TOP = 4.3; // 空けておく高さの範囲（レール面から）
 
+/** 線路 route の、距離程 s・横位置 d の点。 */
+export function beside(route, s, d) {
+  const { x, z, h } = route.at(s), a = route.angle(s);
+  return { x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, h };
+}
+
 export class Clearance {
   /** tracks は、ほかの路線の [x, y, z, x, y, z, …]。 */
   constructor(route, lines, tracks) {
@@ -30,10 +36,7 @@ export class Clearance {
   }
 
   /** 距離程 s・横位置 d の点。 */
-  at(s, d) {
-    const { x, z, h } = this.route.at(s), a = this.route.angle(s);
-    return { x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, h };
-  }
+  at(s, d) { return beside(this.route, s, d); }
 
   #add(x, y, z, ux, uz) {
     const p = { x, y, z, ux, uz };

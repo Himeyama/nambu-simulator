@@ -2,23 +2,24 @@
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=42";
-import { E233 } from "./e233.js?v=42";
-import { Journey } from "./motion.js?v=42";
-import { DEEP } from "./water.js?v=42";
-import { SIGHT } from "./light.js?v=42";
-import { Junctions } from "./turnouts.js?v=42";
+import { Builder } from "./scenery.js?v=43";
+import { E233 } from "./e233.js?v=43";
+import { Journey } from "./motion.js?v=43";
+import { DEEP } from "./water.js?v=43";
+import { SIGHT } from "./light.js?v=43";
+import { Junctions } from "./turnouts.js?v=43";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
 
-/** 折れ線に沿う帯。横位置 left〜right、高さ y〜y+h（線路の高さから）。down に地形を渡すと、下の端を地面に付ける。left・right は点ごとの値の並びでもよく、null の所には作らない。run は、絵の始まりの位置。 */
-function along(b, pts, left, right, y, h, tint, { kind = "plain", skin = null, size = 1, under = false, down = null, run = 0 } = {}) {
+/** 折れ線に沿う帯。横位置 left〜right、高さ y〜y+h（線路の高さから）。down に地形を渡すと、下の端を地面に付ける。left・right は点ごとの値の並びでもよく、null の所には作らない。run は、絵の始まりの位置。wall は、横の面だけを変えるときの [材質, 色]。 */
+function along(b, pts, left, right, y, h, tint, { kind = "plain", skin = null, size = 1, under = false, down = null, run = 0, wall = null } = {}) {
   const side = (d, i) => (typeof d === "number" ? d : d[i]);
   const corner = (i, d, top) => {
     const p = pts[i], a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)], dx = c[0] - a[0], dz = c[2] - a[2], l = Math.hypot(dx, dz) || 1;
     return [p[0] + (dz / l) * d, top === null ? Math.min(p[1] - 0.3, GROUND + down.at(p[0], p[2])) : p[1] + top, p[2] - (dx / l) * d];
   };
+  const [flank, shade] = wall ?? [kind, tint];
   for (let i = 1; i < pts.length; i++) {
     const n = i - 1, length = Math.hypot(pts[i][0] - pts[n][0], pts[i][2] - pts[n][2]), low = down ? null : y;
     const [ln, li, rn, ri] = [side(left, n), side(left, i), side(right, n), side(right, i)];
@@ -29,12 +30,31 @@ function along(b, pts, left, right, y, h, tint, { kind = "plain", skin = null, s
     if (h > 0.001 || down) {
       const [p, q, r, s] = [corner(n, ln, low), corner(i, li, low), corner(i, ri, low), corner(n, rn, low)];
       const nx = (pts[i][2] - pts[n][2]) / length, nz = -(pts[i][0] - pts[n][0]) / length;
-      b.face(kind, [p, c, q, p, a, c], [nx, 0, nz], null, tint);
-      b.face(kind, [s, r, d, s, d, e], [-nx, 0, -nz], null, tint);
+      b.face(flank, [p, c, q, p, a, c], [nx, 0, nz], null, shade);
+      b.face(flank, [s, r, d, s, d, e], [-nx, 0, -nz], null, shade);
       if (under) b.face(kind, [p, q, r, p, r, s], [0, -1, 0], null, tint);
     }
     run += length;
   }
+}
+
+/** 並んで盛土の上を走る線路どうしの間に溝ができないよう、線路ごとの砕石の幅を決める関数を返す。返す関数は、点 p・向き u の [左, 右] の端の横位置を求める。 */
+function beds(tracks) {
+  const SIZE = 10, HALF = 2.2, FAR = 9, cells = new Map(), key = (x, z) => `${Math.floor(x / SIZE)},${Math.floor(z / SIZE)}`;
+  for (const { pts } of tracks) for (let i = 1; i < pts.length; i++) {
+    const [p, q] = [pts[i - 1], pts[i]], n = Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / 1.5) || 1;
+    for (let k = 0; k < n; k++) { const at = p.map((v, j) => v + ((q[j] - v) * k) / n), c = key(at[0], at[2]); if (!cells.has(c)) cells.set(c, []); cells.get(c).push(at); }
+  }
+  return ([x, y, z], u) => {
+    let left = Infinity, right = Infinity;
+    for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const q of cells.get(key(x + a * SIZE, z + c * SIZE)) ?? []) {
+      const dx = q[0] - x, dz = q[2] - z, g = dx * u[1] - dz * u[0];
+      if (Math.abs(dx * u[0] + dz * u[1]) > 1 || Math.abs(q[1] - y) > 0.9 || Math.abs(g) < 1.5) continue;
+      if (g > 0) left = Math.min(left, g); else right = Math.min(right, -g);
+    }
+    const reach = (g) => (g < FAR ? Math.max(HALF, g / 2 + 0.03) : HALF);
+    return [reach(left), -reach(right)];
+  };
 }
 
 /** 折れ線から side だけ横へ離して壁を立てられる区間。隣の線路にかかる所は除く。 */
@@ -194,7 +214,7 @@ export class Rails {
       if (!this.cells.has(key)) this.cells.set(key, { x: (Math.floor(x / CELL) + 0.5) * CELL, z: (Math.floor(z / CELL) + 0.5) * CELL, b: new Builder() });
       return this.cells.get(key).b;
     };
-    const junctions = new Junctions(tracks), layouts = [];
+    const junctions = new Junctions(tracks), bed = beds(junctions.tracks), layouts = [];
     yield;
     for (const n of tracks.keys()) { layouts.push(junctions.lay(n)); yield; }
     for (const n of tracks.keys()) {
@@ -220,7 +240,10 @@ export class Rails {
             const foot = floor(q[0], q[2]) - (water.at(q[0], q[2]) ? DEEP : 0.3); // 川の中では水底から立てる
             b.box(q[0], foot, q[2], 1.5, q[1] - 1.6 - foot, 1.5, "#aaaba6");
           }
-        } else along(b, pts, 2.2, -2.2, -0.25, 0, "#8b8781", { kind: "ballast", down: terrain });
+        } else {
+          const sides = high > 0.3 ? points.slice(i, i + 7).map(({ t, p }) => bed(p, junctions.at(n, t).u)) : null;
+          along(b, pts, sides?.map((s) => s[0]) ?? 2.2, sides?.map((s) => s[1]) ?? -2.2, -0.25, 0, "#8b8781", { kind: "ballast", down: terrain, wall: high > 0.9 ? ["plain", "#a9adb0"] : null });
+        }
       }
     }
     // ガードレールと転てつ機
@@ -329,19 +352,20 @@ export class Rails {
     this.dummy.rotation.order = "YXZ";
   }
 
-  /** 車両のモデル model を読み込んだら呼ぶ。route は、列車がどちらへ向かうかを知るために使う。 */
-  dress(model, route) {
-    this.e233 = new E233(this.world, model, this.paths, route);
-    return this.e233.materials;
+  /** 車両のモデル model を読み込んだら呼ぶ。route は、列車がどちらへ向かうかを知るために使う。e235 は、横須賀線の E235系のモデルか。 */
+  dress(model, route, e235) {
+    this.e233 ??= new E233(this.world, this.paths, route);
+    return this.e233.add(model, e235);
   }
 
-  /** (x, z) は自分の位置、sight は見える距離 (m)。 */
-  update({ x, z }, clock, sight = SIGHT) {
+  /** (x, z) は自分の位置、sight は見える距離 (m)。own は、自分が走っているので列車を出さない経路。 */
+  update({ x, z }, clock, sight = SIGHT, own = null) {
     for (const c of this.cells.values()) c.group.visible = Math.hypot(c.x - x, c.z - z) < sight + 300;
     for (const k of this.kinds.values()) k.count = 0;
     const { dummy, e233 } = this;
     e233?.begin();
     for (const p of this.paths) {
+      if (p === own) continue;
       const kind = this.kinds.get(p.kind), { pts } = p;
       const at = (s) => {
         let a = 0, b = pts.length - 1;

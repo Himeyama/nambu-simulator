@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>鉄道シミュレーター</title>
-<meta name="description" content="南武線の登戸〜川崎を、E233系の運転台から運転できるブラウザ用シミュレーターです。">
+<meta name="description" content="南武線の登戸〜川崎、京浜東北線の川崎〜鶴見、横須賀線の新川崎〜武蔵小杉を、運転台から運転できるブラウザ用シミュレーターです。">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:title" content="鉄道シミュレーター">
-<meta property="og:description" content="南武線の登戸〜川崎を、E233系の運転台から運転できるブラウザ用シミュレーターです。">
+<meta property="og:description" content="南武線の登戸〜川崎、京浜東北線の川崎〜鶴見、横須賀線の新川崎〜武蔵小杉を、運転台から運転できるブラウザ用シミュレーターです。">
 <meta property="og:url" content="https://1finity.s3.ap-south-1.amazonaws.com/static/nambu-line/index.html">
 <meta property="og:image" content="https://1finity.s3.ap-south-1.amazonaws.com/static/nambu-line/og-image.jpg">
 <meta property="og:image:width" content="1200">
@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="武蔵中原駅に停車中のE233系と運転台の計器">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app/style.css?v=42">
+<link rel="stylesheet" href="app/style.css?v=43">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -28,7 +28,7 @@
 <div id="loading" role="progressbar" aria-label="読み込み" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
   <div class="sheet">
     <strong>鉄道シミュレーター</strong>
-    <span>南武線　登戸 → 川崎</span>
+    <span>南武線・京浜東北線・横須賀線</span>
     <div class="track"><i></i></div>
     <div class="run"><b></b></div>
     <div class="state"><p>プログラムを受け取っています</p><output>0%</output></div>
@@ -63,6 +63,11 @@
   </button>
   <div id="mixer" class="popup" role="group" aria-label="音量の調整" hidden></div>
   <div id="menu-more" class="popup" role="group" aria-label="メニュー" hidden>
+    <div role="group" aria-label="路線">
+      <button data-line="nambu" aria-pressed="true">南武線</button>
+      <button data-line="keihin" aria-pressed="false">京浜東北線</button>
+      <button data-line="yokosuka" aria-pressed="false">横須賀線</button>
+    </div>
     <button data-way="1" aria-pressed="true">登戸 → 川崎</button>
     <button data-way="-1" aria-pressed="false">川崎 → 登戸</button>
     <button id="walk" aria-pressed="false">駅に降りて歩く</button>
@@ -153,6 +158,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   <div id="brief"></div>
 </section>
 
-<script id="main" type="module" src="app/main.js?v=42"></script>
+<script id="main" type="module" src="app/main.js?v=43"></script>
 </body>
 </html>

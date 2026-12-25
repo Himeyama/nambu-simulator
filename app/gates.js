@@ -9,12 +9,14 @@ const INSET = 0.5; // ホームの端から扉の中心まで
 const DOORS = [-7.41, -2.47, 2.47, 7.41], LEAD = [-7.41, -2.47, 2.47, 6], TAIL = [-6, -2.47, 2.47, 7.41];
 const HALF_DOOR = 0.65, SILL = 1.13, LINTEL = 2.98;
 const TYPES = { bar: { half: 1.35, post: 0.5 }, wall: { half: 1.05, post: -0.04 } };
-export const centers = (middle) => Array.from({ length: 6 }, (_, car) => (car === 0 ? TAIL : car === 5 ? LEAD : DOORS).map((d) => middle - 50 + car * 20 + d)).flat();
+/** 中心が middle の、cars 両の列車の扉の位置。 */
+export const centers = (middle, cars = 6) => Array.from({ length: cars }, (_, car) => (car === 0 ? TAIL : car === cars - 1 ? LEAD : DOORS).map((d) => middle - (cars - 1) * 10 + car * 20 + d)).flat();
 /** その面に止まる列車の中心（駅の中心から）。 */
 const stopOf = (station, spec) => (spec[0] === "down" ? station.down : 0);
 
-export function fixedDoors(b, station, spec, edge, inward, p) {
-  const { half, post } = TYPES[station.doors], places = centers(stopOf(station, spec)).filter((z) => z > p.from + 2 && z < p.to - 2);
+export function fixedDoors(b, station, spec, edge, inward, p, cars) {
+  if (!station.doors) return; // ホームドアの無い駅
+  const { half, post } = TYPES[station.doors], places = centers(stopOf(station, spec), cars).filter((z) => z > p.from + 2 && z < p.to - 2);
   const x = (z) => edge(z) + inward * INSET;
   const run = (from, to) => {
     if (to - from < 0.2) return;
@@ -72,9 +74,9 @@ export class Gates {
     const shapes = { bar: leaf("bar"), wall: leaf("wall") }, dummy = new THREE.Object3D();
     this.sets = [];
     for (const station of lines.stations) for (const p of station.platforms) for (const [spec, inward] of [[p.left, -1], [p.right, 1]]) {
-      if (typeof spec === "number") continue;
-      const { half } = TYPES[station.doors], mesh = new THREE.InstancedMesh(shapes[station.doors], this.material, 48), leaves = [];
-      for (const z of centers(stopOf(station, spec))) {
+      if (typeof spec === "number" || (lines.look && spec[0] === "within") || !station.doors) continue;
+      const { half } = TYPES[station.doors], mesh = new THREE.InstancedMesh(shapes[station.doors], this.material, lines.cars * 8), leaves = [];
+      for (const z of centers(stopOf(station, spec), lines.cars)) {
         if (z < p.from + 2 || z > p.to - 2) continue;
         const s = station.middle + z, d = lines.edge(spec, s) + inward * INSET, pose = route.at(s), angle = route.angle(s);
         for (const side of [-1, 1]) leaves.push({ x: pose.x + Math.cos(angle) * d, y: pose.h + TOP, z: pose.z - Math.sin(angle) * d, angle, side, half });

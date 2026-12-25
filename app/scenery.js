@@ -2,13 +2,13 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONTS, frontage } from "./fronts.js?v=42";
-import { SIGHT, SUN } from "./light.js?v=42";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=42";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=42";
-import { Turnouts } from "./turnouts.js?v=42";
-import { Skyline } from "./skyline.js?v=42";
-import { DEEP } from "./water.js?v=42";
+import { FRONTS, frontage } from "./fronts.js?v=43";
+import { SIGHT, SUN } from "./light.js?v=43";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=43";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=43";
+import { Turnouts } from "./turnouts.js?v=43";
+import { Skyline } from "./skyline.js?v=43";
+import { DEEP } from "./water.js?v=43";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -725,8 +725,8 @@ export const NAMES = {
 };
 export const SIGN = { width: 3.4, height: 0.92 };
 
-/** 駅名標。left と right は両隣の駅、forward は電車の進む側（"left" か "right"）。 */
-export function stationSign(name, left, right, forward) {
+/** 駅名標。left と right は両隣の駅、forward は電車の進む側（"left" か "right"）。look は、南武線でない路線の記号 mark・色 color・駅の名前 names。 */
+export function stationSign(name, left, right, forward, { mark = "JN", color: line = "#e6e02a", names = NAMES } = {}) {
   const canvas = document.createElement("canvas");
   canvas.width = 1360;
   canvas.height = 368;
@@ -738,19 +738,19 @@ export function stationSign(name, left, right, forward) {
   };
   const badge = (number, x, y, size) => {
     g.fillStyle = "#fff";
-    g.strokeStyle = "#e6e02a";
+    g.strokeStyle = line;
     g.lineWidth = size * 0.1;
     g.beginPath();
     g.roundRect(x, y, size, size, size * 0.12);
     g.fill();
     g.stroke();
-    write("JN", x + size / 2, y + size * 0.42, `bold ${size * 0.34}px ${latin}`);
+    write(mark, x + size / 2, y + size * 0.42, `bold ${size * 0.34}px ${latin}`);
     write(number, x + size / 2, y + size * 0.86, `bold ${size * 0.46}px ${latin}`);
   };
   rect(g, "#34383a", 0, 0, 1360, 368);
   rect(g, "#f3f4f1", 24, 40, 1312, 306);
 
-  const [number, kana, roman, chinese, korean] = NAMES[name];
+  const [number, kana, roman, chinese, korean] = names[name];
   g.font = `bold 92px ${gothic}`;
   const half = Math.min(420, g.measureText(name).width) / 2, middle = 680;
   badge(number, middle - half - 104, 60, 78);
@@ -767,14 +767,14 @@ export function stationSign(name, left, right, forward) {
   else if (forward === "right" && right) { g.moveTo(1316, (top + bottom) / 2); g.lineTo(1316 - tip, top); g.lineTo(24, top); g.lineTo(24, bottom); g.lineTo(1316 - tip, bottom); }
   else g.rect(24, top, 1312, bottom - top);
   g.fill();
-  rect(g, "#e6e02a", middle - 32, top, 64, bottom - top);
+  rect(g, line, middle - 32, top, 64, bottom - top);
   write(roman, middle, 318, `bold 40px ${latin}`, "center", 440);
   for (const [other, side] of [[left, -1], [right, 1]]) {
     if (!other) continue;
     const x = side < 0 ? 128 : 1232, align = side < 0 ? "left" : "right", ahead = (side < 0) === (forward === "left");
     write(other, x, 249, `bold ${ahead ? 50 : 42}px ${gothic}`, align, 330, "#fff");
-    write(NAMES[other][2], side < 0 ? 128 : 1232, 314, `34px ${latin}`, align, 320);
-    if (ahead) badge(NAMES[other][0], side < 0 ? 62 : 1248, 280, 48);
+    write(names[other][2], side < 0 ? 128 : 1232, 314, `34px ${latin}`, align, 320);
+    if (ahead) badge(names[other][0], side < 0 ? 62 : 1248, 280, 48);
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -782,7 +782,7 @@ export function stationSign(name, left, right, forward) {
   return new THREE.MeshBasicMaterial({ map }); // 中から光る看板なので、日陰でも明るい
 }
 
-function dispose(group) {
+export function dispose(group) {
   group.traverse((o) => o.geometry?.dispose());
   for (const material of group.userData.materials ?? []) {
     material.map.dispose();

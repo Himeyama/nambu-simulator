@@ -3,6 +3,20 @@
 const COARSE = 5; // なだらかな高さを求める格子の粗さ（元の格子の何倍か）
 const ELEVATED = 4; // これより高い高架橋は、地面の細かい起伏に合わせない (m)
 
+/** 運転する線路は、地面の細かい起伏で揺れないように、前後 25 m ほどで高さをならす。 */
+function even(flat) {
+  const REACH = 5, last = flat.length / 3 - 1;
+  for (let round = 0; round < 2; round++) {
+    const y = Array.from({ length: last + 1 }, (_, i) => flat[i * 3 + 1]);
+    y.forEach((_, i) => {
+      const r = Math.min(REACH, i, last - i);
+      let sum = 0;
+      for (let k = -r; k <= r; k++) sum += y[i + k];
+      flat[i * 3 + 1] = sum / (2 * r + 1);
+    });
+  }
+}
+
 export class Terrain {
   constructor(head, bytes) {
     const { nx, nz, unit } = head, count = nx * nz, steps = new Int16Array(bytes, 0, count);
@@ -95,9 +109,11 @@ export class Terrain {
       }
       return out;
     };
+    const tracks = layout.tracks.map(path);
+    for (const n of Object.values(layout.rides).flatMap(({ up, down }) => [up, down])) even(tracks[n]);
     const spot = ([x, y, z, ...rest]) => [x, this.lift(x, y, z), z, ...rest];
     return {
-      ...layout, tracks: layout.tracks.map(path), tail: path(layout.tail), paths: layout.paths.map((p) => ({ ...p, pts: path(p.pts) })),
+      ...layout, tracks, tail: path(layout.tail), paths: layout.paths.map((p) => ({ ...p, pts: p.track === undefined ? path(p.pts) : tracks[p.track] })), // 運転できる線路を走る列車は、その線路の番号を持つ
       platforms: layout.platforms.map(([y, ...ring]) => {
         let x = 0, z = 0;
         for (let i = 0; i < ring.length; i += 2) { x += (ring[i] * 2) / ring.length; z += (ring[i + 1] * 2) / ring.length; }

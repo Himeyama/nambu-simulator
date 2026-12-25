@@ -12,6 +12,20 @@ python -I scripts/fetch_city.py 元データ --list  # 大きさだけを見る�
 uv run --no-project --with numpy --with scipy --with pillow --with shapely --with mapbox-vector-tile --with mapbox-earcut python -I scripts/build_city.py 元データ app/data
 ```
 
+## 京浜東北線と横須賀線
+
+運転できる路線は `app/rides.js` に書く。線路は、整える前の `lines.json`（`git show 0def588:app/data/lines.json`）から作り、`app/data/lines.json` に `rides` として入れてある。
+
+```powershell
+uv run --no-project --with numpy python -I -X utf8 scripts/build_rides.py 整える前のlines.json app/data/lines.json
+```
+
+横須賀線の E235系 `e235-yokosuka.glb` は、南武線の車両から作る。`e233-nambu-6cars.glb` を変えたら作り直す。
+
+```powershell
+blender -b --factory-startup -P scripts/build_e235.py -- e233-nambu-6cars.glb e235-yokosuka.glb
+```
+
 ## 陰影の焼き直し
 
 陰影は Blender で計算して、ファイルに焼いてある。形を変えたら焼き直す。`pack_town.py` には numpy・scipy・pillow が要る。
@@ -53,7 +67,7 @@ aws s3 sync app "$to/app" @common --exclude '*' --include '*.js' --include '*.mj
 aws s3 sync app "$to/app" @common --exclude '*' --include '*.css' --content-type 'text/css; charset=utf-8'
 aws s3 sync app "$to/app" @common --exclude '*.js' --exclude '*.mjs' --exclude '*.css'
 aws s3 sync . $to @common --exclude '*' --include 'favicon.svg' --include 'og-image.jpg' --include 'train-nambu-v0.2.2.mp3'
-aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --content-type 'model/gltf-binary'
+aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --include 'e235-yokosuka.glb' --content-type 'model/gltf-binary'
 aws s3 sync models "$to/models" @common --exclude '*' --include 'ningen-web.vrm' --content-type 'model/gltf-binary'
 
 aws s3 sync . $to @common --exclude '*' --include 'index.html' --content-type 'text/html; charset=utf-8'

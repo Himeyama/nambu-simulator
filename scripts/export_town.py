@@ -64,6 +64,10 @@ EXPORT = r"""
     if (!built()) throw new Error(`station ${i}`);
     await send(`station_${i}`, soup(town.platforms.get(i)));
   }
+  for (const { key, x, z } of halts.list) { // 南武線でない路線の駅
+    while (halts.update({ x, z })) await pause();
+    await send(`station_${key.replace(" ", "_")}`, soup(town.platforms.get(key)));
+  }
   let k = 0;
   for (const cell of rails.cells.values()) { const list = soup(cell.group); if (list.length) await send(`rail_${k++}`, list); }
   k = 0;

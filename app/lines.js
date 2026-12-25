@@ -1,13 +1,14 @@
 // 上り線（横位置 0）に対する、下り線・側線の横位置。左が正。5 m ごとの値を補間する。
-import { STATIONS } from "./stations-data.js?v=42";
-import { lead } from "./turnouts.js?v=42";
+import { STATIONS } from "./stations-data.js?v=43";
+import { lead } from "./turnouts.js?v=43";
 
 export const SPREAD = 2.95; // 端の線路の中心から、架線柱や柵まで
 
 export class Lines {
-  constructor(data, stations) {
-    Object.assign(this, data);
-    this.stations = stations.map((t, i) => ({ ...t, i, ...STATIONS[t.name] }));
+  /** stations は [{ name, middle, at }]。ほかの路線の駅は、寸法 spec を持つ。cars は停まる電車の両数。 */
+  constructor(data, stations, cars = 6) {
+    Object.assign(this, data, { cars });
+    this.stations = stations.map((t, i) => ({ ...t, i, ...(t.spec ?? STATIONS[t.name]) }));
     this.extras = this.#tidy(data.extras);
     this.sidings = this.extras; // 実際に敷く側線。settle で整える
   }
@@ -17,6 +18,8 @@ export class Lines {
     return list[i] + (list[i + 1] - list[i]) * (k - i);
   }
   downAt(s) { return this.at(this.down, s); }
+  /** 下り線のレールの高さの、上り線との差。 */
+  riseAt(s) { return this.rise ? this.at(this.rise, s) : 0; }
 
   /** 側線 e の横位置。区間の外なら null。 */
   extraAt(e, s) {
@@ -140,6 +143,7 @@ export class Lines {
   edge(spec, s) {
     if (typeof spec === "number") return spec;
     const [kind, a, b] = spec;
+    if (kind === "within" && a === "down") return this.downAt(s) + b;
     if (kind === "within") return this.extras.reduce((n, e) => { const v = this.extraAt(e, s); return v !== null && Math.abs(v - a) < 2 ? Math.max(n, v + b) : n; }, a);
     return kind === "up" ? a : kind === "down" ? this.downAt(s) + a : this.nearest(s, a) + b;
   }

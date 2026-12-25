@@ -74,7 +74,7 @@ export class TownLight {
     this.maps = [make(THREE.RGBAFormat, THREE.UnsignedByteType, bright()), make(THREE.RGBAFormat, THREE.UnsignedByteType, glow), make(THREE.RedFormat, THREE.HalfFloatType, new Uint16Array(SIZE * SIZE).fill(THREE.DataUtils.toHalfFloat(FAR)))];
     this.uniforms = Object.assign(uniforms, { townSky: { value: this.maps[0] }, townGlow: { value: this.maps[1] }, townBase: { value: this.maps[2] } });
     this.at = new THREE.Vector2();
-    this.list = fetch(new URL("light/tiles.json?v=1", import.meta.url)).then((r) => { if (!r.ok) throw new Error(`tiles.json: ${r.status}`); return r.json(); })
+    this.list = fetch(new URL("light/tiles.json?v=2", import.meta.url)).then((r) => { if (!r.ok) throw new Error(`tiles.json: ${r.status}`); return r.json(); })
       .then((names) => { this.tiles = new Set(names); }).catch((error) => { console.error(error); }); // 読めなければ、焼いた明るさなしで描く
     const count = PIXELS * PIXELS;
     this.blank = [new Uint8Array(count * 4).fill(255), new Uint8Array(count * 4).map((_, i) => (i % 4 < 2 ? 0 : 255)), new Uint16Array(count).fill(THREE.DataUtils.toHalfFloat(FAR))];
@@ -92,7 +92,7 @@ export class TownLight {
   }
 
   async #load(a, c, slot) {
-    const name = `${a}_${c}`, data = await pixels(new URL(`light/${name}.webp?v=1`, import.meta.url));
+    const name = `${a}_${c}`, data = await pixels(new URL(`light/${name}.webp?v=2`, import.meta.url));
     if (this.slots[slot]?.name !== name) return; // 読んでいる間に、遠くへ移った
     const sky = new Uint8Array(PIXELS * PIXELS * 4), glow = new Uint8Array(PIXELS * PIXELS * 4), base = new Uint16Array(PIXELS * PIXELS), step = TILE / PIXELS, WIDE = PIXELS * 3;
     for (let k = 0, n = 0; k < PIXELS; k++) for (let i = 0; i < PIXELS; i++, n++) {

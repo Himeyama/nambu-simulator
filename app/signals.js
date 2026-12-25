@@ -2,8 +2,9 @@
 // 1区間に1本しか入れない。前の区間に列車がいれば赤、その手前は黄、さらに手前は緑になる。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { beside } from "./clear.js?v=43";
 
-const LENGTH = 120, BLOCK = 620, SHOWN = 1000;
+const HALF = 60, BLOCK = 620, SHOWN = 1000;
 const COLORS = { green: "#19e08a", yellow: "#ffb01c", red: "#ff2a1c" };
 const ORDER = ["green", "yellow", "red"]; // 上から
 
@@ -47,7 +48,8 @@ function glow() {
 }
 
 export class Signals {
-  constructor(world, route, lines) {
+  /** clear を渡すと、ほかの路線の線路に当たる所にも立てない。 */
+  constructor(world, route, lines, clear = null) {
     const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide });
     this.dark = new THREE.MeshStandardMaterial({ color: "#1c2022", roughness: 0.25 });
     this.materials = [metal, this.dark];
@@ -70,22 +72,23 @@ export class Signals {
           if (lines.stations.some((t) => t.platforms.some((p) => s > t.middle + p.from - 2 && s < t.middle + p.to + 2 && d < lines.edge(p.left, s) + 0.5 && d > lines.edge(p.right, s) - 0.5))) continue;
           const others = [0, lines.downAt(s), ...lines.sidings.map((e) => (e.low ? null : lines.extraAt(e, s))).filter((v) => v !== null)];
           if (others.some((v) => Math.abs(v - d) < 2.05)) continue;
+          if (clear) { const p = beside(route, s, d); if (clear.hit(p.x, p.z, p.h - 0.5, p.h + 5, 2.05)) continue; }
           return s;
         }
         return null;
       };
-      const marks = [];
+      const marks = [], before = 150 + lines.cars * 10; // 場内信号から駅の中心まで (m)
       const stations = way > 0 ? lines.stations : [...lines.stations].reverse();
       const reach = (t) => Math.max(...t.platforms.filter((p) => [p.left, p.right].some((e) => e[0] === own)).map((p) => (way > 0 ? p.to : -p.from)));
       stations.forEach((t, i) => {
-        const home = stand(t.middle - way * 210);
+        const home = stand(t.middle - way * before);
         if (home !== null) marks.push({ s: home, kind: "場内" });
         const next = stations[i + 1];
         if (!next) return;
         const start = stand(t.middle + way * (Math.max(reach(t), 72) + 10), 3);
         if (start === null) return;
         marks.push({ s: start, kind: "出発" });
-        const end = next.middle - way * 210, n = Math.round(Math.abs(end - start) / BLOCK);
+        const end = next.middle - way * before, n = Math.round(Math.abs(end - start) / BLOCK);
         for (let k = 1; k < n; k++) {
           const s = stand(start + ((end - start) * k) / n);
           if (s !== null) marks.push({ s, kind: "閉塞" });
@@ -107,7 +110,7 @@ export class Signals {
         const sprite = new THREE.Sprite(this.halo.green);
         sprite.position.set(0, HEAD, -0.3);
         group.add(sprite);
-        group.position.set(p.x + Math.cos(a) * d, p.h, p.z - Math.sin(a) * d);
+        group.position.set(p.x + Math.cos(a) * d, p.h + (way > 0 ? 0 : lines.riseAt(mark.s)), p.z - Math.sin(a) * d);
         group.rotation.y = a + (way > 0 ? 0 : Math.PI);
         group.visible = false;
         world.add(group);
@@ -116,14 +119,14 @@ export class Signals {
     }
   }
 
-  /** trains: [{ center, way }]（自分も含む） */
+  /** trains: [{ center, way, half }]（自分も含む）。half は編成の長さの半分 */
   update(position, trains) {
     for (const way of [1, -1]) {
       const row = this.list.filter((q) => q.way === way);
       let ahead = "green";
       for (let i = row.length - 1; i >= 0; i--) {
         const q = row[i], low = Math.min(q.s, q.end), high = Math.max(q.s, q.end);
-        const taken = trains.some((t) => t.way === way && t.center + LENGTH / 2 > low && t.center - LENGTH / 2 < high);
+        const taken = trains.some((t) => t.way === way && t.center + (t.half ?? HALF) > low && t.center - (t.half ?? HALF) < high);
         const aspect = taken ? "red" : ahead === "red" ? "yellow" : "green";
         ahead = aspect;
         if (aspect !== q.aspect) {

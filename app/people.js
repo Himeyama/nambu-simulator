@@ -2,8 +2,9 @@
 // 形は x = 左右、y = 上、z = 前。足元が原点。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { centers } from "./gates.js?v=42";
-import { seeded } from "./site.js?v=42";
+import { beside } from "./clear.js?v=43";
+import { centers } from "./gates.js?v=43";
+import { seeded } from "./site.js?v=43";
 
 const TOP = 1.1, GROUND = -0.6; // ホームの高さと、地面の高さ
 const SHOWN = 280, NEAR = 45; // 描く距離と、細かい形にする距離 (m)
@@ -148,19 +149,19 @@ export class People {
   }
 
   /** 駅のホームで待つ人。扉の両脇に並び、残りはホームに散らばる。 */
-  #platform(station) {
-    const { lines, clear, route } = this.site, rng = seeded(100 + station.i), out = [];
+  #platform(station, { lines, route } = this.site) {
+    const rng = seeded(100 + station.i + lines.cars), out = [];
     const isTrack = (spec) => typeof spec !== "number" && spec[0] !== "within";
     const faces = station.platforms.flatMap((p) => [[p.left, -1], [p.right, 1]].filter(([spec]) => isTrack(spec)).map(([spec, inward]) => ({ p, spec, inward })));
     for (const { p, spec, inward } of faces) {
-      const doors = centers(spec[0] === "down" ? station.down : 0).filter((z) => z > p.from + 3 && z < p.to - 3), goal = Math.round(CROWD[station.name] / faces.length), rows = goal > 20 ? 3 : 2;
+      const doors = centers(spec[0] === "down" ? station.down : 0, lines.cars).filter((z) => z > p.from + 3 && z < p.to - 3), goal = Math.round((station.crowd ?? CROWD[station.name]) / faces.length), rows = goal > 20 ? 3 : 2;
       let count = 0;
       for (let tries = 0; count < goal && tries < goal * 12; tries++) {
         const queue = doors.length && rng() < 0.75, row = Math.floor(rng() ** 1.6 * rows);
         const z = queue ? doors[Math.floor(rng() * doors.length)] + (rng() < 0.5 ? -1 : 1) * 0.72 + (rng() - 0.5) * 0.16 : p.from + 3 + rng() * (p.to - p.from - 6), s = station.middle + z;
         const edge = lines.edge(spec, s), d = edge + inward * (queue ? 1.68 + row * 0.72 + rng() * 0.12 : 1.6 + rng() * 5);
-        if (!this.#open(station, p, z, d) || out.some((o) => Math.hypot(o.s - s, o.d - d) < 0.58)) continue;
-        const { x, z: wz, h } = clear.at(s, d), track = route.angle(s) - inward * (Math.PI / 2); // 線路を向く
+        if (!this.#open(lines, station, p, z, d) || out.some((o) => Math.hypot(o.s - s, o.d - d) < 0.58)) continue;
+        const { x, z: wz, h } = beside(route, s, d), track = route.angle(s) - inward * (Math.PI / 2); // 線路を向く
         out.push({ ...this.#one(rng, x, h + TOP, wz, track + (queue ? (rng() - 0.5) * 0.5 : (rng() - 0.5) * 4)), s, d });
         count++;
       }
@@ -169,8 +170,8 @@ export class People {
   }
 
   /** ホーム p の (z, d) に立てるか。寸法は stations.js の組み立てと同じ。 */
-  #open(station, p, z, d) {
-    const s = station.middle + z, { lines } = this.site, l = lines.edge(p.left, s), r = lines.edge(p.right, s), wide = l - r;
+  #open(lines, station, p, z, d) {
+    const s = station.middle + z, l = lines.edge(p.left, s), r = lines.edge(p.right, s), wide = l - r;
     const track = [p.left, p.right].map((spec) => typeof spec !== "number" && spec[0] !== "within"), island = track[0] && track[1];
     if (d > l - (track[0] ? 1.55 : 0.5) || d < r + (track[1] ? 1.55 : 0.5) || z < p.from + 1.5 || z > p.to - 1.5) return false;
     const spine = island ? (l + r) / 2 : track[0] ? r + 1.1 : l - 1.1; // 柱・ベンチ・自動販売機の列
@@ -231,7 +232,8 @@ export class People {
   /** (x, z) は自分の位置。platforms は、いま組み上がっている駅（番号 → 物）。 */
   update({ x, z }, platforms) {
     for (const [i, group] of platforms) if (!group.userData.later && !this.lists.has(i)) {
-      this.lists.set(i, this.#station(this.site.lines.stations[i], group));
+      const { halt } = group.userData; // 南武線でない路線の駅では、ホームの人だけを置く
+      this.lists.set(i, halt ? apartFrom(group, this.#platform(halt.station, halt.ride)) : this.#station(this.site.lines.stations[i], group));
       this.last = null;
     }
     if (this.last && Math.hypot(this.last.x - x, this.last.z - z) < 10) return;

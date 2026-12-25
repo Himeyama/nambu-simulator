@@ -36,6 +36,11 @@ button:focus-visible, #lever:focus-visible { outline: 2px solid var(--yellow); o
 .popup { position: absolute; top: calc(100% + 6px); right: 0; width: min(290px, calc(100vw - 24px)); max-height: calc(100dvh - 110px); overflow: auto; padding: 12px 14px; background: #101416f2; border-radius: 8px; font-size: 13px; }
 #menu-more { width: 190px; padding: 6px; }
 #menu-more:not([hidden]) { display: grid; gap: 4px; }
+#menu-more [role=group] { display: grid; gap: 4px; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid #ffffff2e; }
+#views #menu-more [data-line] { border-left: 5px solid var(--line); }
+#views #menu-more [data-line=nambu] { --line: #ffd400; }
+#views #menu-more [data-line=keihin] { --line: #00a7e3; }
+#views #menu-more [data-line=yokosuka] { --line: #1f5aa8; }
 #views #menu-more button { padding: 11px 12px; text-align: left; }
 #views #more { display: grid; place-items: center; padding: 6px 10px; }
 #views #more.auto { background: var(--yellow); color: #1c1a10; }

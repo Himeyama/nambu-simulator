@@ -1,5 +1,6 @@
 // 線路の左に立つ制限速度の標識。上り線と下り線の、それぞれの向きに立てる。各駅を出た先と、駅間が長い所では約 900 m ごとに置く。
 import * as THREE from "three";
+import { beside } from "./clear.js?v=43";
 
 const SIDE = 2.5; // 線路の中心からの横位置（左が正）
 const SIZE = 0.9; // 板の一辺 (m)
@@ -51,8 +52,8 @@ export class Signs {
     const front = new THREE.PlaneGeometry(SIZE, SIZE).translate(0, BOTTOM + SIZE / 2, 0.025);
     const post = new THREE.CylinderGeometry(0.04, 0.04, BOTTOM + SIZE + 0.5, 10).translate(0, (BOTTOM + SIZE - 0.7) / 2, -0.06);
     this.list = [1, -1].flatMap((way) => places(lines.stations, route.crossings, way).map((s) => [s, way])).flatMap(([s, way]) => {
-      const { h } = route.at(s), angle = route.angle(s), d = way > 0 ? SIDE : lines.downAt(s) - SIDE, { x, z } = clear.at(s, d);
-      if (way < 0 && clear.hit(x, z, h - 0.4, h + BOTTOM + SIZE, 1.9)) return []; // 隣の線路にかかる所
+      const { h } = route.at(s), angle = route.angle(s), d = way > 0 ? SIDE : lines.downAt(s) - SIDE, { x, z } = beside(route, s, d);
+      if ((way < 0 || lines.look) && clear.hit(x, z, h - 0.4, h + BOTTOM + SIZE, 1.9)) return []; // 隣の線路にかかる所
       const group = new THREE.Group();
       for (const [geometry, material] of [[plate, metal], [front, board], [post, metal]]) {
         const mesh = new THREE.Mesh(geometry, material);
@@ -60,7 +61,7 @@ export class Signs {
         mesh.receiveShadow = true;
         group.add(mesh);
       }
-      group.position.set(x, h, z);
+      group.position.set(x, h + (way > 0 ? 0 : lines.riseAt(s)), z);
       group.rotation.y = angle + (way > 0 ? Math.PI : 0); // 近づいてくる電車に表を向ける
       world.add(group);
       return [{ s, group }];

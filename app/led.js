@@ -25,12 +25,33 @@ const GLYPHS = {
 };
 const GREEN = "#00ff00", ORANGE = "#ff8800";
 
+/** 字形の無い字は、フォントで小さく描いた絵から作る。 */
+function glyph(key) {
+  if (GLYPHS[key]) return GLYPHS[key];
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  Object.assign(g, { font: '60px "BIZ UDGothic", "Yu Gothic", sans-serif', textAlign: "center", textBaseline: "middle", fillStyle: "#fff" });
+  g.fillText(key, 32, 33);
+  const { data } = g.getImageData(0, 0, 64, 64), rows = [];
+  for (let y = 0; y < 16; y++) {
+    let bits = 0;
+    for (let x = 0; x < 16; x++) {
+      let ink = 0;
+      for (let k = 0; k < 16; k++) ink += data[((y * 4 + (k >> 2)) * 64 + x * 4 + (k & 3)) * 4 + 3];
+      bits = bits * 2 + (ink > 16 * 255 * 0.42 ? 1 : 0);
+    }
+    rows.push(bits);
+  }
+  return (GLYPHS[key] = rows);
+}
+
 /** 点灯する LED を [列, 行, 色] で返す。 */
 function lit(first) {
   const out = [];
   const write = (text, column, line, color) => {
     for (let i = 0; i < text.length;) {
-      const key = GLYPHS[text.slice(i, i + 4)] ? text.slice(i, i + 4) : text[i], rows = GLYPHS[key];
+      const key = GLYPHS[text.slice(i, i + 4)] ? text.slice(i, i + 4) : text[i], rows = glyph(key);
       const wide = key.length === 4 ? 32 : 16, step = key === ":" ? COLON : /[0-9 ]/.test(key) ? HALF : wide;
       rows?.forEach((bits, y) => { for (let x = 0; x < step; x++) if (Math.floor(bits / 2 ** (wide - 1 - x)) % 2) out.push([column + x, line * 16 + y, color]); });
       column += step;
@@ -39,7 +60,7 @@ function lit(first) {
     return column;
   };
   first.forEach(([kind, time, to], line) => {
-    const type = kind === "快速" ? "快速　　" : "各駅停車", place = to.length === 2 ? `${to[0]}　${to[1]}` : to;
+    const type = kind === "各停" ? "各駅停車" : `${kind}　　`, place = to.length === 2 ? `${to[0]}　${to[1]}` : to;
     write(place, write(type + time.padStart(5), 0, line, GREEN), line, ORANGE);
   });
   return out;

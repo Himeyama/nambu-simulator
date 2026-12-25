@@ -2,7 +2,7 @@
 // データは scripts/build_city.py で作る。読み込みは走り出してから始めるので、起動の時間は変わらない。
 // 建物は大きい順に並んでいて、遠い区画では、画面で見えない小さい建物を省く。
 import * as THREE from "three";
-import { NOISE } from "./surface.js?v=42";
+import { NOISE } from "./surface.js?v=43";
 
 const GROUND = -0.6, KERB = 0.25;
 const MOST = 8; // 同時に読む区画の数
@@ -73,7 +73,7 @@ async function open(name) {
 const unzip = async (name) => new Response((await open(name)).body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 
 export class City {
-  /** waters は、川と同じ描き方の材質 (water.js の looks)。taken(x, z) は、建物を置かない所か。 */
+  /** waters は、川と同じ描き方の材質 (water.js の looks)。taken(x, z, corners) は、建物を置かない所か。corners は、建物の角 [x, z] の並び。 */
   constructor(world, terrain, waters, taken) {
     Object.assign(this, { world, terrain, waters, taken, tiles: new Map(), names: null, busy: 0, count: 0 });
     this.material = material();
@@ -150,7 +150,7 @@ export class City {
         area += p[0] * q[1] - q[0] * p[1];
         if ((q[0] - p[0]) * (s[1] - q[1]) - (q[1] - p[1]) * (s[0] - q[0]) > 0) turns++; // へこんだ角
       }
-      if (!this.taken(entry.x + ring[0][0] / 10, entry.z + ring[0][1] / 10)) {
+      if (!this.taken(entry.x + ring[0][0] / 10, entry.z + ring[0][1] / 10, () => ring.map(([px, pz]) => [entry.x + px / 10, entry.z + pz / 10]))) {
         const luck = Math.abs(Math.imul(ring[0][0] * 73 + ring[0][1] * 179 + tall, 2654435761)) >>> 3, first = position.length / 4, base = bases[b] + GROUND * 10;
         const peak = kind === 0 && !turns && count <= 8 && tall < 110 && area > -4000 ? PEAK * 10 : 0, top = tall - peak;
         const [wall, roof] = PLACE.map((table) => table[kind][(luck >> (table === PLACE[0] ? 0 : 5)) % table[kind].length]), tone = kind * 32 + ((luck >> 9) & 31);

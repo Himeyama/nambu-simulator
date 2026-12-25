@@ -1,5 +1,5 @@
 // 自分の電車の車内。歩ける所・座席・つり革の位置を、車両モデルに合わせて持つ。
-// 位置は車両ごとの座標（x = 横、y = レールからの高さ、z = 前後）で表す。1・6号車は、z の正の端が運転台。
+// 位置は車両ごとの座標（x = 横、y = レールからの高さ、z = 前後）で表す。両端の車両は、z の正の端が運転台。
 import * as THREE from "three";
 
 export const FLOOR = 1.13; // 床の高さ (m)
@@ -17,8 +17,8 @@ const matrix = new THREE.Matrix4(), inverse = new THREE.Matrix4(), axis = new TH
 export class Cabin {
   /** cars は [{ node }]、open() は開いているドアの側（列車の向きで見た 1 か -1）。閉まっていれば 0。 */
   constructor(world, cars, open) { Object.assign(this, { world, cars, open }); }
-  get ready() { return this.cars.length === 6; }
-  plan(car) { return car === 0 || car === 5 ? LEAD : PLAIN; }
+  get ready() { return this.cars.length > 0; }
+  plan(car) { return car === 0 || car === this.cars.length - 1 ? LEAD : PLAIN; }
 
   /** 車両 car の座標から、地図の座標への変換。 */
   #matrix(car) {

@@ -1,9 +1,9 @@
 // 駅に降りて街を歩くモード。WASD で歩き、Shift で走り、スペースで跳ぶ。マウスで見回す。
 // 位置は地図の座標（街を入れるグループ world の中の座標）で持つ。向き yaw は 0 が +z、左へ回ると増える。
 import * as THREE from "three";
-import { loadAvatar } from "./avatar.js?v=42";
-import { FLOOR, RING, SEAT } from "./cabin.js?v=42";
-import { Solid } from "./solid.js?v=42";
+import { loadAvatar } from "./avatar.js?v=43";
+import { FLOOR, RING, SEAT } from "./cabin.js?v=43";
+import { Solid } from "./solid.js?v=43";
 
 const GRAVITY = 9.80665; // 地球の標準重力 (m/s²)
 const LEAP = 2.97; // 踏み切る速さ (m/s)。人の垂直跳びと同じ、約 45 cm の高さになる

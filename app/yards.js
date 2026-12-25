@@ -1,7 +1,7 @@
 // 建物の敷地。建物の周りの地面をコンクリート・砂利・土などに塗り分け、線路に近い家には塀や生け垣を付ける。
 // 近くの区画だけを作り、離れたら片づける。塀は、道路・線路・ホーム・川・ほかの建物にかかる所には立てない。
 import * as THREE from "three";
-import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=42";
+import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=43";
 
 const GROUND = -0.6;
 const CHUNK = 50; // buildings.json の1区画の長さ (m)

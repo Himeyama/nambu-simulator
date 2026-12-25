@@ -1,7 +1,7 @@
 // 南武線のほかの列車。すれ違う向きは時刻表どおりに走り、自分と同じ向きは、前を1本走る。
 import * as THREE from "three";
-import { doorways } from "./gates.js?v=42";
-import { Journey } from "./motion.js?v=42";
+import { doorways } from "./gates.js?v=43";
+import { Journey } from "./motion.js?v=43";
 
 const HALF = 60;
 const SHOWN = 950;
@@ -46,6 +46,17 @@ export function endLamps(root) {
   const PAIRS = { headlight: "headlight_off", headlight_off: "headlight", taillight: "taillight_on", taillight_on: "taillight" }, found = {}, list = [];
   root.traverse((o) => { if (o.isMesh && PAIRS[o.material.name]) { found[o.material.name] = o.material; list.push([o, o.material.name]); } });
   return (way) => { for (const [mesh, name] of list) mesh.material = found[way > 0 ? name : PAIRS[name]] ?? mesh.material; };
+}
+
+/** 6両の車両モデル model から、中間車を増やして count 両の編成を作る。change は、材質を替える関数。 */
+export function consist(model, count, change) {
+  const root = new THREE.Group();
+  for (let i = 0; i < count; i++) {
+    const node = model.getObjectByName(`Car${i === 0 ? 1 : i === count - 1 ? 6 : 2 + ((i - 1) % 4)}`).clone();
+    node.traverse((o) => { if (o.isMesh) o.material = change(o.material); });
+    root.add(node);
+  }
+  return root;
 }
 
 /** 6両編成1本。自分の電車と同じ形を使い回す。 */

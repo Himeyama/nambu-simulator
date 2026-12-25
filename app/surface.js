@@ -109,16 +109,24 @@ export const ballast = () => detail(new THREE.MeshStandardMaterial({ vertexColor
     uniform sampler2D stones_, slant_;
     uniform mat3 normalMatrix;
     float swap_(vec2 at) { return smoothstep(0.42, 0.58, noise(at * 0.7)); }
+    /** 模様を貼る座標。盛土の縁の立った面では、縦に伸びないように、高さも使う。 */
+    vec3 lay_(vec3 p) {
+      vec3 w = abs(cross(dFdx(p), dFdy(p)));
+      return w.y * 1.2 > max(w.x, w.z) ? vec3(p.xz, 1.0) : vec3(w.x > w.z ? p.z : p.x, p.y, 0.0);
+    }
     vec2 other_(vec2 at) { return vec2(at.x * 0.8 - at.y * 0.6, at.x * 0.6 + at.y * 0.8) / 2.9; }`,
   paint: `
-    vec3 stone = mix(texture2D(stones_, local.xz / 2.5).rgb, texture2D(stones_, other_(local.xz)).rgb, swap_(local.xz));
-    float rust = noise(local.xz * 0.5);
+    vec2 at = lay_(local).xy;
+    vec3 stone = mix(texture2D(stones_, at / 2.5).rgb, texture2D(stones_, other_(at)).rgb, swap_(at));
+    float rust = noise(at * 0.5);
     diffuseColor.rgb *= stone * 5.4 * mix(vec3(1.0), vec3(0.94, 0.86, 0.79), rust * 0.6);`,
   bump: `
-    vec3 slant = texture2D(slant_, local.xz / 2.5).xyz * 2.0 - 1.0, turned = texture2D(slant_, other_(local.xz)).xyz * 2.0 - 1.0;
+    vec3 lay = lay_(local);
+    vec2 at = lay.xy;
+    vec3 slant = texture2D(slant_, at / 2.5).xyz * 2.0 - 1.0, turned = texture2D(slant_, other_(at)).xyz * 2.0 - 1.0;
     turned.xy = vec2(turned.x * 0.8 + turned.y * 0.6, turned.y * 0.8 - turned.x * 0.6); // 回して貼った分を戻す
-    slant = mix(slant, turned, swap_(local.xz));
-    float keep = smoothstep(40.0, 8.0, vViewPosition.z) * 0.8;
+    slant = mix(slant, turned, swap_(at));
+    float keep = smoothstep(40.0, 8.0, vViewPosition.z) * 0.8 * lay.z;
     normal = normalize(mix(normal, normalize(normalMatrix * vec3(slant.x, slant.z, slant.y)), keep));`,
 });
 
