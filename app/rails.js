@@ -1,13 +1,15 @@
 // 南武線と並んだり交わったりする、ほかの路線。線路・高架橋・ホームと、その上を走る列車。
-// 車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
+// 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
+// ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=33";
-import { Journey } from "./motion.js?v=33";
-import { DEEP } from "./water.js?v=33";
-import { SIGHT } from "./light.js?v=33";
-import { Junctions } from "./turnouts.js?v=33";
+import { Builder } from "./scenery.js?v=34";
+import { E233 } from "./e233.js?v=34";
+import { Journey } from "./motion.js?v=34";
+import { DEEP } from "./water.js?v=34";
+import { SIGHT } from "./light.js?v=34";
+import { Junctions } from "./turnouts.js?v=34";
 
-const GROUND = -0.6, CELL = 400, SHOWN = SIGHT + 300; // かすんで見えなくなる所まで描く
+const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
 
 /** 折れ線に沿う帯。横位置 left〜right、高さ y〜y+h（線路の高さから）。down に地形を渡すと、下の端を地面に付ける。left・right は点ごとの値の並びでもよく、null の所には作らない。run は、絵の始まりの位置。 */
@@ -315,15 +317,23 @@ export class Rails {
       const journey = new Journey(stops, { top: p.kmh / 3.6, rate: 0.8 });
       return { ...p, pts, length: s, journey, shift: (n * 137.5) % p.every };
     });
+    this.world = world;
     this.dummy = new THREE.Object3D();
     this.dummy.rotation.order = "YXZ";
   }
 
-  /** (x, z) は自分の位置。 */
-  update({ x, z }, clock) {
-    for (const c of this.cells.values()) c.group.visible = Math.hypot(c.x - x, c.z - z) < SHOWN;
+  /** 車両のモデル model を読み込んだら呼ぶ。route は、列車がどちらへ向かうかを知るために使う。 */
+  dress(model, route) {
+    this.e233 = new E233(this.world, model, this.paths, route);
+    return this.e233.materials;
+  }
+
+  /** (x, z) は自分の位置、sight は見える距離 (m)。 */
+  update({ x, z }, clock, sight = SIGHT) {
+    for (const c of this.cells.values()) c.group.visible = Math.hypot(c.x - x, c.z - z) < sight + 300;
     for (const k of this.kinds.values()) k.count = 0;
-    const { dummy } = this;
+    const { dummy, e233 } = this;
+    e233?.begin();
     for (const p of this.paths) {
       const kind = this.kinds.get(p.kind), { pts } = p;
       const at = (s) => {
@@ -346,10 +356,12 @@ export class Rails {
           dummy.rotation.set(flip ? pitch : -pitch, Math.atan2(f[0] - r[0], f[2] - r[2]) + (flip ? Math.PI : 0), 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
+          if (e233?.put(p, i, dummy.matrix, Math.hypot(cx - x, cz - z))) continue;
           kind.mesh.setMatrixAt(kind.count++, dummy.matrix);
         }
       }
     }
+    e233?.end();
     for (const k of this.kinds.values()) {
       k.mesh.count = k.count;
       k.mesh.visible = k.count > 0;

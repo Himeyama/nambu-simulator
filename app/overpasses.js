@@ -1,13 +1,13 @@
 // 線路をまたぐ、高架の大きな道路。東名高速・第三京浜・厚木街道・府中街道バイパス。
 // 形は data/overpasses.json（scripts の外で OpenStreetMap から作った、路面の中心線と標高）による。車は cars.js が走らせる。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=33";
-import { MATERIALS, Builder } from "./scenery.js?v=33";
-import { DEEP } from "./water.js?v=33";
+import { SIGHT } from "./light.js?v=34";
+import { MATERIALS, Builder } from "./scenery.js?v=34";
+import { DEEP } from "./water.js?v=34";
 
 const GROUND = -0.6;
 const CELL = 24; // 路面を探す区画の大きさ (m)
-const BLOCK = 500, SHOWN = SIGHT + 350; // まとめて描く区画の大きさと、描く距離 (m)
+const BLOCK = 500; // まとめて描く区画の大きさ (m)
 const DEPTH = 1.1; // 路面から、けたの下の面まで (m)
 const SPAN = 30; // 橋脚の間隔 (m)
 const DASH = 20; // 白線の絵1枚分の長さ (m)
@@ -198,7 +198,7 @@ export class Overpasses {
   }
 
   /** (x, z) から見える区画だけを描く。 */
-  update({ x, z }) {
-    for (const { x: a, z: c, group } of this.blocks.values()) group.visible = Math.hypot(a - x, c - z) < SHOWN;
+  update({ x, z }, sight = SIGHT) {
+    for (const { x: a, z: c, group } of this.blocks.values()) group.visible = Math.hypot(a - x, c - z) < sight + 350;
   }
 }

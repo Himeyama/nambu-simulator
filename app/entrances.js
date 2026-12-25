@@ -1,8 +1,8 @@
 // 駅の入口。地上の駅舎の開口と改札、橋上駅舎や高架駅の出入口、駅名の看板。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。形は駅前から見た姿をもとにし、寸法は推定。
 import * as THREE from "three";
-import { STEEL, flight } from "./plaza.js?v=33";
-import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=33";
+import { STEEL, flight } from "./plaza.js?v=34";
+import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=34";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08, CEIL = GROUND + 3.1;
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', GLASS = "#4c5d67", LIGHT = "#f3f1ea";
@@ -14,7 +14,7 @@ const nameSign = (name, wide) => panel(Math.round(160 * wide), 160, (g, w, h) =>
 });
 
 /** 入口の奥に見える、明るいコンコースの絵。改札機が並ぶ。 */
-const concourse = (ratio) => panel(Math.round(384 * ratio), 384, (g, w, h) => {
+export const concourse = (ratio) => panel(Math.round(384 * ratio), 384, (g, w, h) => {
   const x0 = w * 0.16, x1 = w * 0.84, y0 = h * 0.24, y1 = h * 0.72;
   const quad = (fill, ...p) => { g.fillStyle = fill; g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); };
   quad("#d9d8d0", [0, 0], [w, 0], [x1, y0], [x0, y0]);
@@ -91,8 +91,8 @@ export function groundHouse(b, hang, name, h) {
   box(-deep + 0.05, 0, CEIL - 0.03, CEIL, o0, o1, LIGHT);
   for (let i = 0; i <= posts; i++) { const z = o0 + 0.2 + ((o1 - o0 - 0.4) * i) / posts; box(-deep + 0.1, -deep + 0.34, GROUND, CEIL, z - 0.12, z + 0.12, "#efe8d6"); }
   const wide = Math.min(o1 - o0 - 0.4, 5.6), middle = (o0 + o1) / 2;
-  if (h.gable) hang(nameSign(name, 4.2), 4.4, 0.8, (d0 + d1) / 2, roof + 0.55, a - 0.66, [0, -1]); // 三角の壁に付ける
-  else nameplate(hang, name, at(-0.02), Math.max(CEIL + 0.9, Math.min(roof - 0.6, CEIL + 1.2)), middle, out, wide);
+  if (h.gable && !h.sign) hang(nameSign(name, 4.2), 4.4, 0.8, (d0 + d1) / 2, roof + 0.55, a - 0.66, [0, -1]); // 三角の壁に付ける
+  else if (!h.gable) nameplate(hang, name, at(-0.02), Math.max(CEIL + 0.9, Math.min(roof - 0.6, CEIL + 1.2)), middle, out, wide);
 
   // 改札口。改札機の列は開口の奥
   const [g0, g1] = h.gate, gates = (n, place) => { for (let i = 0; i <= n; i++) place(i / n); };

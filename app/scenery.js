@@ -2,12 +2,13 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONTS, frontage } from "./fronts.js?v=33";
-import { SIGHT, SUN } from "./light.js?v=33";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=33";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=33";
-import { Turnouts } from "./turnouts.js?v=33";
-import { DEEP } from "./water.js?v=33";
+import { FRONTS, frontage } from "./fronts.js?v=34";
+import { SIGHT, SUN } from "./light.js?v=34";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=34";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=34";
+import { Turnouts } from "./turnouts.js?v=34";
+import { Skyline } from "./skyline.js?v=34";
+import { DEEP } from "./water.js?v=34";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -813,6 +814,7 @@ export class Town {
     Object.assign(this, { world, route, buildings, lines, clear, water, terrain, roofs, overpasses, stations: lines.stations, land, buildStation, gaps: route.gaps, chunks: new Map(), platforms: new Map() });
     this.crossings = crossings.list; // 踏切の距離程 s と、道の幅 span
     this.turnouts = new Turnouts(lines);
+    this.skyline = new Skyline(world, this, CHUNK); // 細かく作る範囲の外側の街
     this.real = this.made = 0;
     this.minutes = 600; // いまの時刻（0 時からの分）。発車標に使う
     this.seen = new Set();
@@ -849,7 +851,7 @@ export class Town {
   }
 
   /** 距離程 position の前後だけを残し、足りない区画を作る。behind は、後ろへ描く距離 (m)。 */
-  update(position, budget = 1, behind = BEHIND) {
+  update(position, budget = 1, behind = BEHIND, sight = SIGHT) {
     const first = Math.floor((position - behind) / CHUNK);
     const last = Math.floor((position + AHEAD) / CHUNK);
     for (const [index, { group }] of this.chunks) {
@@ -877,6 +879,12 @@ export class Town {
       }
       budget--;
     }
+    if (sight > SIGHT) {
+      let [a, b] = [here, here];
+      while (this.chunks.has(a - 1)) a--;
+      while (this.chunks.has(b + 1)) b++;
+      this.skyline.update(true, a, b);
+    } else this.skyline.update(false, 0, 0);
     for (const [index, { near }] of this.chunks) near.visible = Math.abs(index * CHUNK - position) < FINE;
     this.stations.forEach((station, i) => {
       const near = station.at > position - Math.min(behind, 1300) - 80 && station.at < position + 1300;

@@ -99,8 +99,7 @@ export const STATIONS = {
       { from: -64, to: 74, left: 6.6, right: up(G), number: ["1"], roofs: [[-52, 44, "slope", "#8fa3cf"]], stairs: [[28, 42], [-10, 4, -2]] },
       { from: -67, to: 74, left: down(-G), right: -10.4, number: ["2"], roofs: [[-67, 44, "slope", "#8fa3cf"]], stairs: [[28, 42]] },
     ],
-    halls: [{ s: [43, 71], d: [-12, 12], y: [6.6, 11.8], wall: "#d9d3cf", roof: "#c9bcb8", name: true, doors: [-1] }],
-    decks: [{ s: [71, 125], d: [7, 13], y: 6.4, roof: true }],
+    halls: [{ s: [43, 71], d: [-12, 12], y: [6.6, 11.8], shell: true }], // 壁と屋根、膜屋根の通路は houses.js で作る
   },
   矢向: {
     open: "left", down: 0, doors: "bar",
@@ -109,7 +108,7 @@ export const STATIONS = {
       { from: -79, to: 72, left: down(-G), right: -9.8, number: ["1"], roofs: [[-66, 2, "slope"], [40, 72, "slope"]], stairs: [[32, 46]] },
     ],
     bridges: [{ s: [48, 53], d: [-9.8, 7.4], wall: "#e9e7e4" }, { s: [82, 87], d: [-10, 8.6], wall: "#a5b0b7" }],
-    houses: [{ s: [66, 84], d: [-19, -10.2], h: 4.8, wall: "#f1f1ed", roof: "#c9d0d2", open: [66.3, 83.6], gate: [66.8, 71.6], canopy: 2.4, tall: [[66.4, 70, 7.6], [72, 75.4, 6.8]] }],
+    houses: [{ s: [66, 73], d: [-19, -10.2], elsewhere: true }], // houses.js で作る。s はホームの柵を空ける範囲
   },
   尻手: {
     open: "left", down: 56, doors: "bar",
@@ -117,8 +116,7 @@ export const STATIONS = {
       { from: -75, to: 75, left: 6.1, right: up(G), number: ["1"], roofs: [[18, 77, "slope", "#5c6062"]], stairs: [[44, 30, -1]] },
       { from: -16, to: 129, left: down(-G), right: ["within", -11.4, G], number: ["2", "3"], roofs: [[8, 34, "wing"], [49, 57, "wing"]], stairs: [[44, 30, -1]] },
     ],
-    houses: [{ s: [44, 62], d: [10.4, 18], h: 3.9, wall: "#efe6cd", roof: "#7a4038", gable: 2.3, open: [45, 57], gate: [48.5, 53.5], way: "wall" }],
-    links: [{ s: [46, 56], d: [6.4, 10.4], y: [3.4, 8.4], wall: "#e6e8e6" }], // 駅舎から盛土の上のホームへ上がる建屋
+    houses: [{ s: [44, 62], d: [10.4, 18], h: 3.9, wall: "#efe6cd", roof: "#6e3531", gable: 2.5, open: [45, 57], gate: [48.5, 53.5], way: "wall", sign: true }], // 看板と、ホームへ上がる建屋は houses.js で作る
     clearing: [[57, 17]], // 駅舎を倉庫として持っている建物データ
   },
   川崎: {
@@ -130,7 +128,7 @@ export const STATIONS = {
       { s: [87, 97], d: [-83, 7], y: [6.8, 10.8], elsewhere: true },
       { s: [3, 87], d: [-92, 7], shell: true, y: [6.8, 21], wall: "#dfe2e2", roof: "#cfd4d6", glass: true },
     ],
-    clearing: [[65, 194], [69.7, 68.8]], // ラゾーナと、その北のデッキのエレベーター。lazona.js で作る
+    clearing: [[65, 194], [69.7, 68.8], [79.8, -100.7]], // ラゾーナと、その北のデッキのエレベーター（lazona.js）、北口の上屋（plaza.js）
     bridges: [{ s: [-152, -143], d: [-90, 18], elsewhere: true }, { s: [-128, -122], d: [-38, 14], wall: "#8f8578" }],
   },
 };

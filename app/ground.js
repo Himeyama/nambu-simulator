@@ -2,8 +2,8 @@
 // 道路などは地面に沿わせ、奥行きを書かずに renderOrder の順で塗り重ねる。
 // 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=33";
-import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=33";
+import { SIGHT } from "./light.js?v=34";
+import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=34";
 
 const GROUND = -0.6;
 const flat = { depthWrite: false, roughness: 0.93 };
@@ -32,7 +32,7 @@ const PAINT = {
     // 草と舗装の細かい模様は重いので、見える方だけを計算する
     float grown = green > 0.0 && green < 1.0 ? smoothstep(0.35, 0.65, green + (noise(local.xz * 0.09) * 0.6 + noise(local.xz * 0.9) * 0.4 - 0.5) * 0.5) : green;
     vec3 paved = vec3(0.0), grass = vec3(0.0);
-    if (grown < 1.0) paved = yard(parcel(local.xz, busy), local.xz, vViewPosition.z);
+    if (grown < 1.0) paved = yard(mix(parcel(local.xz, busy), (tone(0.1) + tone(0.4)) * 0.5, 0.85 * smoothstep(500.0, 2200.0, vViewPosition.z)), local.xz, vViewPosition.z); // 遠くでは、区画のまだらをならす
     if (grown > 0.0) grass = meadow(local.xz) * (0.75 + 0.5 * noise(fold(local.xz) * 13.0));
     diffuseColor.rgb = mix(paved, grass, grown);`,
   road: `
@@ -128,11 +128,13 @@ class Ribbons {
 const CELL = 8;
 const WAY = 16, MARGIN = 4; // 道の区間を探すマス目の大きさと、道の外側を調べられる幅 (m)
 const TILE = 64; // 地面を分けて描く区画の、格子の数
+const STEP = 4, WIDE = 2; // 遠くの地面の、格子の粗さと、1つにまとめる区画の数（縦横）
+const SKIRT = 12; // 遠くの地面の縁を垂らして、細かさの違う所にすき間を見せない (m)
 const DOWNTOWN = [150, 320]; // 駅からこの距離 (m) までは舗装だけにし、次の距離までに、砂利や土を混ぜていく
 export class Ground {
   /** centers は、駅の位置 { x, z }。 */
   constructor(world, { roads, zebras }, water, clear, terrain, centers) {
-    Object.assign(this, { world, terrain, centers, tiles: new Map() });
+    Object.assign(this, { world, terrain, centers, tiles: new Map(), blocks: new Map() });
     this.taken = new Set(); // 車道が通るマス目
     this.ways = new Map(); // 道の区間を、近くのマス目から引く表
     const walks = new Ribbons(terrain), lanes = new Ribbons(terrain), marks = new Ribbons(terrain);
@@ -171,6 +173,16 @@ export class Ground {
       this.faces.push(n, below, n + 1, n + 1, below, below + 1); // terrain.at の補間と同じ対角線で分ける
     }
     this.faces = new THREE.BufferAttribute(new Uint16Array(this.faces), 1);
+    // 遠くの地面。細かい地面と重なる区画だけを抜いた、組み合わせごとの三角形
+    const S = TILE / STEP + 3;
+    this.masks = Array.from({ length: 1 << (WIDE * WIDE) }, (_, mask) => {
+      const list = [];
+      for (let q = 0; q < WIDE * WIDE; q++) if (!(mask >> q & 1)) for (let k = 0; k < S - 1; k++) for (let i = 0; i < S - 1; i++) {
+        const n = q * S * S + k * S + i, below = n + S;
+        list.push(n, below, n + 1, n + 1, below, below + 1);
+      }
+      return new THREE.BufferAttribute(new Uint16Array(list), 1);
+    });
     const layers = [...walks.build("walk", -0.6), ...lanes.build("road", -0.5), ...marks.build("zebra", -0.4)];
     const river = water.build((x, z) => this.hasRoad(x, z) || clear.hit(x, z, terrain.at(x, z) + GROUND, terrain.at(x, z) + 2, 3.4), terrain);
     world.add(...layers, ...river);
@@ -199,8 +211,58 @@ export class Ground {
     return { geometry, meshes: [depth, base] };
   }
 
-  /** (x, z) から見える範囲の地面をそろえる。budget は、1回に作る区画の数。 */
-  update({ x, z }, budget = 2) {
+  /** 遠くの地面。区画 WIDE × WIDE 個分を、粗い格子で1つにまとめる。 */
+  #block(a, c) {
+    const { terrain } = this, { cell } = terrain, S = TILE / STEP + 3, count = WIDE * WIDE * S * S, position = new Float32Array(count * 3), normal = new Float32Array(count * 3), green = new Float32Array(count), busy = new Float32Array(count), [near, far] = DOWNTOWN;
+    let n = 0;
+    for (let q = 0; q < WIDE * WIDE; q++) for (let k = 0; k < S; k++) for (let i = 0; i < S; i++, n++) {
+      const [p, r] = [i, k].map((v) => Math.min(S - 3, Math.max(0, v - 1))), edge = i !== p + 1 || k !== r + 1;
+      const u = (a * WIDE + (q % WIDE)) * TILE + p * STEP, v = (c * WIDE + Math.floor(q / WIDE)) * TILE + r * STEP, x = terrain.x + u * cell, z = terrain.z + v * cell;
+      const dx = terrain.node(u + 2, v) - terrain.node(u - 2, v), dz = terrain.node(u, v + 2) - terrain.node(u, v - 2), l = Math.hypot(dx, 4 * cell, dz);
+      position.set([x, terrain.node(u, v) + GROUND - (edge ? SKIRT : 0), z], n * 3);
+      normal.set([-dx / l, (4 * cell) / l, -dz / l], n * 3);
+      busy[n] = Math.min(1, Math.max(0, (far - Math.min(...this.centers.map((s) => Math.hypot(s.x - x, s.z - z)))) / (far - near)));
+      green[n] = terrain.plant(x, z) ? 1 : 0;
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, list, size] of [["position", position, 3], ["normal", normal, 3], ["aGreen", green, 1], ["aBusy", busy, 1]]) geometry.setAttribute(name, new THREE.BufferAttribute(list, size));
+    geometry.setIndex(this.masks[0]);
+    const base = new THREE.Mesh(geometry, this.base), depth = new THREE.Mesh(geometry, this.depth);
+    depth.renderOrder = -0.95;
+    base.renderOrder = -0.9;
+    this.world.add(depth, base);
+    return { a, c, geometry, meshes: [depth, base] };
+  }
+
+  /** sight が SIGHT より遠いとき、細かい地面の外側を遠くの地面で埋める。 */
+  #beyond(x, z, sight, budget) {
+    const { terrain, tiles, blocks } = this, size = TILE * terrain.cell * WIDE, shown = sight > SIGHT, reach = sight + size;
+    const away = (a, c) => Math.hypot(terrain.x + (a + 0.5) * size - x, terrain.z + (c + 0.5) * size - z);
+    if (shown) {
+      const ci = Math.floor((x - terrain.x) / size), ck = Math.floor((z - terrain.z) / size), n = Math.ceil(reach / size), missing = [];
+      for (let a = ci - n; a <= ci + n; a++) for (let c = ck - n; c <= ck + n; c++) if (away(a, c) < reach && !blocks.has(`${a},${c}`)) missing.push([away(a, c), a, c]);
+      missing.sort((p, q) => p[0] - q[0]);
+      for (const [, a, c] of missing.slice(0, budget * 6)) blocks.set(`${a},${c}`, this.#block(a, c));
+    }
+    for (const [key, { a, c, geometry, meshes }] of blocks) {
+      const d = away(a, c);
+      if (d > reach + size * 6) {
+        for (const mesh of meshes) mesh.removeFromParent();
+        geometry.setIndex(null); // 三角形は、ほかの区画と共有している
+        geometry.dispose();
+        blocks.delete(key);
+        continue;
+      }
+      let mask = 0;
+      for (let q = 0; q < WIDE * WIDE; q++) if (tiles.has(`${a * WIDE + (q % WIDE)},${c * WIDE + Math.floor(q / WIDE)}`)) mask |= 1 << q;
+      const visible = shown && d < reach && mask < this.masks.length - 1;
+      for (const mesh of meshes) mesh.visible = visible;
+      if (visible && geometry.index !== this.masks[mask]) geometry.setIndex(this.masks[mask]);
+    }
+  }
+
+  /** (x, z) から見える範囲の地面をそろえる。budget は、1回に作る区画の数、sight は見える距離 (m)。 */
+  update({ x, z }, budget = 2, sight = SIGHT) {
     const { terrain, tiles } = this, size = TILE * terrain.cell, reach = SIGHT + size;
     const away = (a, c) => Math.hypot(terrain.x + (a + 0.5) * size - x, terrain.z + (c + 0.5) * size - z);
     for (const [key, { a, c, geometry, meshes }] of tiles) if (away(a, c) > reach + size) {
@@ -212,6 +274,7 @@ export class Ground {
     for (let a = ci - n; a <= ci + n; a++) for (let c = ck - n; c <= ck + n; c++) if (away(a, c) < reach && !tiles.has(`${a},${c}`)) missing.push([away(a, c), a, c]);
     missing.sort((p, q) => p[0] - q[0]);
     for (const [, a, c] of missing.slice(0, budget)) tiles.set(`${a},${c}`, { a, c, ...this.#tile(a, c) });
+    this.#beyond(x, z, sight, budget);
   }
 
   /** 道の区間を、onRoad で探せるように登録する。half は、歩道を含む幅の半分。 */

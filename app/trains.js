@@ -1,7 +1,7 @@
 // 南武線のほかの列車。下り（登戸方面）は時刻表どおりに走り、上りは自分の前を1本走る。
 import * as THREE from "three";
-import { doorways } from "./gates.js?v=33";
-import { Journey } from "./motion.js?v=33";
+import { doorways } from "./gates.js?v=34";
+import { Journey } from "./motion.js?v=34";
 
 const HALF = 60;
 const SHOWN = 950;
@@ -10,7 +10,7 @@ const CLOSE = 1500; // 前の列車にこれより近づいたら、前の列車
 const tilt = new THREE.Euler(0, 0, 0, "YXZ"), turn = new THREE.Quaternion(), front = new THREE.Vector3(), rear = new THREE.Vector3();
 
 /** 行先表示器の絵。車両のモデルに付いている「各駅停車 川崎」と同じ割り付けにする。 */
-function destination(original, kind, to) {
+export function destination(original, kind, to) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 256;
@@ -21,6 +21,7 @@ function destination(original, kind, to) {
   g.textBaseline = "middle";
   g.fillStyle = kind === "快速" ? "#ff5a3c" : "#ffd400";
   if (kind === "快速") { g.font = 'bold 100px "BIZ UDPGothic", "Yu Gothic", sans-serif'; g.fillText("快速", 143, 130); }
+  else if (kind === "普通") { g.font = 'bold 100px "BIZ UDPGothic", "Yu Gothic", sans-serif'; g.fillText("普通", 143, 130); }
   else { g.font = 'bold 92px "BIZ UDPGothic", "Yu Gothic", sans-serif'; g.fillText("各駅", 143, 82); g.fillText("停車", 143, 176); }
   g.fillStyle = "#ffffff";
   g.font = 'bold 190px "BIZ UDPGothic", "Yu Gothic", sans-serif';
@@ -33,7 +34,7 @@ function destination(original, kind, to) {
 }
 
 /** 影を落とすだけの、見えない箱。細かい車体の形で影を計算すると、とても重くなるため。 */
-const shadowBox = new THREE.BoxGeometry(2.7, 2.75, 19.3).translate(0, 2.15, 0), hidden = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+export const shadowBox = new THREE.BoxGeometry(2.7, 2.75, 19.3).translate(0, 2.15, 0), hidden = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 export function shadow(frame) {
   const mesh = new THREE.Mesh(shadowBox, hidden);
   mesh.castShadow = true;

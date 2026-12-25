@@ -1,9 +1,9 @@
 // 武蔵中原駅の周り。北口のデッキ、屋根付きの通路、高架下の店、駐輪場、南口の広場と、富士通の庭。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と OSM から、高さは推定。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=33";
-import { STEEL, bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=33";
-import { welfareName } from "./marks.js?v=33";
+import { MATERIALS } from "./scenery.js?v=34";
+import { STEEL, bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=34";
+import { welfareName } from "./marks.js?v=34";
 
 const GROUND = -0.6, DECK = 4.7, PINK = "#b98e86", ROOF = "#aeb4b1", PILLAR = "#c3c7c4";
 MATERIALS.water = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.2 });

@@ -1,16 +1,16 @@
 // 空・太陽・環境光。空と同じ光を車体やガラスへ映り込ませる。
 import * as THREE from "three";
 import { CSM } from "three/addons/csm/CSM.js";
-import { NOISE } from "./surface.js?v=33";
+import { NOISE } from "./surface.js?v=34";
 
 export const SUN = new THREE.Vector3(-0.74, 0.56, 0.44).normalize(); // 午後の、西南西からの日差し（x = 東、z = 南）
 const HAZE = new THREE.Color("#b9cfe0");
-export const SIGHT = 2300; // 見える距離 (m)
+export const SIGHT = 2300; // 細かく作った街が見える距離 (m)。空高くへ上がると、これより遠くも簡単な形で見える
 
 // 空気の霞み。距離とともになだらかに濃くなり、描画範囲の端で完全に溶け込む
 THREE.ShaderChunk.fog_fragment = `
   #ifdef USE_FOG
-    float haze_ = max(1.0 - exp(-vFogDepth / 3400.0), smoothstep(fogNear, fogFar, vFogDepth));
+    float haze_ = max(1.0 - exp(-vFogDepth / (fogFar * mix(1.5, 3.0, smoothstep(2000.0, 9000.0, fogFar)))), smoothstep(fogNear, fogFar, vFogDepth));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, haze_);
   #endif`;
 
@@ -98,7 +98,7 @@ export function setupLight(renderer, scene, camera) {
   csm.fade = true;
   const far = csm.lights[3].shadow; // いちばん遠い影は、2フレームに1回だけ計算し直す
   far.autoUpdate = false;
-  let odd = false;
+  let odd = false, reach = SIGHT, near = camera.near;
 
   const adopted = new Set();
   const up = new THREE.Vector3(0, 1, 0);
@@ -114,6 +114,16 @@ export function setupLight(renderer, scene, camera) {
         material.onBeforeCompile = (shader, r) => { shadows(shader, r); own?.(shader, r); };
         material.needsUpdate = true;
       }
+    },
+    /** 見える距離 far と、いちばん手前 close (m) を変える。遠くまで見るときは手前を切り、奥行きの細かさを保つ。 */
+    range(far, close) {
+      if (Math.abs(far / reach - 1) < 0.01 && Math.abs(close / near - 1) < 0.05 || (far === reach && close === near)) return;
+      reach = far;
+      near = close;
+      Object.assign(scene.fog, { near: far * 0.72, far: far * 0.98 });
+      Object.assign(camera, { near: close, far });
+      camera.updateProjectionMatrix();
+      csm.updateFrustums();
     },
     /** 視野が変わったときに呼ぶ。 */
     resize() { csm.updateFrustums(); },

@@ -1,13 +1,14 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=33";
-import { fujitsu, nakahara } from "./nakahara.js?v=33";
-import { noborito } from "./noborito.js?v=33";
-import { shukugawara } from "./shukugawara.js?v=33";
-import { kawasaki } from "./plaza.js?v=33";
-import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=33";
-import { fixedDoors } from "./gates.js?v=33";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=33";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=34";
+import { fujitsu, nakahara } from "./nakahara.js?v=34";
+import { noborito } from "./noborito.js?v=34";
+import { shukugawara } from "./shukugawara.js?v=34";
+import { kawasaki } from "./plaza.js?v=34";
+import { kashimada, shitte, yako } from "./houses.js?v=34";
+import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=34";
+import { fixedDoors } from "./gates.js?v=34";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=34";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -75,6 +76,7 @@ Object.assign(MATERIALS, {
   tube: new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#fff6e0", emissiveIntensity: 2.2 }),
   pane: new THREE.MeshStandardMaterial({ color: "#6d8792", roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
   green: new THREE.MeshStandardMaterial({ color: "#6fae97", roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.62, side: THREE.DoubleSide }), // 川崎駅東口の大屋根のガラス
+  jade: new THREE.MeshStandardMaterial({ color: "#b4ddd0", roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }), // 川崎駅の、縁や壁の薄緑のガラス
   cream: new THREE.MeshStandardMaterial({ color: "#e9e6d3", roughness: 0.4, transparent: true, opacity: 0.72, side: THREE.DoubleSide }), // 光を通す乳白の屋根
 });
 
@@ -156,7 +158,7 @@ function slab(b, a, c, d, e, tint, kind = "plain", thick = 0.12, uv = null) {
   });
 }
 
-const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara, 宿河原: shukugawara, 登戸: noborito }; // 駅前まで作り込んだ駅
+const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara, 宿河原: shukugawara, 登戸: noborito, 矢向: yako, 鹿島田: kashimada, 尻手: shitte }; // 駅前まで作り込んだ駅
 
 export function buildStation(route, lines, minutes, station, before, next, land) {
   const b = new Builder(), ground = new Builder();
@@ -513,14 +515,6 @@ export function buildStation(route, lines, minutes, station, before, next, land)
   for (const h of station.houses ?? []) {
     if (h.elsewhere) continue; // 駅ごとのファイルで作る
     groundHouse(ground, hang, station.name, h);
-  }
-  // 駅舎と盛土の上のホームをつなぐ建屋
-  for (const h of station.links ?? []) {
-    const [a, c] = h.s, [d0, d1] = h.d, [y0, y1] = h.y, cx = (d0 + d1) / 2, cz = (a + c) / 2;
-    ground.box(cx, y0, cz, d1 - d0, y1 - y0, c - a, h.wall);
-    ground.box(d1 + 0.02, y1 - 1.7, cz, 0.05, 0.9, c - a - 1, "#4c5d67");
-    ground.box(cx, y1, cz, d1 - d0 + 0.8, 0.2, c - a + 0.8, "#8d8782");
-    for (const z of [a + 0.4, c - 0.4]) ground.box(d1 - 0.4, GROUND, z, 0.4, y0 - GROUND, 0.4, "#a9aaa5");
   }
   // 高架下の改札口
   if (station.under) {
