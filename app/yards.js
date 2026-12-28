@@ -1,7 +1,8 @@
 // 建物の敷地。建物の周りの地面をコンクリート・砂利・土などに塗り分け、線路に近い家には塀や生け垣を付ける。
 // 近くの区画だけを作り、離れたら片づける。塀は、道路・線路・ホーム・川・ほかの建物にかかる所には立てない。
 import * as THREE from "three";
-import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=43";
+import { PHOTO, SKIN } from "./photos.js?v=44";
+import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=44";
 
 const GROUND = -0.6;
 const CHUNK = 50; // buildings.json の1区画の長さ (m)
@@ -55,23 +56,26 @@ export class Yards {
       head: "attribute vec4 aLot; varying vec4 lot;",
       vertex: "lot = aLot;",
       tail: OVERLAY,
-      pars: `varying vec4 lot;${SOIL}`,
+      pars: `varying vec4 lot;${TERRAIN}`,
       // 目地と縁石を引き、遠くでは周りの地面の平均の色に近づける
       paint: `
         float depth = vViewPosition.z, near_ = smoothstep(70.0, 15.0, depth);
         vec4 look = tone(lot.w);
-        vec3 bed = yard(look, local.xz, depth);
+        vec3 bed = plot(look, local.xz, depth);
         vec2 slab = abs(fract(lot.xy / (lot.w > 1.5 ? 0.4 : 2.6)) - 0.5);
         float joint = smoothstep(lot.w > 1.5 ? 0.44 : 0.485, 0.5, max(slab.x, slab.y)) * (lot.w > 1.5 || (lot.w > 0.34 && lot.w < 0.62) ? 1.0 : 0.0);
         bed *= 1.0 - 0.35 * joint * near_;
         bed = mix(bed, vec3(0.27, 0.265, 0.25), smoothstep(0.2, 0.14, lot.z) * smoothstep(160.0, 60.0, depth));
         diffuseColor.rgb = mix(bed, yard(vec4(0.17, 0.158, 0.138, 0.0), local.xz, depth), smoothstep(450.0, 800.0, depth));`,
+      bump: ROUGH,
       shade: BOUNCE,
+      uniforms: PHOTOS,
     });
     this.fence = detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), "fence", {
       head: "attribute vec3 aSpot; varying vec3 spot;",
       vertex: "spot = aSpot;",
-      pars: "varying vec3 spot;",
+      pars: `varying vec3 spot;${PHOTO}`,
+      uniforms: PHOTOS,
       // 生け垣は葉の濃淡、塀はブロックの目地と、足元の汚れ
       paint: `
         float near_ = smoothstep(60.0, 12.0, vViewPosition.z);
@@ -79,6 +83,7 @@ export class Yards {
           float leaf = noise(spot.xy * 9.0) * 0.6 + noise(spot.xy * 23.0) * 0.4;
           diffuseColor.rgb *= mix(0.8, 0.3 + leaf, 0.35 + 0.65 * near_) * (0.75 + 0.25 * smoothstep(0.0, 0.9, spot.y));
         } else {
+          diffuseColor.rgb *= mix(vec3(1.0), shot_(spot.xy, ${SKIN.rough}.0), 0.85) * (0.8 + 0.3 * noise(spot.xy * vec2(3.0, 0.4)));
           vec2 block = spot.xy / vec2(0.4, 0.2);
           block.x += 0.5 * mod(floor(block.y), 2.0);
           vec2 edge = abs(fract(block) - 0.5);

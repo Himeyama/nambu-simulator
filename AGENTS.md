@@ -26,6 +26,16 @@ uv run --no-project --with numpy python -I -X utf8 scripts/build_rides.py 整え
 blender -b --factory-startup -P scripts/build_e235.py -- e233-nambu-6cars.glb e235-yokosuka.glb
 ```
 
+## 空と表面の写真
+
+空と、壁・屋根・舗装・草の写真（CC0）は、ページが Poly Haven から直接読む。素材の一覧は `app/photos.js`、復号は `app/photo-worker.js`（別スレッド）にある。届かないときは、計算で描いた空と、模様のない面で動く。
+
+太陽の向きは、焼いた陰影とそろえた `app/surface.js` の `SUN_AT` で決める。空の写真のほうを、これに合わせて回す。変えたら陰影を焼き直す。太陽の色と強さは、`app/light.js` と `app/bake.js` の `SUNLIGHT` を同じにする。
+
+## 建物の壁
+
+壁の絵は `app/facades.js`（上の階）と `app/fronts.js`（1階）が、開いたときに描く。色のほかに奥行きを持ち、`app/surface.js` の `FACADE` が、ベランダや窓枠を立体に見せて影を落とす。外側の街（`app/city.js`）も同じ絵を使う。形は平らなままなので、絵を変えても陰影の焼き直しは要らない。
+
 ## 陰影の焼き直し
 
 陰影は Blender で計算して、ファイルに焼いてある。形を変えたら焼き直す。`pack_town.py` には numpy・scipy・pillow が要る。
@@ -82,3 +92,7 @@ aws s3 sync . $to @common --exclude '*' --include 'index.html' --content-type 't
 ### 3. 確かめる
 
 S3 の URL ではなく、利用者が開く https://nambu.hikari-dev.com/ で、新しい `?v=` のファイルが読まれ、エラーなく動くことを見る。
+
+## リアルな街のサンプル
+
+`samples/street/` は、路地をリアルに描く独立したサンプルで、公開の手順の対象に入れていない。手元のサーバーで `/samples/street/` を開く。写真素材（CC0）は、ページが Poly Haven から直接読む。`?webgl` を付けると WebGL2 で、`?light` を付けると間接光（SSGI）なしで描く。

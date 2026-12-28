@@ -12,6 +12,9 @@ export class Roam {
     Object.assign(this, { controls, camera, floor, glide: 0, streak: 1, last: 0, away: false, ahead: new THREE.Vector3(), before: new THREE.Vector3() });
     controls.minDistance = 0;
     controls.maxDistance = Infinity;
+    // 左右は、つかんで回す向きと逆にする（街歩きの walker.js とそろえる）
+    const turn = controls._rotateLeft;
+    controls._rotateLeft = (angle) => turn.call(controls, -angle);
     // 拡大と縮小の代わりに、カメラを前後へ動かす
     controls._handleMouseWheel = (event) => this.push(-event.deltaY / 100, true);
     controls._dollyOut = (scale) => this.push(Math.log(scale) * 22); // 指2本で広げる

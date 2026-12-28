@@ -1,9 +1,9 @@
 // 駅に降りて街を歩くモード。WASD で歩き、Shift で走り、スペースで跳ぶ。マウスで見回す。
 // 位置は地図の座標（街を入れるグループ world の中の座標）で持つ。向き yaw は 0 が +z、左へ回ると増える。
 import * as THREE from "three";
-import { loadAvatar } from "./avatar.js?v=43";
-import { FLOOR, RING, SEAT } from "./cabin.js?v=43";
-import { Solid } from "./solid.js?v=43";
+import { loadAvatar } from "./avatar.js?v=44";
+import { FLOOR, RING, SEAT } from "./cabin.js?v=44";
+import { Solid } from "./solid.js?v=44";
 
 const GRAVITY = 9.80665; // 地球の標準重力 (m/s²)
 const LEAP = 2.97; // 踏み切る速さ (m/s)。人の垂直跳びと同じ、約 45 cm の高さになる
@@ -34,7 +34,7 @@ export class Walker {
     canvas.addEventListener("pointerdown", (e) => { if (this.on) { canvas.setPointerCapture(e.pointerId); this.drag = [e.clientX, e.clientY]; } });
     canvas.addEventListener("pointermove", (e) => {
       if (!this.on || !this.drag) return;
-      this.yaw -= (e.clientX - this.drag[0]) * 0.005;
+      this.yaw += (e.clientX - this.drag[0]) * 0.005;
       this.pitch = clamp(this.pitch + (e.clientY - this.drag[1]) * 0.004, -0.75, 1.35);
       this.drag = [e.clientX, e.clientY];
     });

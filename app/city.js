@@ -2,7 +2,9 @@
 // データは scripts/build_city.py で作る。読み込みは走り出してから始めるので、起動の時間は変わらない。
 // 建物は大きい順に並んでいて、遠い区画では、画面で見えない小さい建物を省く。
 import * as THREE from "three";
-import { NOISE } from "./surface.js?v=43";
+import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=44";
+import { CARVE, LAYER, RECESS, stacked } from "./facades.js?v=44";
+import { FACADE, LEAN, MIRROR, NOISE, ROOM, RUNS } from "./surface.js?v=44";
 
 const GROUND = -0.6, KERB = 0.25;
 const MOST = 8; // 同時に読む区画の数
@@ -16,34 +18,56 @@ const NEAR = 60, PEAK = 1.5; // 屋根を三角にする住宅の、棟の高さ
 // 建物の種類ごとの色。0 = 住宅、1 = 共同住宅、2 = 事務所や店、3 = 工場や倉庫、4 = 学校や役所
 const WALLS = [["#f1efea", "#e4dfd6", "#dfe4e6", "#d3cdc4", "#bfb3a5", "#f6f6f4", "#b5bec2"], ["#eceae6", "#d6cec4", "#ab8874", "#dfe2e3", "#96705f", "#ccd4d8"], ["#dfe1e0", "#c4cbce", "#aeaaa6", "#e9e9e6", "#9fa9ae"], ["#b9c2c4", "#c9c6bb", "#a3b1b8", "#d4d3cc"], ["#e6dfcf", "#d9d3c5", "#e9e8e3"]];
 const ROOFS = [["#4d5358", "#5d4a42", "#3f4d5c", "#75493b", "#66696b"], ["#aaa9a4", "#b9b6ae", "#9b9d9c"], ["#a9adae", "#bdbbb4", "#8f9596"], ["#7f8c93", "#8f8b82", "#6d7f86", "#9fa8a9"], ["#a9a79f", "#94999a"]];
+const STOREY = [28, 30, 36, 50, 37]; // 1階分の高さ (0.1 m)。建物の高さがちょうど割り切れるように、少し伸び縮みさせる
 const PALETTE = [], PLACE = [WALLS, ROOFS].map((table) => table.map((list) => list.map((c) => PALETTE.push(new THREE.Color(c)) - 1)));
 
 const material = () => {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true });
+  const [coat, info] = stacked();
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.palette_ = { value: PALETTE };
+    Object.assign(shader.uniforms, PHOTOS, { coats_: { value: coat }, infos_: { value: info }, palette_: { value: PALETTE } });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float up; attribute vec3 look; varying vec3 vSpot; varying vec3 vLook; varying float vUp;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = position * 0.1; vLook = look; vUp = up * 0.1;");
+      .replace("#include <common>", "#include <common>\nattribute float up; attribute vec2 near; attribute vec4 look; varying vec3 vSpot; varying vec4 vLook; varying vec3 vPart;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = position * 0.1; vLook = look; vPart = vec3(near.x, up, near.y) * 0.1;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform vec3 palette_[${PALETTE.length}]; varying vec3 vSpot; varying vec3 vLook; varying float vUp;${NOISE}`)
+      .replace("#include <common>", `#include <common>\nuniform vec3 palette_[${PALETTE.length}]; varying vec3 vSpot; varying vec4 vLook; varying vec3 vPart;${NOISE}${PHOTO}
+uniform sampler2DArray coats_, infos_;
+uniform mat3 normalMatrix;
+vec3 aside_;${CARVE("coats_", "infos_", "vec3(uv, layer_)")}${RUNS}${ROOM}${LEAN}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         {
-          vec3 n = cross(dFdx(vSpot), dFdy(vSpot));
+          // vPart は建物の中での位置。街の座標は桁が大きく、面の向きや窓の並びが計算の誤差で乱れる
+          vec3 n = cross(dFdx(vPart), dFdy(vPart));
           n /= max(length(n), 1e-9);
           vec3 wall = palette_[int(vLook.x + 0.5)], roof = palette_[int(vLook.y + 0.5)];
           float kind = floor(vLook.z / 32.0 + 0.01), luck = fract(vLook.z / 32.0 + 0.01);
-          // 窓の並び。画素より細かくなる遠くでは、平均の暗さにならす
-          vec2 bay = kind < 0.5 ? vec2(3.6, 2.8) : kind < 1.5 ? vec2(3.2, 3.0) : kind < 2.5 ? vec2(3.4, 3.6) : kind < 3.5 ? vec2(6.0, 5.0) : vec2(4.0, 3.7);
-          vec2 size = kind < 0.5 ? vec2(0.34, 0.36) : kind < 1.5 ? vec2(0.78, 0.5) : kind < 2.5 ? vec2(0.94, 0.48) : kind < 3.5 ? vec2(0.4, 0.16) : vec2(0.8, 0.46);
-          vec2 at = vec2(dot(vSpot.xz, normalize(vec2(-n.z, n.x) + 1e-6)), vUp) / bay, wide = fwidth(at) + 1e-4;
-          vec2 edge = size * 0.5 - abs(fract(at) - 0.5), pane = clamp(edge / wide + 0.5, 0.0, 1.0);
-          float glass = mix(pane.x * pane.y, size.x * size.y, smoothstep(0.3, 0.8, max(wide.x, wide.y)));
-          float shade = 0.55 + 0.6 * hash(floor(at) + vLook.xy);
-          wall = mix(wall, vec3(0.05, 0.07, 0.085) * shade * 1.6, glass * (vUp < 0.0 ? 0.0 : 0.85));
-          float top = smoothstep(0.25, 0.35, abs(n.y));
+          float top = smoothstep(0.25, 0.35, abs(n.y)), house = luck;
+          vec2 scale = vec2(kind < 0.5 ? 3.6 : kind < 1.5 ? 3.2 : kind < 2.5 ? 3.4 : kind < 3.5 ? 6.0 : 4.0, vLook.w / 40.0);
+          vec3 t = length(n.xz) > 1e-3 ? normalize(vec3(n.z, 0.0, -n.x)) : vec3(1.0, 0.0, 0.0);
+          vec2 at = vec2(dot(vPart.xz, t.xz), vPart.y), uv = at / scale, cells = vec2(1.0);
+          aside_ = t;
+          gx_ = dFdx(uv);
+          gy_ = dFdy(uv);
+          if (top < 1.0 && vPart.y > 0.0) {
+            // 壁の絵。南を向く面にベランダや大きな窓、反対側に外廊下や小さな窓が付く
+            float sun = n.z - 0.35 * n.x, pick = hash(vLook.xy + luck * 7.0), skin;
+            if (kind < 0.5) { layer_ = sun > 0.05 ? ${LAYER.house}.0 : ${LAYER.houseSide}.0; skin = luck < 0.5 ? ${SKIN.siding}.0 : ${SKIN.stucco}.0; }
+            else if (kind < 1.5) { layer_ = sun > 0.05 ? (pick < 0.5 ? ${LAYER.apartment}.0 : ${LAYER.rail}.0) : pick < 0.6 ? ${LAYER.gallery}.0 : ${LAYER.gable}.0; skin = luck < 0.6 ? ${SKIN.tile}.0 : ${SKIN.stucco}.0; }
+            else if (kind < 2.5) { layer_ = pick < 0.4 ? ${LAYER.office}.0 : pick < 0.7 ? ${LAYER.frame}.0 : ${LAYER.slit}.0; skin = luck < 0.5 ? ${SKIN.tile}.0 : ${SKIN.concrete}.0; }
+            else if (kind < 3.5) { layer_ = ${LAYER.shed}.0; skin = ${SKIN.tin}.0; }
+            else { layer_ = ${LAYER.office}.0; skin = ${SKIN.stucco}.0; }
+            vec3 tint = wall;
+            ${FACADE}
+            wall = diffuseColor.rgb;
+          }
+          glassy_ *= 1.0 - top;
+          float near_ = smoothstep(900.0, 300.0, vViewPosition.z);
+          if (top > 0.0 && near_ > 0.0) roof *= mix(vec3(1.0), shot_(vSpot.xz, abs(n.y) > 0.97 ? ${SKIN.slab}.0 : ${SKIN.shingle}.0) * (0.7 + 0.5 * noise(vSpot.xz * 0.17)), near_ * 0.85);
           diffuseColor.rgb = mix(wall, roof, top) * (0.86 + 0.2 * luck) * (0.9 + 0.16 * noise(vSpot.xz * 0.2 + vSpot.y * 0.1));
-        }`);
+        }`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.1, glassy_);")
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal + lean_(aside_ * tilt_.x + vec3(0.0, tilt_.y, 0.0)));")
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n{ vec3 local = vec3(vSpot.x, vPart.y, vSpot.z); ${MIRROR}${RECESS} }`);
   };
   m.customProgramCacheKey = () => "city";
   return m;
@@ -136,7 +160,7 @@ export class City {
   }
 
   #houses(entry, group) {
-    const { n, kinds, sides, feet, heights, bases, dx, dz } = entry.data, position = [], look = [], index = [];
+    const { n, kinds, sides, feet, heights, bases, dx, dz } = entry.data, position = [], look = [], near = [], index = [];
     entry.ends = new Uint32Array(n);
     entry.sizes = new Float32Array(n);
     let at = 0, made = 0, last = Infinity, low = Infinity, high = -Infinity;
@@ -154,12 +178,14 @@ export class City {
         const luck = Math.abs(Math.imul(ring[0][0] * 73 + ring[0][1] * 179 + tall, 2654435761)) >>> 3, first = position.length / 4, base = bases[b] + GROUND * 10;
         const peak = kind === 0 && !turns && count <= 8 && tall < 110 && area > -4000 ? PEAK * 10 : 0, top = tall - peak;
         const [wall, roof] = PLACE.map((table) => table[kind][(luck >> (table === PLACE[0] ? 0 : 5)) % table[kind].length]), tone = kind * 32 + ((luck >> 9) & 31);
-        for (const [px, pz] of ring) { position.push(px, base - feet[b], pz, -feet[b], px, base + top, pz, top); look.push(wall, roof, tone, 0, wall, roof, tone, 0); }
+        const floor = Math.min(255, Math.round((top / Math.max(1, Math.round(top / STOREY[kind]))) * 4)), [mx, mz] = [0, 1].map((i) => Math.round(ring.reduce((s, p) => s + p[i], 0) / count));
+        for (const [px, pz] of ring) { position.push(px, base - feet[b], pz, -feet[b], px, base + top, pz, top); look.push(wall, roof, tone, floor, wall, roof, tone, floor); near.push(px - mx, pz - mz, px - mx, pz - mz); }
         for (let i = 0; i < count; i++) { const p = first + i * 2, q = first + ((i + 1) % count) * 2; index.push(p, q, q + 1, p, q + 1, p + 1); }
         if (peak) {
-          const cx = ring.reduce((s, p) => s + p[0], 0) / count, cz = ring.reduce((s, p) => s + p[1], 0) / count, tip = position.length / 4;
-          position.push(Math.round(cx), base + tall, Math.round(cz), tall);
-          look.push(wall, roof, tone, 0);
+          const tip = position.length / 4;
+          position.push(mx, base + tall, mz, tall);
+          look.push(wall, roof, tone, floor);
+          near.push(0, 0);
           for (let i = 0; i < count; i++) index.push(first + i * 2 + 1, first + ((i + 1) % count) * 2 + 1, tip);
         } else if (!turns) for (let i = 2; i < count; i++) index.push(first + 1, first + i * 2 - 1, first + i * 2 + 1);
         else for (const f of THREE.ShapeUtils.triangulateShape(ring.map(([px, pz]) => new THREE.Vector2(px, -pz)), [])) index.push(...f.map((i) => first + i * 2 + 1));
@@ -174,7 +200,8 @@ export class City {
     const buffer = new THREE.InterleavedBuffer(new Int16Array(position), 4), geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.InterleavedBufferAttribute(buffer, 3, 0));
     geometry.setAttribute("up", new THREE.InterleavedBufferAttribute(buffer, 1, 3));
-    geometry.setAttribute("look", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Uint8Array(look), 4), 3, 0));
+    geometry.setAttribute("look", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Uint8Array(look), 4), 4, 0));
+    geometry.setAttribute("near", new THREE.BufferAttribute(new Int16Array(near), 2));
     geometry.setIndex(new THREE.BufferAttribute(position.length / 4 > 65535 ? new Uint32Array(index) : new Uint16Array(index), 1));
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (low + high) / 2, 0), Math.hypot(8500, (high - low) / 2)); // 端の建物は、区画から少しはみ出す
     const mesh = new THREE.Mesh(geometry, this.material);

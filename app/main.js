@@ -1,43 +1,44 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=43";
-import { markCars, TownLight } from "./bake.js?v=43";
-import { Buffers } from "./buffers.js?v=43";
-import { Cars } from "./cars.js?v=43";
-import { beside, Clearance } from "./clear.js?v=43";
-import { Crossings } from "./crossings.js?v=43";
-import { clockText, Desk, START } from "./desk.js?v=43";
-import { Forest } from "./forest.js?v=43";
-import { Ground } from "./ground.js?v=43";
-import { Grass } from "./grass.js?v=43";
-import { Lines } from "./lines.js?v=43";
-import { doorways, Gates } from "./gates.js?v=43";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=43";
-import { Mascon } from "./mascon.js?v=43";
-import { Lots } from "./lots.js?v=43";
-import { Overpasses } from "./overpasses.js?v=43";
-import { People } from "./people.js?v=43";
-import { Post } from "./post.js?v=43";
-import { Props } from "./props.js?v=43";
-import { Rails } from "./rails.js?v=43";
-import { Roam } from "./roam.js?v=43";
-import { loadRoute } from "./route.js?v=43";
-import { Halts, READINGS as MORE, Ride } from "./rides.js?v=43";
-import { dispose, MATERIALS, Town } from "./scenery.js?v=43";
-import { Signals } from "./signals.js?v=43";
-import { Signs } from "./signs.js?v=43";
-import { CHANNELS, Sound } from "./sound.js?v=43";
-import { Site } from "./site.js?v=43";
-import { buildStation } from "./stations.js?v=43";
-import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=43";
-import { Utility } from "./utility.js?v=43";
-import { Cabin, FLOOR } from "./cabin.js?v=43";
-import { Walker } from "./walker.js?v=43";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=44";
+import { markCars, TownLight } from "./bake.js?v=44";
+import { Buffers } from "./buffers.js?v=44";
+import { Cars } from "./cars.js?v=44";
+import { beside, Clearance } from "./clear.js?v=44";
+import { Crossings } from "./crossings.js?v=44";
+import { clockText, Desk, START } from "./desk.js?v=44";
+import { Forest } from "./forest.js?v=44";
+import { Ground } from "./ground.js?v=44";
+import { Grass } from "./grass.js?v=44";
+import { Lines } from "./lines.js?v=44";
+import { doorways, Gates } from "./gates.js?v=44";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=44";
+import { Mascon } from "./mascon.js?v=44";
+import { Lots } from "./lots.js?v=44";
+import { Overpasses } from "./overpasses.js?v=44";
+import { People } from "./people.js?v=44";
+import { surfaces } from "./photos.js?v=44";
+import { Post } from "./post.js?v=44";
+import { Props } from "./props.js?v=44";
+import { Rails } from "./rails.js?v=44";
+import { Roam } from "./roam.js?v=44";
+import { loadRoute } from "./route.js?v=44";
+import { Halts, READINGS as MORE, Ride } from "./rides.js?v=44";
+import { dispose, MATERIALS, Town } from "./scenery.js?v=44";
+import { Signals } from "./signals.js?v=44";
+import { Signs } from "./signs.js?v=44";
+import { CHANNELS, Sound } from "./sound.js?v=44";
+import { Site } from "./site.js?v=44";
+import { buildStation } from "./stations.js?v=44";
+import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=44";
+import { Utility } from "./utility.js?v=44";
+import { Cabin, FLOOR } from "./cabin.js?v=44";
+import { Walker } from "./walker.js?v=44";
 
-import { Water } from "./water.js?v=43";
-import { City } from "./city.js?v=43";
-import { Yards } from "./yards.js?v=43";
+import { Water } from "./water.js?v=44";
+import { City } from "./city.js?v=44";
+import { Yards } from "./yards.js?v=44";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -176,7 +177,7 @@ function say(text, seconds = 6) {
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI / 2 - 0.02;
-controls.autoRotateSpeed = 0.8;
+controls.autoRotateSpeed = -0.8; // 左右を逆にしている (roam.js) ので、負で今までと同じ向き
 const under = new THREE.Vector3();
 const roam = new Roam(controls, camera, (p) => { // カメラの真下の地面
   under.copy(p).sub(world.position).applyAxisAngle(UP, -world.rotation.y);
@@ -204,6 +205,7 @@ function setView(name) {
   camera.position.set(...position);
   controls.target.set(...target);
   roam.reset();
+  post.snap();
   camera.lookAt(controls.target);
   if (line.train) line.train.root.visible = !cab;
   for (const b of document.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", b.dataset.view === name);
@@ -1327,6 +1329,8 @@ setNotch(NEUTRAL);
 setView("cab");
 placeWorld();
 await prepare(0.58);
+await stage(0.94, "空と街の色を整えています");
+await Promise.race([Promise.all([light.ready, surfaces]), new Promise((done) => setTimeout(done, 6000))]); // 通信が遅いときは、先に進む
 const pictures = new Set(); // 絵を GPU へ送っておく
 scene.traverse(({ material }) => { for (const m of [material ?? []].flat()) for (const map of Object.values(m)) if (map?.isTexture && !map.isRenderTargetTexture && !map.isDepthTexture && map.image && map.image.complete !== false) pictures.add(map); });
 const queue = [...pictures];

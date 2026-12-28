@@ -1,6 +1,10 @@
 // 材質の質感。のっぺりした面に、汚れ・むら・窓ごとの違い・谷間の暗さを足す。
 import * as THREE from "three";
+import { CARVE, RECESS } from "./facades.js?v=44";
+import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=44";
 
+/** 午後の、西南西からの日差しの向き（x = 東、z = 南）。街の陰影も、この向きで焼いてある。 */
+export const SUN_AT = [-0.74, 0.56, 0.44].map((v) => v / Math.hypot(-0.74, 0.56, 0.44));
 export const NOISE = `
   float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float noise(vec2 p) {
@@ -22,13 +26,40 @@ export const SOIL = `
     if (kind < 0.38) return vec4(0.128, 0.125, 0.120, 0.5);  // 古びた舗装
     if (kind < 0.66) return vec4(0.225, 0.215, 0.195, 0.3);  // コンクリート
     if (kind < 0.86) return vec4(0.200, 0.182, 0.152, 1.1);  // 砂利
-    if (kind < 1.5) return vec4(0.158, 0.126, 0.092, 0.7);   // 土
+    if (kind < 1.5) return vec4(0.150, 0.130, 0.104, 0.7);   // 土
     return vec4(0.215, 0.150, 0.118, 0.3);                   // レンガ敷き
   }
   vec3 yard(vec4 look, vec2 place, float depth) { return look.rgb * (1.0 + 0.7 * (stains(place) - 0.5) + look.a * (grains(place, depth) - 0.5)); }
   vec3 meadow(vec2 place) {
     return mix(vec3(0.062, 0.088, 0.026), vec3(0.17, 0.165, 0.068), noise(place * 0.045) * 0.6 + noise(fold(place) * 3.1) * 0.4);
   }`;
+/** 地面の写真。SOIL の色に、舗装・砂利・土・草の粒と凹凸を重ねる。傾きは tilt_ に残す。 */
+export const TERRAIN = `${SOIL}${PHOTO}
+  uniform mat3 normalMatrix;
+  /** 同じ写真の繰り返しが見えないように、向きと大きさの違う2枚を、むらに合わせて混ぜる。 */
+  vec3 blend_(vec2 place, float skin, float strength) {
+    vec2 other = vec2(place.x * 0.8 - place.y * 0.6, place.x * 0.6 + place.y * 0.8) * 0.73;
+    float swap = smoothstep(0.42, 0.58, noise(place * 0.31));
+    vec2 a = slope_(place, skin), b = slope_(other, skin);
+    tilt_ = mix(a, vec2(b.x * 0.8 + b.y * 0.6, b.y * 0.8 - b.x * 0.6), swap) * strength;
+    return mix(shot_(place, skin), shot_(other, skin), swap);
+  }
+  /** 車道。粒・むら・掘り返して埋めた跡・ひび。 */
+  vec3 tarmac(vec2 place, float depth) {
+    vec3 c = mix(vec3(1.0), blend_(place, ${SKIN.asphalt}.0, 0.9), 0.75 * mix(0.2, 1.0, smoothstep(240.0, 50.0, depth)));
+    float broad = stains(place), crack = abs(noise(place * 0.55) - 0.5) + abs(noise(place * 2.3 + 4.0) - 0.5) * 0.25;
+    c *= 1.0 - 0.5 * smoothstep(0.022, 0.006, crack) * smoothstep(0.5, 0.7, noise(place * 0.08 + 9.0)) * smoothstep(50.0, 15.0, depth);
+    return vec3(0.092, 0.090, 0.087) * c * (0.62 + 0.72 * broad);
+  }
+  /** 敷地。look は tone の値で、ざらつき a から、写真を選ぶ。 */
+  vec3 plot(vec4 look, vec2 place, float depth) {
+    float skin = look.a < 0.4 ? ${SKIN.slab}.0 : look.a < 0.6 ? ${SKIN.asphalt}.0 : look.a < 0.9 ? ${SKIN.earth}.0 : ${SKIN.gravel}.0;
+    vec3 c = mix(vec3(1.0), blend_(place, skin, 0.9), (look.a < 0.4 ? 0.95 : 0.8) * mix(0.15, 1.0, smoothstep(240.0, 50.0, depth))); // 遠くでは、写真の繰り返しを見せない
+    return look.rgb * c * (0.66 + 0.68 * stains(place));
+  }
+  vec3 turf(vec2 place) { return meadow(place) * mix(vec3(1.0), blend_(place, ${SKIN.turf}.0, 1.1), 0.8); }`;
+export const ROUGH = "normal = normalize(normal + normalMatrix * vec3(tilt_.x, 0.0, tilt_.y));";
+export { PHOTOS };
 /** 地面には、周りの壁や空から回り込む光を足し、日陰が黒くつぶれないようにする。 */
 export const BOUNCE = "reflectedLight.indirectDiffuse *= 1.7;";
 
@@ -41,67 +72,169 @@ function baked(name) {
   if (!name.endsWith("normal")) map.colorSpace = THREE.SRGBColorSpace;
   return { value: map };
 }
-const CONCRETE = { concrete_: baked("concrete") };
-/** コンクリートのしみと粒を、面の向きに合わせて貼る。平均が 1 の倍率を返す。 */
-const GRAIN = `
-  uniform sampler2D concrete_;
-  vec3 grain_(vec3 p) {
-    vec3 w = abs(cross(dFdx(p), dFdy(p)));
-    vec2 at = w.y > max(w.x, w.z) ? p.xz : w.x > w.z ? p.zy : p.xy;
-    vec3 near_ = texture2D(concrete_, at / 1.7).rgb, wide_ = texture2D(concrete_, at.yx / 11.3).rgb;
-    return mix(vec3(1.0), near_ * wide_ / 0.16, 0.75);
-  }`;
-
 /** 頂点の座標を渡し（foot があれば、高さはその足元の地面から測る）、色を決める GLSL (paint) と、面の向きを変える GLSL (bump)、間接光を弱める GLSL (shade) を差し込む。 */
 export function detail(material, name, { head = "", vertex = "", tail = "", pars = "", paint = "", shade = "", bump = "", uniforms = {} }) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\nattribute float foot;\nvarying vec3 local;${head}`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\nlocal = position - vec3(0.0, foot, 0.0);${vertex}`)
+      .replace("#include <common>", `#include <common>\nattribute float foot;\nvarying vec3 local, facing_;${head}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nlocal = position - vec3(0.0, foot, 0.0); facing_ = normal;${vertex}`)
       .replace("#include <project_vertex>", `#include <project_vertex>\n${tail}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 local;${NOISE}${pars}`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\n{${paint}}`)
-      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n{${bump}}`)
-      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n{${shade}}`);
+      .replace("#include <common>", `#include <common>\nvarying vec3 local, facing_;${NOISE}${pars}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>\n{${paint}\n}`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n{${bump}\n}`)
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n{${shade}\n}`);
   };
   material.customProgramCacheKey = () => name;
   return material;
 }
 
-const DIRT = `
-  float broad = noise(local.xz * 0.21 + local.y * 0.13), fine_ = noise(local.xz * 2.3 + local.y * 1.7);
-  diffuseColor.rgb *= 0.84 + 0.17 * broad + 0.07 * fine_;`;
-
-/** 壁。map は1部屋分の絵、mask は窓だけ黒い絵（つやの地図を兼ねる）。 */
 /** 地面に重ねて描く面を、見た目の位置を変えずに、奥行きだけ手前へずらす。地面の三角形との、わずかな高さの違いで欠けないようにする。 */
 export const OVERLAY = `
   float before_ = mvPosition.z * 0.96;
   gl_Position.z = (projectionMatrix[2][2] * before_ + projectionMatrix[3][2]) / 0.96;`;
 
-export const wall = (map, mask) => detail(new THREE.MeshStandardMaterial({ map, roughnessMap: mask, vertexColors: true, roughness: 0.92 }), "wall", {
-  uniforms: CONCRETE,
-  pars: GRAIN,
+/** 壁の面に沿った座標と、窓に映る街。 */
+export const RUNS = `
+  /** 固まって付く雨だれ。x は横、down は上端からの距離 (m)。 */
+  float runs_(float x, float down, float seed) {
+    float where = smoothstep(0.48, 0.75, noise(vec2(x * 0.5 + seed * 17.0, seed * 5.0)));
+    float thin = smoothstep(0.35, 0.9, noise(vec2(x * 9.0, down * 0.12 + seed * 31.0))) * 0.7 + 0.3 * noise(vec2(x * 23.0, down * 0.3));
+    return where * thin * exp(-down * mix(0.35, 1.6, noise(vec2(x * 1.3, seed * 9.0))));
+  }`;
+const FACE = `${PHOTO}${RUNS}
+  uniform mat3 normalMatrix;
+  /** 面に沿った横の向き。窓の絵の u が増える向きと同じ。 */
+  vec3 aside_() { return length(facing_.xz) > 1e-3 ? normalize(vec3(facing_.z, 0.0, -facing_.x)) : vec3(1.0, 0.0, 0.0); }`;
+
+/** ガラスへの映り込み。空だけの環境光に、向かいの街並みの暗さを重ねる。townView は bake.js。 */
+export const MIRROR = `
+  #ifdef USE_CSM
+    vec3 back_ = mat3(townView) * reflect(-geometryViewDir, normal);
+    float turn_ = atan(back_.x, back_.z) * 9.0 + local.x * 0.05 + local.z * 0.05, slot_ = floor(turn_);
+    float roof_ = 0.03 + 0.26 * hash(vec2(slot_, 3.0)) * smoothstep(40.0, 4.0, local.y);
+    float town_ = smoothstep(roof_ + 0.015, roof_ - 0.015, back_.y);
+    float lit_ = 0.25 + 0.55 * hash(vec2(slot_, 17.0));
+    lit_ *= 1.0 - 0.45 * step(0.45, fract(back_.y * 34.0)) * step(0.3, fract(turn_ * 4.0)); // 向かいの建物の窓
+    reflectedLight.indirectSpecular *= mix(1.0, 5.4 * mix(0.85, lit_ * 0.8, town_), glassy_);
+  #endif
+`;
+
+/** 窓の奥に見える部屋。at は部屋の中の場所 (0〜1)、ray は、面に沿った向きで表した視線。 */
+export const ROOM = `
+  vec3 room_(vec2 at, vec3 ray, float seed) {
+    vec3 deep = vec3(3.2, 2.7, 3.6), from = vec3(at * deep.xy, 0.0);
+    vec3 far = (step(0.0, ray) * deep - from) / (ray + sign(ray) * 1e-4);
+    float t = min(far.z, min(far.x, far.y));
+    vec3 hit = from + ray * t;
+    vec3 paint = t == far.y ? (ray.y > 0.0 ? vec3(0.42, 0.41, 0.38) : vec3(0.16, 0.11, 0.07)) : vec3(0.36, 0.33, 0.29);
+    if (t == far.z) paint = mix(paint, vec3(0.15, 0.1, 0.07), step(0.5, hash(floor(vec2(hit.x * 1.4, seed * 40.0)))) * step(hit.y, 1.0 + 0.8 * seed));
+    return paint * exp(-hit.z * 0.7) * 0.22; // 日の光は、窓枠とガラスに遮られて弱い
+  }`;
+export const SUNNY = `vec3(${SUN_AT.map((v) => v.toFixed(4)).join(", ")})`;
+
+/**
+ * 壁を塗る GLSL。先に、uv（絵の座標）・at（面に沿った m）・scale（uv 1 つ分の m）・n と t（面の向きと横の向き）・
+ * cells（縦横に並べた絵の数）・tint（建物の色）・skin（写真の番号）・house（建物ごとの乱数）を用意しておく。
+ */
+export const FACADE = `
+  float distance_ = vViewPosition.z, close_ = smoothstep(130.0, 60.0, distance_), mid_ = smoothstep(420.0, 220.0, distance_);
+  vec2 low = floor(uv * cells) / cells, high = low + 1.0 / cells;
+  if (cells.x < 1.5) { low = vec2(-1e5); high = vec2(1e5); }
+  else { low += 0.002; high -= 0.002; }
+  vec3 ray = normalize(normalize(-vViewPosition) * normalMatrix); // 視点から見た向きを、街の向きへ戻す
+  float into = max(0.14, -dot(ray, n));
+  float fence = 1.0 - colorAt_(uv).a; // 手前の手すり
+  if (close_ > 0.0) uv = carve_(uv, vec2(dot(ray, t), ray.y) / scale / into * close_, low, high);
+  vec4 info = infoAt_(uv);
+  float deep = (1.0 - info.r) * 1.2, glass = 1.0 - info.g;
+  vec3 coat = colorAt_(uv).rgb;
+  nook_ = mix(1.0, info.a, 0.85);
+  vec3 toSun = ${SUNNY};
+  float ahead = dot(toSun, n);
+  if (mid_ > 0.0 && ahead > 0.0) sunny_ = mix(1.0, sunlit_(uv, deep, vec2(dot(toSun, t), toSun.y) / scale / max(ahead, 0.1), low, high), mid_);
+
+  // 窓ごとに、カーテンやブラインド、部屋の暗さが違う
+  vec2 room = floor(uv), inside = fract(uv * cells);
+  float luck = hash(room + house * 57.0), other = hash(room * 1.7 + 11.3 + house);
+  float drawn = step(0.45, luck) * step(1.0 - other * 1.2, max(inside.y, abs(inside.x - 0.5) * 1.5));
+  vec3 cloth = mix(vec3(0.27, 0.265, 0.25), vec3(0.36, 0.38, 0.39), other) * (0.9 + 0.1 * sin(at.x * 38.0 + 16.0 * noise(vec2(at.x * 1.3, luck * 9.0))) * close_);
+  vec3 dark = coat * (0.16 + 0.4 * other);
+  if (close_ > 0.0 && glass > 0.0) dark = mix(dark, room_(inside, vec3(dot(ray, t), ray.y, into), luck), close_);
+  vec3 pane = mix(dark, cloth * 0.7, drawn * 0.85);
+
+  // 壁の写真と、窓の下や上端から垂れた雨だれ、足元の泥はね、大きなむら
+  float walled = info.b * (1.0 - smoothstep(0.35, 0.6, deep) * 0.5);
+  vec3 face = coat * mix(vec3(1.0), tint, info.b) * mix(vec3(1.0), shot_(at, skin), 0.12 + 0.75 * walled);
+  float above = 0.0;
+  for (int i = 1; i <= 3; i++) above += (1.0 - infoAt_(clamp(uv + vec2(0.0, 0.1 * float(i)) / cells, low, high)).g) * (0.55 - 0.12 * float(i));
+  float patch_ = noise(at * 0.13 + house * 40.0);
+  float dirt = max(above * smoothstep(0.4, 0.9, noise(vec2(at.x * 7.0, at.y * 0.12 + house * 9.0))) * smoothstep(0.3, 0.75, noise(at * vec2(0.45, 0.2) + house * 23.0)), runs_(at.x, fract(at.y / 9.0 + house) * 9.0, house) * 0.5);
+  dirt = max(dirt, smoothstep(0.95, 0.0, at.y + 0.5 * noise(vec2(at.x * 1.7, 2.0))) * 0.5);
+  face *= mix(0.72, 0.92, patch_) * mix(vec3(1.0), vec3(0.43, 0.39, 0.34), dirt * (0.55 + 0.7 * other));
+  glassy_ = glass;
+  tilt_ = mix(slope_(at, skin) * 0.8 * info.b, (vec2(hash(room + 5.1), hash(room + 9.7)) - 0.5) * 0.045 + (vec2(noise(at * 0.9), noise(at * 0.9 + 31.0)) - 0.5) * 0.03, glass); // ガラスは、わずかに傾いて波打つ
+  if (close_ > 0.0) { // 絵の段差の、面取りした縁
+    vec2 e = 1.5 / 512.0 / cells, wide = 2.0 * e * scale;
+    vec2 edge = vec2(infoAt_(clamp(uv + vec2(e.x, 0.0), low, high)).r - infoAt_(clamp(uv - vec2(e.x, 0.0), low, high)).r, infoAt_(clamp(uv + vec2(0.0, e.y), low, high)).r - infoAt_(clamp(uv - vec2(0.0, e.y), low, high)).r) * 1.2 / wide;
+    tilt_ -= clamp(edge, -0.9, 0.9) * close_;
+  }
+  diffuseColor.rgb = mix(mix(face, pane, glass), house < 0.6 ? vec3(0.06, 0.065, 0.07) : vec3(0.36, 0.38, 0.38), fence);
+  sunny_ = mix(sunny_, 1.0, fence);
+  nook_ = mix(nook_, 1.0, fence);
+  glassy_ *= 1.0 - fence;`;
+/** 面の傾きを、町の向きから画面の向きへ移す。縮めて描く物でも、傾きの大きさは変えない。 */
+export const LEAN = "vec3 lean_(vec3 v) { return length(v) * normalize(normalMatrix * v + 1e-9); }";
+
+/** 壁に貼る写真。建物ごとに、2つのうちどちらかになる。 */
+const COATS = { house: ["siding", "stucco"], houseSide: ["siding", "stucco"], shed: ["tin", "siding"], front: ["stucco", "tile"], office: ["tile", "concrete"], frame: ["concrete", "tile"], slit: ["tile", "stucco"], ...Object.fromEntries(["apartment", "rail", "screen", "gallery", "gable"].map((name) => [name, ["tile", "stucco"]])) };
+
+/** 壁。map は1部屋分の絵、info は奥行きなど（facades.js）。name は壁の種類、cells は絵を縦横に並べた数。 */
+export const wall = (map, info, name, cells = 1) => detail(new THREE.MeshStandardMaterial({ map, roughnessMap: info, vertexColors: true, roughness: 0.92 }), "wall", {
+  uniforms: { ...PHOTOS, coat_: { value: map }, info_: { value: info }, cells_: { value: cells }, coats_: { value: new THREE.Vector2(...(COATS[name] ?? ["concrete", "stucco"]).map((skin) => SKIN[skin])) } },
+  pars: `${FACE}
+    uniform sampler2D coat_, info_;${CARVE("coat_", "info_", "uv")}${ROOM}${LEAN}
+    uniform vec2 coats_;
+    uniform float cells_;`,
   paint: `
-    vec2 room = floor(vMapUv);
-    float glass = 1.0 - texture2D(roughnessMap, vRoughnessMapUv).g;
-    float luck = hash(room + floor(vColor.rg * 91.0) + 3.7), other = hash(room * 1.7 + 11.3);
-    // 窓ごとに、カーテンやブラインド、部屋の暗さが違う
-    float drawn = step(0.52, luck) * step(1.0 - other * 1.1, fract(vMapUv.y) + 0.25);
-    vec3 cloth = mix(vec3(0.34, 0.32, 0.28), vec3(0.42, 0.44, 0.45), other);
-    vec3 pane = mix(diffuseColor.rgb * (0.35 + 0.9 * other), cloth, drawn * 0.75);
-    diffuseColor.rgb = mix(diffuseColor.rgb, pane, glass);
-    ${DIRT}
-    diffuseColor.rgb *= mix(vec3(1.0), grain_(local), 0.5 * (1.0 - glass));
-    // 雨だれの筋と、足元の汚れ
-    float streak = noise(vec2(vMapUv.x * 7.0, local.y * 0.09));
-    diffuseColor.rgb *= 1.0 - (1.0 - glass) * (0.16 * smoothstep(0.55, 0.95, streak) + 0.14 * smoothstep(1.6, -0.6, local.y));`,
+    vec3 n = normalize(facing_), t = aside_(), tint = vColor.rgb;
+    vec2 uv = vMapUv, at = vec2(dot(local.xz, t.xz), local.y), cells = vec2(cells_);
+    gx_ = dFdx(uv);
+    gy_ = dFdy(uv);
+    vec2 scale = clamp(vec2(length(vec2(dFdx(at.x), dFdy(at.x))), length(vec2(dFdx(at.y), dFdy(at.y)))) / max(vec2(length(vec2(gx_.x, gy_.x)), length(vec2(gx_.y, gy_.y))), 1e-7), 0.5, 60.0); // 絵1枚分の長さ (m)
+    float house = hash(floor(tint.rg * 91.0) + 3.7), skin = house < 0.5 ? coats_.x : coats_.y;
+    ${FACADE}`,
+  bump: "normal = normalize(normal + lean_(aside_() * tilt_.x + vec3(0.0, tilt_.y, 0.0))); roughnessFactor = mix(0.9, 0.06, glassy_);",
+  shade: `${MIRROR}${RECESS}`,
 });
-
-/** 屋根・コンクリートなど、絵の無い面。 */
-export const plain = () => detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }), "plain", { uniforms: CONCRETE, pars: GRAIN, paint: `${DIRT} diffuseColor.rgb *= grain_(local);` });
-
+/** 屋根・コンクリートなど、絵の無い面。傾いた屋根は瓦、上を向いた面は床や屋上、立った面はコンクリートの壁になる。 */
+export const plain = () => detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }), "plain", {
+  uniforms: PHOTOS,
+  pars: `${FACE}
+    vec3 along_ = vec3(1.0, 0.0, 0.0), rise_ = vec3(0.0, 1.0, 0.0);`,
+  paint: `
+    vec3 n = normalize(facing_), tint = diffuseColor.rgb;
+    along_ = aside_();
+    rise_ = cross(n, along_);
+    if (rise_.y < 0.0) rise_ = -rise_;
+    if (abs(n.y) > 0.97) { along_ = vec3(1.0, 0.0, 0.0); rise_ = vec3(0.0, 0.0, 1.0); }
+    vec2 at = vec2(dot(local, along_), dot(local, rise_));
+    float leafy = step(max(tint.r, tint.b) * 1.05, tint.g), sloped = step(0.45, n.y) * step(n.y, 0.97) * step(2.0, local.y) * (1.0 - leafy);
+    float skin = sloped > 0.5 ? ${SKIN.shingle}.0 : abs(n.y) > 0.97 ? ${SKIN.slab}.0 : ${SKIN.concrete}.0;
+    float broad = noise(local.xz * 0.21 + local.y * 0.13), wide = noise(local.xz * 0.047 + 7.0);
+    vec3 shot = shot_(at, skin);
+    if (skin == ${SKIN.slab}.0) shot *= mix(vec3(1.0), shot_(at.yx * 0.27, ${SKIN.rough}.0), 0.5);
+    tint *= mix(vec3(1.0), shot, mix(0.8, 0.3, leafy)) * (0.78 + 0.22 * broad + 0.16 * wide);
+    // 屋上にたまる水の跡と、立った面の雨だれ
+    float pond = noise(local.xz * 0.33 + 3.0) * 0.5 + noise(local.xz * 1.1) * 0.27 + noise(local.xz * 3.7) * 0.15 + noise(local.xz * 11.0) * 0.08;
+    pond = smoothstep(0.5, 0.78, pond) * step(0.97, n.y) * 0.36;
+    float run = (1.0 - abs(n.y)) * (1.0 - leafy) * runs_(at.x, fract(local.y / 6.0) * 6.0, 0.37) * 0.45;
+    float foot = (1.0 - abs(n.y)) * smoothstep(0.7, 0.0, local.y) * 0.3;
+    diffuseColor.rgb = tint * mix(vec3(1.0), vec3(0.46, 0.42, 0.37), max(pond, max(run, foot)));
+    tilt_ = slope_(at, skin) * mix(0.8, 0.0, leafy);`,
+  bump: "normal = normalize(normal + normalMatrix * (along_ * tilt_.x + rise_ * tilt_.y));",
+});
 /** 砕石。同じ絵の繰り返しが目立たないように、大きさと向きの違う2枚を、むらに合わせて混ぜる。 */
 export const ballast = () => detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), "ballast", {
   uniforms: { stones_: baked("ballast"), slant_: baked("ballast-normal") },

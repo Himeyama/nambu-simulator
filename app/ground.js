@@ -2,14 +2,15 @@
 // 道路などは地面に沿わせ、奥行きを書かずに renderOrder の順で塗り重ねる。
 // 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=43";
-import { BOUNCE, detail, OVERLAY, SOIL } from "./surface.js?v=43";
+import { SIGHT } from "./light.js?v=44";
+import { SKIN } from "./photos.js?v=44";
+import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=44";
 
 const GROUND = -0.6;
 const flat = { depthWrite: false, roughness: 0.93 };
 
 // ---------- 道路 ----------
-const LINE = `${SOIL}
+const LINE = `${TERRAIN}
   // 太さ 2*half の線。遠くでちらつかないように、画素より細くなったら薄める
   float line(float d, float half_) {
     float w = fwidth(d) + 1e-4;
@@ -32,8 +33,8 @@ const PAINT = {
     // 草と舗装の細かい模様は重いので、見える方だけを計算する
     float grown = green > 0.0 && green < 1.0 ? smoothstep(0.35, 0.65, green + (noise(local.xz * 0.09) * 0.6 + noise(local.xz * 0.9) * 0.4 - 0.5) * 0.5) : green;
     vec3 paved = vec3(0.0), grass = vec3(0.0);
-    if (grown < 1.0) paved = yard(mix(parcel(local.xz, busy), (tone(0.1) + tone(0.4)) * 0.5, 0.85 * smoothstep(500.0, 2200.0, vViewPosition.z)), local.xz, vViewPosition.z); // 遠くでは、区画のまだらをならす
-    if (grown > 0.0) grass = meadow(local.xz) * (0.75 + 0.5 * noise(fold(local.xz) * 13.0));
+    if (grown < 1.0) paved = plot(mix(parcel(local.xz, busy), (tone(0.1) + tone(0.4)) * 0.5, 0.88 * smoothstep(100.0, 1100.0, vViewPosition.z)), local.xz, vViewPosition.z); // 遠くでは、区画のまだらをならす
+    if (grown > 0.0) grass = turf(local.xz);
     diffuseColor.rgb = mix(paved, grass, grown);`,
   road: `
     float across = along.x, half_ = road.x, lanes = road.y, edge = half_ - road.z;
@@ -48,27 +49,52 @@ const PAINT = {
         white = max(white, line(d, 0.075) * dash);
       }
     }
-    float worn = 0.62 + 0.38 * noise(place * 5.0);
-    diffuseColor.rgb = mix(asphalt(place, vViewPosition.z), vec3(0.62), white * mask * worn);`,
+    vec3 bed = tarmac(place, vViewPosition.z);
+    float close_ = smoothstep(120.0, 40.0, vViewPosition.z), seed = hash(floor(vec2(ends.x * 3.0, road.x * 50.0)));
+    // 掘り返して埋めた、色の違う四角
+    vec2 cell = vec2(along.y / 13.0, (across + half_) / max(half_, 1.6)), id = floor(cell);
+    vec2 lot = vec2(fract(cell.x) * 13.0, fract(cell.y) * max(half_, 1.6)), span = vec2(1.6 + 6.0 * hash(id + seed), 0.7 + 0.9 * hash(id + 4.0 + seed));
+    vec2 rim = min(lot - 0.5, 0.5 + span - lot);
+    float inner = min(rim.x, rim.y), dug = step(0.62, hash(id + 8.0 + seed * 3.0));
+    bed *= 1.0 - dug * close_ * (0.3 * smoothstep(-0.02, 0.02, inner) + 0.3 * smoothstep(0.05, 0.0, abs(inner)));
+    // タイヤの通る所は磨かれ、車線の中央には油の染みが残る
+    if (road.z > 0.0) {
+      float lane = 2.0 * edge / max(lanes, 1.0), mid = (fract((across + edge) / lane) - 0.5) * lane;
+      bed *= 1.0 + 0.14 * smoothstep(0.42, 0.1, abs(abs(mid) - 0.78)) - 0.16 * smoothstep(0.35, 0.0, abs(mid)) * noise(vec2(along.y * 0.4, seed * 9.0));
+    }
+    bed *= mix(1.0, 0.72 + 0.28 * noise(place * 1.3), smoothstep(0.55, 0.0, half_ - abs(across))); // 路肩の砂とほこり
+    // マンホール
+    float slot = floor(along.y / 27.0);
+    vec2 hole = vec2(fract(along.y / 27.0) * 27.0 - 4.0 - 19.0 * hash(vec2(slot, seed)), across - half_ * (hash(vec2(slot, seed + 2.0)) - 0.5));
+    float disc = length(hole), iron = smoothstep(0.33, 0.31, disc) * close_ * step(0.45, hash(vec2(slot, seed + 5.0)));
+    vec2 dots = abs(fract(hole * 14.0) - 0.5);
+    bed = mix(bed, vec3(0.05, 0.047, 0.043) * (0.6 + 1.1 * step(0.2, max(dots.x, dots.y)) + 0.6 * step(0.28, disc)), iron);
+    // 白線は、骨材の出っぱりから先にはげる
+    float worn = smoothstep(0.25, 0.75, dot(shot_(place, ${SKIN.asphalt}.0), vec3(0.3)) * 0.55 + 0.5 * noise(place * 1.1) + 0.2 * noise(place * 5.0) - 0.05);
+    diffuseColor.rgb = mix(bed, vec3(0.56, 0.55, 0.52), white * mask * mix(0.5, 0.94, worn));`,
   walk: `
     vec2 tile = abs(fract(along * 1.7) - 0.5);
     float joint = smoothstep(0.44, 0.5, max(tile.x, tile.y)) * smoothstep(45.0, 10.0, vViewPosition.z);
     vec3 slab = vec3(0.20, 0.205, 0.21) * (0.82 + 0.3 * noise(place * 0.8)) * (1.0 - 0.3 * joint);
     float curb = 1.0 - smoothstep(0.16, 0.2, abs(along.x) - road.x);
-    diffuseColor.rgb = mix(slab, vec3(0.36), road.x > 0.0 ? curb : 0.0);`,
+    slab *= mix(vec3(1.0), blend_(place, ${SKIN.rough}.0, 0.6), 0.7) * (0.8 + 0.4 * stains(place));
+    diffuseColor.rgb = mix(slab, vec3(0.33) * (0.75 + 0.4 * noise(along * vec2(9.0, 1.7))), road.x > 0.0 ? curb : 0.0);`,
   zebra: `
     float bar = line(mod(along.x, 0.9) - 0.45, 0.225);
     if (road.x > 0.5) bar = 1.0;
-    diffuseColor.rgb = mix(asphalt(place, vViewPosition.z), vec3(0.62), bar * (0.62 + 0.38 * noise(place * 5.0)));`,
+    float worn = smoothstep(0.25, 0.8, dot(shot_(place, ${SKIN.asphalt}.0), vec3(0.3)) * 0.55 + 0.55 * noise(place * 0.9) + 0.2 * noise(place * 5.0) - 0.05);
+    diffuseColor.rgb = mix(tarmac(place, vViewPosition.z), vec3(0.56, 0.55, 0.52), bar * mix(0.4, 0.94, worn));`,
 };
 const paint = (name) => detail(new THREE.MeshStandardMaterial(flat), `ground-${name}`, name === "base" ? {
-  head: "attribute float aGreen, aBusy; varying float green, busy;", vertex: "green = aGreen; busy = aBusy;", pars: `varying float green, busy;${LINE}`, paint: PAINT.base, shade: BOUNCE,
+  head: "attribute float aGreen, aBusy; varying float green, busy;", vertex: "green = aGreen; busy = aBusy;", pars: `varying float green, busy;${LINE}`, paint: PAINT.base, bump: ROUGH, shade: BOUNCE, uniforms: PHOTOS,
 } : {
   head: "attribute vec2 aAlong; attribute vec4 aRoad; attribute vec3 aEnds; varying vec2 along; varying vec4 road; varying vec3 ends;",
   vertex: "along = aAlong; road = aRoad; ends = aEnds;",
   tail: OVERLAY,
   pars: `varying vec2 along; varying vec4 road; varying vec3 ends;${LINE}`,
   paint: `vec2 place = local.xz;${PAINT[name]}`,
+  bump: ROUGH,
+  uniforms: PHOTOS,
   shade: BOUNCE,
 });
 

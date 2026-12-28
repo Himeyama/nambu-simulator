@@ -1,4 +1,5 @@
-// 仕上げ。奥行きから、物の付け根やすき間の陰を求めて重ね、最後に写真のような階調へ変換する。
+// 仕上げ。奥行きから、物の付け根やすき間の陰を求めて重ね、明るい所の光をにじませ、
+// 目が慣れるように露出を合わせてから、写真のような階調へ変換する。
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 
@@ -11,6 +12,9 @@ const DEPTH = `
     vec4 p = unproject * vec4(vec3(uv, texture2D(depth, uv).r) * 2.0 - 1.0, 1.0);
     return p.xyz / p.w;
   }`;
+
+const HALOS = 5; // 光のにじみを作る、縮めた絵の数
+const target = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
 
 export class Post {
   constructor(renderer, scene, camera) {
@@ -48,10 +52,61 @@ export class Post {
         gl_FragColor = vec4(mix(open_, 1.0, smoothstep(250.0, 420.0, -p.z)));
       }`);
 
-    this.finish = this.shader({ color: { value: this.color.texture }, shade: { value: this.shade.texture }, amount: { value: 1 } }, `${DEPTH}
-      uniform sampler2D color, shade;
+    // 光のにじみ。明るい所だけを抜き出して、半分ずつ縮め、広げながら足し戻す
+    this.halos = Array.from({ length: HALOS }, target);
+    const image = () => ({ image: { value: null }, texel: { value: new THREE.Vector2() } });
+    this.shrink = this.shader({ ...image(), first: { value: 0 }, meter: { value: null } }, `
+      varying vec2 vUv;
+      uniform sampler2D image, meter;
+      uniform vec2 texel;
+      uniform float first;
+      vec3 take(vec2 d) {
+        vec3 c = min(texture2D(image, vUv + d * texel).rgb, vec3(40.0));
+        if (first < 0.5) return c;
+        float peak = max(c.r, max(c.g, c.b)) * texture2D(meter, vec2(0.5)).r;
+        return c * smoothstep(1.0, 3.0, peak) / (1.0 + peak * 0.12); // 小さな強い光が、ちらつかないようにする
+      }
+      void main() {
+        vec3 sum = take(vec2(0.0)) * 0.25;
+        for (int i = 0; i < 4; i++) { vec2 d = vec2(i < 2 ? -1.0 : 1.0, i % 2 == 0 ? -1.0 : 1.0); sum += take(d) * 0.125 + take(d * vec2(2.0, 0.0)) * 0.03125 + take(d * vec2(0.0, 2.0)) * 0.03125; }
+        gl_FragColor = vec4(sum, 1.0);
+      }`);
+    this.spread = this.shader(image(), `
+      varying vec2 vUv;
+      uniform sampler2D image;
+      uniform vec2 texel;
+      void main() {
+        vec3 sum = texture2D(image, vUv).rgb * 4.0;
+        for (int i = 0; i < 4; i++) {
+          vec2 d = vec2(i < 2 ? -1.0 : 1.0, i % 2 == 0 ? -1.0 : 1.0);
+          sum += texture2D(image, vUv + d * texel).rgb + texture2D(image, vUv + (i < 2 ? vec2(d.y, 0.0) : vec2(0.0, d.y)) * texel).rgb * 2.0;
+        }
+        gl_FragColor = vec4(sum / 16.0, 1.0);
+      }`);
+    Object.assign(this.spread.material, { blending: THREE.AdditiveBlending, transparent: true });
+
+    // 露出。画面の中央を重く見た明るさの平均に、ゆっくり慣れる。1画素の絵に、いまの倍率を持つ
+    this.meters = [target(), target()];
+    this.measure = this.shader({ color: { value: this.color.texture }, before: { value: null }, pace: { value: 1 } }, `
+      uniform sampler2D color, before;
+      uniform float pace;
+      void main() {
+        float sum = 0.0, weight = 0.0;
+        for (int x = 0; x < 24; x++) for (int y = 0; y < 14; y++) {
+          vec2 uv = (vec2(x, y) + 0.5) / vec2(24.0, 14.0), off = uv - vec2(0.5, 0.42);
+          float w = exp(-dot(off, off) * 3.5);
+          sum += log(max(dot(texture2D(color, uv).rgb, vec3(0.2126, 0.7152, 0.0722)), 0.004)) * w;
+          weight += w;
+        }
+        float want = clamp(pow(0.17 / exp(sum / weight), 0.62), 0.8, 2.6);
+        gl_FragColor = vec4(mix(texture2D(before, vec2(0.5)).r, want, pace), 0.0, 0.0, 1.0);
+      }`);
+    this.last = 0;
+
+    this.finish = this.shader({ halo: { value: this.halos[0].texture }, meter: { value: null }, tick: { value: 0 }, color: { value: this.color.texture }, shade: { value: this.shade.texture }, amount: { value: 1 } }, `${DEPTH}
+      uniform sampler2D color, shade, halo, meter;
       uniform vec2 size;
-      uniform float amount;
+      uniform float amount, tick;
       void main() {
         vec3 light = texture2D(color, vUv).rgb;
         if (amount > 0.0) {
@@ -65,14 +120,21 @@ export class Post {
           }
           light *= mix(1.0, sum / weight, amount);
         }
+        light = (light + texture2D(halo, vUv).rgb * 0.05) * texture2D(meter, vec2(0.5)).r;
+        vec2 off = vUv - 0.5;
+        light *= 1.0 - 0.38 * dot(off, off); // レンズの周りの、わずかな暗さ
         gl_FragColor = vec4(light, 1.0);
         #include <tonemapping_fragment>
         // 中間を引き締めて、眠い画にしない
         vec3 c = clamp(gl_FragColor.rgb, 0.0, 1.0);
-        c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.12);
-        gl_FragColor.rgb = c;
+        c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.2);
+        gl_FragColor.rgb = max(c * vec3(1.03, 1.0, 0.955), 0.0); // 午後の日差しの、暖かい色
         #include <colorspace_fragment>
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, smoothstep(0.0, 1.0, gl_FragColor.rgb), 0.55);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, smoothstep(0.0, 1.0, gl_FragColor.rgb), 0.66);
+        // 写真のような、暗い所ほど見える細かい粒
+        vec2 cell = gl_FragCoord.xy + vec2(tick * 37.0, tick * 91.0);
+        float grain = fract(sin(dot(mod(cell, 1031.0), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+        gl_FragColor.rgb += grain * 0.022 * (1.0 - 0.6 * dot(gl_FragColor.rgb, vec3(0.333)));
         gl_FragColor.rgb += (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) - 0.5) / 255.0; // 空の縞を防ぐ
       }`);
   }
@@ -81,6 +143,38 @@ export class Post {
     this.renderer.getDrawingBufferSize(this.size);
     this.color.setSize(this.size.x, this.size.y);
     this.shade.setSize(this.size.x, this.size.y);
+    this.halos.forEach((halo, i) => halo.setSize(Math.max(1, this.size.x >> (i + 1)), Math.max(1, this.size.y >> (i + 1))));
+  }
+
+  /** 視点を切り替えたときに呼ぶ。露出を、次のコマですぐに合わせる。 */
+  snap() { this.last = 0; }
+
+  /** 露出を測り、明るい所のにじみを作る。 */
+  #expose() {
+    const { renderer, meters, halos, shrink, spread, measure } = this, now = performance.now(), dt = Math.min(0.1, (now - this.last) / 1000);
+    const draw = (quad, target) => { renderer.setRenderTarget(target); quad.render(renderer); };
+    Object.assign(measure.material.uniforms.before, { value: meters[0].texture });
+    measure.material.uniforms.pace.value = this.last ? 1 - Math.exp(-dt * 1.6) : 1;
+    this.last = now;
+    draw(measure, meters[1]);
+    meters.reverse();
+    const small = shrink.material.uniforms, wide = spread.material.uniforms;
+    small.meter.value = this.finish.material.uniforms.meter.value = meters[0].texture;
+    halos.forEach((halo, i) => {
+      const from = i ? halos[i - 1] : this.color;
+      small.image.value = from.texture;
+      small.texel.value.set(1 / from.width, 1 / from.height);
+      small.first.value = i ? 0 : 1;
+      draw(shrink, halo);
+    });
+    const { autoClear } = renderer;
+    renderer.autoClear = false;
+    for (let i = HALOS - 1; i > 0; i--) {
+      wide.image.value = halos[i].texture;
+      wide.texel.value.set(1 / halos[i].width, 1 / halos[i].height);
+      draw(spread, halos[i - 1]);
+    }
+    renderer.autoClear = autoClear;
   }
 
   render() {
@@ -92,6 +186,8 @@ export class Post {
       renderer.setRenderTarget(this.shade);
       this.occlusion.render(renderer);
     }
+    this.#expose();
+    this.finish.material.uniforms.tick.value = Math.floor(performance.now() / 42) % 29;
     this.finish.material.uniforms.amount.value = this.shading ? 1 : 0;
     renderer.setRenderTarget(null);
     this.finish.render(renderer);

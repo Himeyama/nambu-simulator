@@ -2,13 +2,14 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONTS, frontage } from "./fronts.js?v=43";
-import { SIGHT, SUN } from "./light.js?v=43";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=43";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=43";
-import { Turnouts } from "./turnouts.js?v=43";
-import { Skyline } from "./skyline.js?v=43";
-import { DEEP } from "./water.js?v=43";
+import { FRONTS, frontage } from "./fronts.js?v=44";
+import { WALLS, wallTexture } from "./facades.js?v=44";
+import { SIGHT, SUN } from "./light.js?v=44";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=44";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=44";
+import { Turnouts } from "./turnouts.js?v=44";
+import { Skyline } from "./skyline.js?v=44";
+import { DEEP } from "./water.js?v=44";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -30,84 +31,13 @@ function random(seed) {
 const pick = (rng, list) => list[Math.floor(rng() * list.length)];
 const range = (rng, lo, hi) => lo + rng() * (hi - lo);
 
-// 壁の絵と、窓の所だけ黒い「つや」の絵。1枚が「1階分 × 1部屋分」で、白地に建物ごとの色を掛ける
-function wallTexture(draw, size = 128) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const g = canvas.getContext("2d");
-  g.fillStyle = "#fff";
-  g.fillRect(0, 0, size, size);
-  draw(g);
-  const gloss = document.createElement("canvas");
-  gloss.width = gloss.height = size;
-  const pixels = g.getImageData(0, 0, size, size);
-  for (let i = 0; i < pixels.data.length; i += 4) pixels.data.fill(pixels.data[i] < 0x68 ? 20 : 255, i, i + 3);
-  gloss.getContext("2d").putImageData(pixels, 0, 0);
-  return [canvas, gloss].map((image) => {
-    const texture = new THREE.CanvasTexture(image);
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.anisotropy = 8;
-    if (image === canvas) texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-  });
-}
 const rect = (g, color, ...r) => { g.fillStyle = color; g.fillRect(...r); };
 
-const WALLS = {
-  apartment: wallTexture((g) => {
-    rect(g, "#6f7a80", 12, 18, 104, 66);
-    rect(g, "#2f3a42", 18, 24, 44, 60);
-    rect(g, "#46535c", 66, 24, 44, 60);
-    rect(g, "#dfe2e2", 4, 74, 120, 40);
-    rect(g, "#a9aeb0", 4, 72, 120, 4);
-  }),
-  office: wallTexture((g) => {
-    rect(g, "#3d5261", 0, 30, 128, 62);
-    rect(g, "#5d7685", 0, 30, 128, 16);
-    rect(g, "#d5d8d8", 60, 30, 6, 62);
-  }),
-  glass: wallTexture((g) => {
-    rect(g, "#4f6f80", 0, 0, 128, 128);
-    rect(g, "#6b8c9c", 0, 0, 128, 26);
-    rect(g, "#40606f", 0, 96, 128, 32);
-    rect(g, "#dfe6e8", 0, 92, 128, 5);
-    rect(g, "#c9d3d6", 0, 0, 5, 128);
-    rect(g, "#8fa3ab", 63, 0, 3, 128);
-  }),
-  ribbon: wallTexture((g) => {
-    rect(g, "#33454f", 0, 34, 128, 58);
-    rect(g, "#4d6673", 0, 34, 128, 18);
-    rect(g, "#dfe3e3", 0, 34, 6, 58);
-    rect(g, "#aeb7ba", 63, 34, 4, 58);
-    rect(g, "#cfd3d3", 0, 92, 128, 4);
-  }),
-  band: wallTexture((g) => {
-    rect(g, "#5f8494", 0, 40, 128, 50);
-    rect(g, "#a9c4ca", 6, 44, 52, 20);
-    rect(g, "#8fb0ba", 70, 44, 52, 34);
-    for (const x of [0, 62]) rect(g, "#f1f4f6", x, 40, 5, 50);
-    rect(g, "#e4e8ee", 0, 90, 128, 4);
-  }),
-  house: wallTexture((g) => {
-    for (let y = 12; y < 128; y += 14) rect(g, "#ececec", 0, y, 128, 2);
-    rect(g, "#f8f8f8", 34, 34, 60, 54);
-    rect(g, "#3b4952", 39, 39, 24, 44);
-    rect(g, "#4d5d67", 66, 39, 23, 44);
-  }),
-  /** 倉庫や工場。縦に継ぎ目の並ぶ板と、上の方の小さな窓。 */
-  shed: wallTexture((g) => {
-    for (let x = 0; x < 128; x += 8) rect(g, "#dcdedd", x, 0, 2, 128);
-    rect(g, "#b3b7b6", 0, 0, 128, 3);
-    rect(g, "#c3c7c6", 0, 0, 3, 128);
-    rect(g, "#e9ebea", 34, 20, 60, 26);
-    for (const x of [37, 65]) rect(g, "#4b5a62", x, 23, 26, 20);
-  }),
-  front: wallTexture(FRONTS, 1024), // 1階だけの絵。fronts.js で作る
-};
 export const MATERIALS = { plain: plain(), ballast: ballast(), steel: steel(), sleepers: sleepers() };
-for (const [name, [map, mask]] of Object.entries(WALLS)) MATERIALS[name] = wall(map, mask);
+for (const [name, draw] of Object.entries(WALLS)) MATERIALS[name] = wall(...wallTexture(draw, 1, name), name);
+MATERIALS.front = wall(...wallTexture(FRONTS, 4), "front", 4); // 1階だけの絵。fronts.js で作る
 
-for (const [name, draw] of Object.entries(SKINS)) MATERIALS[name] = wall(...wallTexture(draw));
+for (const [name, draw] of Object.entries(SKINS)) MATERIALS[name] = wall(...wallTexture(draw), name);
 
 const BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 const LEAF = new THREE.IcosahedronGeometry(1, 1);
@@ -176,7 +106,7 @@ export class Builder {
   }
 
   /** 実在の建物。ring は上から見て反時計回りの輪郭。 */
-  building(ring, height, { wall, roof, kind, bay, peak, low = 0, front }) {
+  building(ring, height, { wall, roof, kind, bay, peak, low = 0, front, faces }) {
     const floors = Math.max(1, Math.round((height - low) / bay[1])), foot = GROUND + low;
     const top = GROUND + height, story = foot + (height - low) / floors;
     let turns = 0;
@@ -189,7 +119,7 @@ export class Builder {
       const under = count > 0 && front?.(this, i, count, foot, story, wall) ? 1 : 0, y = under ? story : foot; // 1階を別に描いた壁は、2階から上だけ
       if (under === floors) return;
       const a = [p[0], y, p[1]], b = [q[0], y, q[1]], c = [q[0], top, q[1]], d = [p[0], top, p[1]];
-      this.face(count ? kind : "plain", [a, b, c, a, c, d], [-dz / length, 0, dx / length], [[0, under], [u, under], [u, v], [0, under], [u, v], [0, v]], wall);
+      this.face(count ? faces?.[i] ?? kind : "plain", [a, b, c, a, c, d], [-dz / length, 0, dx / length], [[0, under], [u, under], [u, v], [0, under], [u, v], [0, v]], wall);
     });
     if (peak && turns === 0) {
       // 角錐形の屋根をのせる（屋根の形はデータに無いので見た目だけのもの）
@@ -430,6 +360,22 @@ function headquarters(b, corners, height) {
   for (const d of [-2, 2]) b.box(x + d, top, z, 0.25, 6, 0.25, "#8b9296"); // アンテナ
 }
 
+/** 建物の種類ごとの、壁の絵の組。sunny は日当たりのよい南側、shady は反対側、end は短い側面。 */
+const FACES = {
+  house: [{ sunny: "house", shady: "houseSide", end: "houseSide" }],
+  apartment: [{ sunny: "apartment", shady: "gallery", end: "gable" }, { sunny: "rail", shady: "gallery", end: "gable" }, { sunny: "screen", shady: "gallery", end: "gable" }, { sunny: "rail", shady: "gable", end: "gable" }],
+  office: [{ all: "office" }, { all: "frame" }, { all: "slit" }, { all: "ribbon" }],
+};
+/** 面ごとの壁の絵の名前。同じ建物は、いつも同じ絵になる。ring の z は南。 */
+function facing(ring, kind) {
+  const sets = FACES[kind];
+  if (!sets) return null;
+  const set = sets[Math.floor(Math.abs(Math.sin(ring[0][0] * 12.9898 + ring[0][1] * 78.233 + ring.length) * 43758.5453) % 1 * sets.length)];
+  if (set.all) return ring.map(() => set.all);
+  const sides = ring.map((p, i) => { const q = ring[(i + 1) % ring.length], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz); return { l, sun: (dx + 0.35 * dz) / (l || 1) }; }), long = Math.max(...sides.map(({ l }) => l));
+  return sides.map(({ l, sun }) => (l < long * 0.5 ? set.end : sun > 0.05 ? set.sunny : set.shady));
+}
+
 /** 輪郭のどこかが線路にかかるか。x, z は輪郭の原点。 */
 const onTrack = (clear, ring, x, z, low, top) => ring.some((p, i) => {
   const q = ring[(i + 1) % ring.length], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]));
@@ -471,7 +417,7 @@ function realBuildings(b, rng, list, { clear, terrain, land, route, stations }, 
     // 道で切り分けた建物は、続けて並んでいる。同じ色にそろえる
     const [wall, roof] = low && last?.type === type && last.size === size ? last.tints : [pick(rng, look.walls), tops?.[index] || pick(rng, look.roofs)]; // tops は、航空写真から取った屋根の色
     last = { type, size, tints: [wall, roof] };
-    const simple = b.building(ring, Math.max(2.4, height - peak), { ...look, wall, roof, peak, low, front: set && frontage(set, ring, look.bay[0], road, rng) });
+    const simple = b.building(ring, Math.max(2.4, height - peak), { ...look, wall, roof, peak, low, faces: facing(ring, look.kind), front: set && frontage(set, ring, look.bay[0], road, rng) });
     if (simple && !peak && !low && height > 12) {
       const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length, cz = ring.reduce((n, p) => n + p[1], 0) / ring.length;
       b.box(cx, GROUND + height - 0.55, cz, 3, 2.8, 3, "#c9cac6"); // 屋上の設備

@@ -1,11 +1,13 @@
 // 空・太陽・環境光。空と同じ光を車体やガラスへ映り込ませる。
 import * as THREE from "three";
 import { CSM } from "three/addons/csm/CSM.js";
-import { wear, wears } from "./bake.js?v=43";
-import { NOISE } from "./surface.js?v=43";
+import { wear, wears } from "./bake.js?v=44";
+import { NOISE, SUN_AT } from "./surface.js?v=44";
+import { FINEST, skyPhoto } from "./photos.js?v=44";
 
-export const SUN = new THREE.Vector3(-0.74, 0.56, 0.44).normalize(); // 午後の、西南西からの日差し（x = 東、z = 南）
+export const SUN = new THREE.Vector3(...SUN_AT);
 const HAZE = new THREE.Color("#b9cfe0");
+const SKYLIGHT = 1.75; // 空の写真の明るさをそろえる、上を向いた面に届く光の量
 export const SIGHT = 2300; // 細かく作った街が見える距離 (m)。空高くへ上がると、これより遠くも簡単な形で見える
 
 // 空気の霞み。距離とともになだらかに濃くなり、描画範囲の端で完全に溶け込む
@@ -15,6 +17,11 @@ THREE.ShaderChunk.fog_fragment = `
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, haze_);
   #endif`;
 
+/** 空の写真と、写真の中の太陽の位置。届くまで (photographed = 0) は、計算で描いた空を使う。 */
+const picture = {
+  photo: { value: null }, photographed: { value: 0 }, gain: { value: new THREE.Vector3(1, 1, 1) },
+  spin: { value: 0 }, lift: { value: 0 }, // 写真の太陽を、SUN の方角と高さに重ねる
+};
 const skyMaterial = (forEnvironment) => new THREE.ShaderMaterial({
   side: THREE.BackSide,
   depthWrite: false,
@@ -27,6 +34,7 @@ const skyMaterial = (forEnvironment) => new THREE.ShaderMaterial({
     ground: { value: new THREE.Color("#5b5b5a") },
     environment: { value: forEnvironment ? 1 : 0 },
     drift: { value: 0 },
+    ...picture,
   },
   vertexShader: `
     varying vec3 ray;
@@ -36,7 +44,9 @@ const skyMaterial = (forEnvironment) => new THREE.ShaderMaterial({
     }`,
   fragmentShader: `
     uniform vec3 sun, haze, zenith, ground;
-    uniform float environment, drift;
+    uniform float environment, drift, photographed, spin, lift;
+    uniform vec3 gain;
+    uniform sampler2D photo;
     varying vec3 ray;
     float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float noise(vec2 p) {
@@ -49,11 +59,26 @@ const skyMaterial = (forEnvironment) => new THREE.ShaderMaterial({
       for (int i = 0; i < 6; i++) { v += a * noise(p); p = mat2(1.62, 1.18, -1.18, 1.62) * p + 17.0; a *= 0.5; }
       return v;
     }
+    /** 写真の空。地平線のすぐ上は、霞へなめらかにつなぐ。 */
+    vec3 shot(vec3 d) {
+      float high = asin(clamp(d.y, 0.0, 1.0));
+      vec3 c = textureLod(photo, vec2(atan(d.z, d.x) * 0.15915494 + spin, 0.5 - (high + lift * high * (1.5707963 - high)) * 0.31830989), 0.0).rgb;
+      c = min(c, vec3(environment > 0.5 ? 6.0 : 24.0)) * gain;
+      return mix(c, haze, pow(1.0 - smoothstep(0.0, 0.16, high), 1.5));
+    }
     void main() {
       vec3 d = normalize(ray);
       float up = max(d.y, 0.0);
       float facing = max(dot(d, sun), 0.0);
-      vec3 sky = mix(haze, zenith, pow(up, 0.5));
+      if (photographed > 0.5) {
+        vec3 c = shot(d);
+        if (environment > 0.5) {
+          c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.5); // 日陰が青くなりすぎないようにする
+          c = mix(ground * 0.7, c, smoothstep(-0.05, 0.04, d.y));
+        }
+        gl_FragColor = vec4(c, 1.0);
+        return;
+      }      vec3 sky = mix(haze, zenith, pow(up, 0.5));
       sky += vec3(1.0, 0.93, 0.84) * (0.2 * pow(facing, 6.0) + 0.5 * pow(facing, 80.0));
       vec2 p = d.xz / (up + 0.14) * 1.1 + vec2(0.0, drift);
       float cover = smoothstep(0.5, 0.8, fbm(p)) * smoothstep(0.02, 0.22, up);
@@ -83,7 +108,9 @@ export function setupLight(renderer, scene, camera, baked) {
 
   const surroundings = new THREE.Scene();
   surroundings.add(new THREE.Mesh(new THREE.SphereGeometry(50, 48, 24), skyMaterial(true)));
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(surroundings, 0, 1, 100).texture;
+  const shine = new THREE.PMREMGenerator(renderer);
+  let glow = shine.fromScene(surroundings, 0, 1, 100);
+  scene.environment = glow.texture;
   // 晴れた日の屋外は、日なたが日陰の何倍も明るい。空の光を抑えて太陽を強くする
   scene.environmentIntensity = 0.55;
 
@@ -102,9 +129,32 @@ export function setupLight(renderer, scene, camera, baked) {
   far.autoUpdate = false;
   let odd = false, reach = SIGHT, near = camera.near;
 
-  const adopted = new Set();
-  const up = new THREE.Vector3(0, 1, 0);
+  /** 空を写真に差し替える。first なら、写真に合わせて環境光と霞の色も作り直す。 */
+  const hang = async (detail, first) => {
+    const { map, sunU, sunUp, irradiance, horizon } = await skyPhoto(detail), old = picture.photo.value;
+    renderer.initTexture(map);
+    picture.photo.value = map;
+    old?.dispose();
+    if (!first) return;
+    const gain = SKYLIGHT / (irradiance[0] * 0.21 + irradiance[1] * 0.72 + irradiance[2] * 0.07), high = Math.asin(SUN.y);
+    picture.gain.value.setScalar(gain);
+    picture.spin.value = sunU - Math.atan2(SUN.z, SUN.x) / (2 * Math.PI);
+    picture.lift.value = (sunUp - high) / (high * (Math.PI / 2 - high));
+    HAZE.setRGB(...horizon.map((v) => v * gain * 0.92));
+    scene.fog.color.copy(HAZE);
+    picture.photographed.value = 1;
+    const before = glow;
+    glow = shine.fromScene(surroundings, 0, 1, 100);
+    scene.environment = glow.texture;
+    for (const material of glossy) material.envMap = glow.texture;
+    before.dispose();
+  };
+  const ready = hang("1k", true); // まず粗い写真で始め、走り出してから細かい写真に替える
+  ready.then(() => hang(FINEST, false)).catch((error) => { console.warn("空の写真を読めませんでした", error); });
+
+  const adopted = new Set();  const up = new THREE.Vector3(0, 1, 0);
   return {
+    ready: ready.catch(() => {}), // 空の写真が届いたとき
     /** 影を受ける材質は、使う前に必ずここへ渡す（渡さないと太陽4つ分の明るさになる）。 */
     adopt(...materials) {
       for (const material of materials) {
@@ -169,6 +219,7 @@ const STEEL = {
     reflectedLight.indirectSpecular *= mix(1.0, front_, town_) * mix(1.0, 0.95, road_) * (1.0 + 0.3 * smoothstep(0.12, 0.4, bounce_.y) * smoothstep(0.95, 0.4, bounce_.y));`,
 };
 
+const glossy = new Set(); // 自分の envMap を持つ材質
 const tuned = new WeakSet(); // 材質は多くの部品で使い回す。2度整えると、adopt で足した影の計算を消してしまう
 /** 車両の材質を、空の映り込みに合わせて整える。 */
 export function tuneTrain(material, scene) {
@@ -191,7 +242,10 @@ export function tuneTrain(material, scene) {
   const { color, ...look } = looks[material.name] ?? {};
   Object.assign(material, look);
   // 材質ごとの映り込みの強さ（envMapIntensity）は、材質が自分の envMap を持つときだけ効く
-  if (look.envMapIntensity) Object.assign(material, { envMap: scene.environment, envMapRotation: scene.environmentRotation });
+  if (look.envMapIntensity) {
+    Object.assign(material, { envMap: scene.environment, envMapRotation: scene.environmentRotation });
+    glossy.add(material);
+  }
   if (color) material.color.set(color);
   if (wears(material)) wear(material, material.name === "stainless" ? STEEL : undefined);
   if (material.name !== "interior") return;
