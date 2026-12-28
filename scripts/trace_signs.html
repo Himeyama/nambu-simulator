@@ -1,0 +1,119 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>測っています</title>
+<!--
+  標準図（Wikimedia Commons。道路標識は著作権法13条により権利の対象外）から、道路標識の輪郭を測る。
+  手元のサーバーで開くと app/sign-shapes.js の中身が出るので、それを保存する。
+  1. 図を 2048 px に描き、いちばん近い色で領域に分ける
+  2. 領域の境界を画素の角に沿ってたどり、Douglas–Peucker 法でまとめる
+  3. 円は、中心と半径だけにする
+  座標は板の左上が (0, 0)、右下が (1000, 1000)。
+-->
+<style>body{background:#777}textarea{width:98%;height:12em}canvas{width:230px;margin:4px}</style>
+<textarea></textarea><div></div>
+<script type="module">
+const N = 2048;
+const RED = [237, 28, 35], DARK = [190, 18, 30], BLUE = [0, 102, 179], WHITE = [255, 255, 255], YELLOW = [252, 220, 15], BLACK = [0, 0, 0];
+// 図の番号、地の色、上に重ねる色。over は、その色に含める（上に別の色が乗る）領域
+const SIGNS = {
+  stop: ["330-A", "red", [["white", "white"]]],
+  noEntry: ["303", "red", [["white", "white"]]],
+  thirty: ["323_(30)", "red", [["white", "white", "blue"], ["blue", "blue"]]],
+  forty: ["323_(40)", "red", [["white", "white", "blue"], ["blue", "blue"]]],
+  noParking: ["316", "red", [["white", "white"], ["blue", "blue"]]],
+  zebra: ["407-A", "blue", [["white", "white"]]],
+  children: ["407-B", "blue", [["white", "white"]]],
+  railway: ["207-B", "yellow", [["black", "black"]]],
+  left: ["326-A-L", "blue", [["white", "white"]]],
+  right: ["326-A-R", "blue", [["white", "white"]]],
+  shared: ["325-3", "blue", [["white", "white"]]],
+};
+// 一方通行の矢印だけは、実物が標準図より大きい。京都と大阪の写真2枚を板の座標へ戻して測った値（左向き）に置きかえる
+const ARROW = [80, 500, 415, 168, 432, 152, 448, 144, 466, 144, 480, 155, 487, 172, 484, 196, 414, 387, 915, 387, 915, 612, 414, 612, 484, 804, 487, 828, 480, 845, 466, 856, 448, 856, 432, 848, 415, 832];
+const REAL = { left: ARROW, right: ARROW.map((v, i) => (i % 2 ? v : 1000 - v)) };
+const PALETTE = { red: [RED, DARK], blue: [BLUE], white: [WHITE], yellow: [YELLOW], black: [BLACK] }, KEYS = Object.keys(PALETTE);
+
+/** 図を描いて、画素ごとの色の番号（0 は板の外）にする。 */
+async function scan(code) {
+  const text = await (await fetch(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=url&titles=${encodeURIComponent(`File:Japan road sign ${code.replaceAll("_", " ")}.svg`)}`)).json();
+  const svg = await (await fetch(Object.values(text.query.pages)[0].imageinfo[0].url)).text(), root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+  const load = async () => { const image = new Image(); image.src = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(root)], { type: "image/svg+xml" })); await image.decode(); return image; };
+  const size = root.getAttribute("viewBox")?.trim().split(/[\s,]+/).map(Number).slice(2) ?? [parseFloat(root.getAttribute("width")), parseFloat(root.getAttribute("height"))];
+  if (!root.getAttribute("viewBox")) root.setAttribute("viewBox", `0 0 ${size.join(" ")}`);
+  const s = N / Math.max(...size), w = Math.round(size[0] * s), h = Math.round(size[1] * s);
+  root.setAttribute("width", w); root.setAttribute("height", h);
+  const g = new OffscreenCanvas(w + 4, h + 4).getContext("2d");
+  g.drawImage(await load(), 2, 2, w, h);
+  const p = g.getImageData(0, 0, w + 4, h + 4).data, out = new Uint8Array((w + 4) * (h + 4));
+  for (let i = 0; i < out.length; i++) {
+    if (p[i * 4 + 3] < 128) continue;
+    let least = Infinity;
+    KEYS.forEach((key, n) => PALETTE[key].forEach((q) => { const d = (p[i * 4] - q[0]) ** 2 + (p[i * 4 + 1] - q[1]) ** 2 + (p[i * 4 + 2] - q[2]) ** 2; if (d < least) { least = d; out[i] = n + 1; } }));
+  }
+  return { w: w + 4, h: h + 4, out };
+}
+/** 折れ線を、ずれが tolerance 以内になるように間引く。 */
+function thin(points, tolerance) {
+  const keep = new Set([0]), n = points.length, far = points.reduce((k, p, i) => (Math.hypot(p[0] - points[0][0], p[1] - points[0][1]) > Math.hypot(points[k][0] - points[0][0], points[k][1] - points[0][1]) ? i : k), 0);
+  const cut = (a, b) => {
+    const p = points[a], q = points[b % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1e-9;
+    let most = tolerance, k = -1;
+    for (let i = a + 1; i < b; i++) { const v = points[i], e = Math.abs((q[0] - p[0]) * (p[1] - v[1]) - (p[0] - v[0]) * (q[1] - p[1])) / l; if (e > most) [most, k] = [e, i]; }
+    keep.add(a); keep.add(b % n);
+    if (k > 0) { cut(a, k); cut(k, b); }
+  };
+  cut(0, far); cut(far, n);
+  return [...keep].sort((a, b) => a - b).map((i) => points[i]);
+}
+/** 領域の境界を、中身を右に見て一周ずつたどる。 */
+function trace(inside, w, h) {
+  const at = (x, y) => x >= 0 && y >= 0 && x < w && y < h && inside[y * w + x], used = new Uint8Array(w * h), loops = [];
+  const STEP = [[1, 0], [0, 1], [-1, 0], [0, -1]], CELL = [[0, -1], [0, 0], [-1, 0], [-1, -1]];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!at(x, y) || at(x, y - 1) || used[y * w + x]) continue;
+    let px = x, py = y, way = 0;
+    const points = [];
+    do {
+      if (way === 0) used[py * w + px] = 1;
+      points.push([px + STEP[way][0] / 2, py + STEP[way][1] / 2]);
+      px += STEP[way][0]; py += STEP[way][1];
+      const right = CELL[(way + 1) % 4], left = CELL[way];
+      if (at(px + left[0], py + left[1])) way = (way + 3) % 4;
+      else if (!at(px + right[0], py + right[1])) way = (way + 1) % 4;
+    } while (px !== x || py !== y || way !== 0);
+    const area = Math.abs(points.reduce((s, p, i) => { const q = points[(i + 1) % points.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+    if (area < 150) continue;
+    const center = [0, 1].map((k) => points.reduce((s, p) => s + p[k], 0) / points.length), reach = points.map((p) => Math.hypot(p[0] - center[0], p[1] - center[1])), r = Math.sqrt(area / Math.PI);
+    loops.push(reach.every((d) => Math.abs(d - r) < Math.max(1.6, r * 0.004)) ? { center, r } : thin(points, 1.3));
+  }
+  return loops;
+}
+const out = {};
+for (const [name, [code, base, layers]] of Object.entries(SIGNS)) {
+  const { w, h, out: map } = await scan(code);
+  const pick = (test) => { const m = new Uint8Array(w * h); map.forEach((v, i) => (m[i] = test(v))); return m; };
+  const board = pick((v) => v > 0), xs = [], ys = [];
+  board.forEach((v, i) => { if (v) { xs[i % w] = 1; ys[Math.floor(i / w)] = 1; } });
+  const x0 = xs.findIndex(Boolean), y0 = ys.findIndex(Boolean), bw = xs.length - x0, bh = ys.length - y0;
+  const unit = (loop) => loop.r ? [[loop.center[0] - x0, loop.center[1] - y0, loop.r].map((v, i) => Math.round((v / (i === 1 ? bh : bw)) * 1000))] : [loop.flatMap(([x, y]) => [Math.round(((x - x0) / bw) * 1000), Math.round(((y - y0) / bh) * 1000)])];
+  const shape = (m) => trace(m, w, h).flatMap(unit);
+  out[name] = { ratio: Math.round((bw / bh) * 1000) / 1000, base, rim: shape(board).sort((a, b) => b.length - a.length)[0], layers: layers.map(([color, ...over]) => [color, ...shape(pick((v) => over.includes(KEYS[v - 1])))]) };
+  if (REAL[name]) out[name].layers[0][2] = REAL[name]; // 0 は色の名前、1 と 3 は縁の線
+  // 確かめるための絵
+  const c = document.querySelector("div").appendChild(document.createElement("canvas")), g = c.getContext("2d");
+  c.width = 460; c.height = Math.round(460 / out[name].ratio);
+  g.scale(c.width / 1000, c.height / 1000);
+  const path = (loops) => { g.beginPath(); for (const l of loops) { if (l.length === 3) { g.moveTo(l[0] + l[2], l[1]); g.arc(...l, 0, 7); } else for (let i = 0; i < l.length; i += 2) g[i ? "lineTo" : "moveTo"](l[i], l[i + 1]); g.closePath(); } g.fill("evenodd"); };
+  const css = (key) => `rgb(${PALETTE[key][0]})`;
+  g.fillStyle = css(base); path([out[name].rim]);
+  for (const [color, ...loops] of out[name].layers) { g.fillStyle = css(color); path(loops); }
+}
+window.text = `// 道路標識の輪郭。scripts/trace_signs.html で、標準図から測ったもの。手で直さない。
+// 板の左上が (0, 0)、右下が (1000, 1000)。3つの数は円（中心と半径）、ほかは多角形の x, y の並び。ratio は幅 ÷ 高さ。
+export const SIGNS = {
+${Object.entries(out).map(([name, v]) => `  ${name}: ${JSON.stringify(v)},`).join("\n")}
+};
+`;
+document.querySelector("textarea").value = text;
+document.title = "測りました";
+</script>

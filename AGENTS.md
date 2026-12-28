@@ -43,7 +43,7 @@ blender -b --factory-startup -P scripts/build_e235.py -- e233-nambu-6cars.glb e2
 - 点字ブロック（JIS T 9251）と溝ぶたは `app/blocks.js`。突起は、高さから作った法線の絵で見せる。
 - ホームドアは `app/gates.js`。スマートホームドア（`bar`）と従来型（`wall`）があり、寸法は `TYPES` にある。
 - 改札機は `app/wickets.js`。各駅は、並べる場所を渡すだけにする。
-- 道路標識は `app/roadsigns.js`。立てる場所は道路のデータから決めていて、実際の標識の位置ではない。
+- 道路標識は `app/roadsigns.js`。絵と板の輪郭は `app/sign-shapes.js` にあり、手元のサーバーで `/scripts/trace_signs.html` を開いて、標準図（Wikimedia Commons）から測り直せる。立てる場所は道路のデータから決めていて、実際の標識の位置ではない。
 
 ## 陰影の焼き直し
 

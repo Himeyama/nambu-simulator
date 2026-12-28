@@ -1,10 +1,10 @@
 // 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）と横須賀線（新川崎〜武蔵小杉）。
 // 線路は scripts/build_rides.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
-import { Gates } from "./gates.js?v=50";
-import { Lines } from "./lines.js?v=50";
-import { Route } from "./route.js?v=50";
-import { Signals } from "./signals.js?v=50";
-import { Signs } from "./signs.js?v=50";
+import { Gates } from "./gates.js?v=51";
+import { Lines } from "./lines.js?v=51";
+import { Route } from "./route.js?v=51";
+import { Signals } from "./signals.js?v=51";
+import { Signs } from "./signs.js?v=51";
 
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], fence = (n) => ["within", "down", n]; // fence は、線路に面していない側の、下り線からの横位置

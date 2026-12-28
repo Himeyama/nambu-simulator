@@ -1,8 +1,10 @@
 // 街の道路標識。一時停止・進入禁止・一方通行・最高速度・駐車禁止・横断歩道・踏切ありと、大きな交差点の手前の案内標識。
 // 場所は、道のつながり・幅・一方通行・信号・横断歩道・踏切のデータから決める。実物の標識の位置を写したものではない。
 // 形は x = 進む向きの左、y = 上、z = 進む向き。足元が原点で、表は走ってくる車（-z）に向く。
+// 絵と板の輪郭は、標準図と実物の写真から測ったもの（sign-shapes.js）。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { SIGNS } from "./sign-shapes.js?v=51";
 
 const GROUND = -0.6;
 const SHOWN = 360, MOST = 400; // 描く距離 (m) と、種類ごとの上限
@@ -10,79 +12,38 @@ const CELL = 200;
 const APART = 3.5; // 標識どうしの間隔 (m)
 const SLIDES = [0, 0.8, 1.6, 2.6, 3.8, 5.2]; // 立てられない所では、手前へずらす (m)
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", "Hiragino Sans", "Noto Sans JP", sans-serif';
-const RED = "#c4161c", BLUE = "#0b4a9e", WHITE = "#f4f5f3", YELLOW = "#f6b800", BLACK = "#16181a";
+// 反射材の色。標準図の色と、晴れた日の写真で測った色の間
+const RED = "#b0101b", BLUE = "#064b96", WHITE = "#f1f2ef", YELLOW = "#f4c812", BLACK = "#17181a";
+const INK = { red: RED, blue: BLUE, white: WHITE, yellow: YELLOW, black: BLACK };
 
 // ---------- 絵 ----------
-const S = 512, COLUMNS = 4, ROWS = 3;
-const stroke = (g, color, width, ...lines) => {
-  Object.assign(g, { strokeStyle: color, lineWidth: width, lineCap: "round", lineJoin: "round" });
-  for (const line of lines) { g.beginPath(); line.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
-};
-const disc = (g, color, x, y, r) => { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+const S = 512, COLUMNS = 4, ROWS = 4, EDGE = 0.01; // EDGE は、となりの絵がにじまないように空ける縁
 const polygon = (g, color, points) => { g.fillStyle = color; g.beginPath(); points.forEach((p) => g.lineTo(...p)); g.closePath(); g.fill(); };
 const word = (g, text, x, y, size, color, width, font = GOTHIC) => { Object.assign(g, { font: `bold ${size}px ${font}`, fillStyle: color, textAlign: "center", textBaseline: "middle" }); g.fillText(text, x, y, width); };
-/** 歩く人。(x, y) は足元、h は背の高さ。 */
-function walker(g, color, x, y, h) {
-  const at = (a, b) => [x + a * h, y - b * h];
-  disc(g, color, ...at(0.02, 0.91), h * 0.085);
-  stroke(g, color, h * 0.15, [at(0, 0.71), at(-0.01, 0.5)]);
-  stroke(g, color, h * 0.085, [at(0, 0.46), at(0.1, 0.26), at(0.17, 0.04)], [at(-0.02, 0.46), at(-0.07, 0.25), at(-0.2, 0.06)]);
-  stroke(g, color, h * 0.06, [at(0.03, 0.74), at(0.15, 0.6), at(0.23, 0.5)], [at(-0.04, 0.74), at(-0.14, 0.6), at(-0.17, 0.46)]);
+/** 測った標識 name を、1000 × 1000 の座標で描く。 */
+function drawn(g, { base, rim, layers }) {
+  const fill = (color, loops) => {
+    g.fillStyle = color; g.beginPath();
+    for (const l of loops) {
+      if (l.length === 3) { g.moveTo(l[0] + l[2], l[1]); g.arc(...l, 0, Math.PI * 2); } else for (let i = 0; i < l.length; i += 2) g[i ? "lineTo" : "moveTo"](l[i], l[i + 1]);
+      g.closePath();
+    }
+    g.fill("evenodd");
+  };
+  g.fillStyle = INK[base]; g.fillRect(-20, -20, 1040, 1040);
+  if (rim.length === 3) { g.fillStyle = WHITE; g.fillRect(-20, -20, 1040, 1040); fill(INK[base], [[500, 500, 485]]); } // 丸い標識は、白い縁が板の端まである
+  for (const [color, ...loops] of layers) fill(INK[color], loops);
 }
-function limit(g, text) {
-  g.fillStyle = RED; g.fillRect(0, 0, S, S);
-  disc(g, WHITE, 256, 256, 200);
-  word(g, text, 256, 272, 270, BLUE, 330, "Arial, sans-serif");
-}
-function arrow(g, way) {
-  g.fillStyle = BLUE; g.fillRect(0, 0, S, S);
-  // 板は横長なので、絵も横へ縮めて描く
-  const at = (x, y) => [256 + way * x, y];
-  polygon(g, WHITE, [at(-215, 185), at(75, 185), at(75, 62), at(222, 256), at(75, 450), at(75, 327), at(-215, 327)]);
-}
+const flat = (color) => (g) => { g.fillStyle = color; g.fillRect(-20, -20, 1040, 1040); };
 const FACES = {
-  stop(g) {
-    g.fillStyle = WHITE; g.fillRect(0, 0, S, S);
-    polygon(g, RED, [[26, 20], [486, 20], [256, 468]]);
-    word(g, "止まれ", 256, 118, 118, WHITE, 330);
-    word(g, "STOP", 256, 226, 72, WHITE, 180, "Arial, sans-serif");
+  ...Object.fromEntries(Object.entries(SIGNS).map(([name, sign]) => [name, (g) => drawn(g, sign)])),
+  except(g) { // 補助標識
+    flat(WHITE)(g);
+    g.save(); g.scale(1, 2.5);
+    word(g, "自転車を除く", 500, 207, 150, BLACK, 880);
+    g.restore();
   },
-  noEntry(g) { g.fillStyle = RED; g.fillRect(0, 0, S, S); g.fillStyle = WHITE; g.fillRect(70, 208, 372, 96); },
-  thirty(g) { limit(g, "30"); },
-  forty(g) { limit(g, "40"); },
-  noParking(g) {
-    g.fillStyle = RED; g.fillRect(0, 0, S, S);
-    disc(g, BLUE, 256, 256, 200);
-    stroke(g, RED, 50, [[110, 110], [402, 402]]);
-  },
-  zebra(g) {
-    g.fillStyle = BLUE; g.fillRect(0, 0, S, S);
-    polygon(g, WHITE, [[256, 62], [464, 462], [48, 462]]);
-    for (let i = 0; i < 5; i++) polygon(g, BLACK, [[106 + i * 64, 414], [138 + i * 64, 414], [132 + i * 68, 446], [92 + i * 68, 446]]);
-    walker(g, BLACK, 254, 408, 250);
-  },
-  railway(g) { // 踏切あり。角を上にした正方形の板に、電車を横から見た絵
-    g.fillStyle = BLACK; g.fillRect(0, 0, S, S);
-    polygon(g, YELLOW, [[256, 26], [486, 256], [256, 486], [26, 256]]);
-    g.fillStyle = BLACK;
-    g.beginPath(); g.roundRect(122, 204, 268, 122, 16); g.fill();
-    g.fillRect(96, 352, 320, 12);
-    for (const x of [166, 214, 298, 346]) disc(g, BLACK, x, 334, 17);
-    g.fillStyle = YELLOW;
-    for (const x of [142, 200, 258, 330]) g.fillRect(x, 224, x > 300 ? 42 : 42, 44);
-    stroke(g, BLACK, 9, [[222, 204], [196, 176], [228, 148], [260, 176], [234, 204]], [[196, 146], [260, 146]]);
-  },
-  left(g) { arrow(g, -1); },
-  right(g) { arrow(g, 1); },
-  shared(g) { // 自転車及び歩行者専用
-    g.fillStyle = BLUE; g.fillRect(0, 0, S, S);
-    walker(g, WHITE, 214, 270, 180);
-    walker(g, WHITE, 312, 270, 126);
-    stroke(g, WHITE, 13, [[176, 392], [214, 330], [300, 330], [250, 392], [176, 392]], [[214, 330], [250, 392]], [[204, 312], [226, 312]], [[336, 392], [294, 310], [320, 304]]);
-    for (const x of [176, 336]) { g.lineWidth = 13; g.beginPath(); g.arc(x, 392, 42, 0, Math.PI * 2); g.stroke(); }
-  },
-  steel(g) { g.fillStyle = "#a3a8a8"; g.fillRect(0, 0, S, S); },
-  paint(g) { g.fillStyle = "#d3d5d1"; g.fillRect(0, 0, S, S); },
+  steel: flat("#a3a8a8"), paint: flat("#d3d5d1"),
 };
 const NAMES = Object.keys(FACES);
 function atlas() {
@@ -94,12 +55,17 @@ function atlas() {
     g.save();
     g.translate((i % COLUMNS) * S, Math.floor(i / COLUMNS) * S);
     g.beginPath(); g.rect(0, 0, S, S); g.clip();
+    g.save(); g.translate(S * EDGE, S * EDGE); g.scale((S * (1 - 2 * EDGE)) / 1000, (S * (1 - 2 * EDGE)) / 1000);
     FACES[name](g);
+    g.restore();
+    // 反射材の細かい目
+    g.fillStyle = "rgba(20,24,30,0.05)";
+    for (let y = 0; y < S; y += 5) g.fillRect(0, y, S, 1.4);
     // 雨だれと日焼け。上から筋になって薄く汚れる
     const fade = g.createLinearGradient(0, 0, 0, S);
     fade.addColorStop(0, "rgba(70,66,54,0.16)"); fade.addColorStop(0.18, "rgba(120,116,100,0.03)"); fade.addColorStop(1, "rgba(80,76,62,0.09)");
     g.fillStyle = fade; g.fillRect(0, 0, S, S);
-    for (let k = 0; k < 26; k++) { const v = Math.abs(Math.sin((i * 31 + k) * 12.9898) * 43758.5453) % 1; g.fillStyle = `rgba(60,55,44,${0.02 + 0.04 * v})`; g.fillRect(((k * 73 + i * 41) % 26) * 20, 0, 3 + v * 9, S * (0.25 + 0.7 * v)); }
+    for (let k = 0; k < 14; k++) { const v = Math.abs(Math.sin((i * 31 + k) * 12.9898) * 43758.5453) % 1; g.fillStyle = `rgba(60,55,44,${0.01 + 0.025 * v})`; g.fillRect(((k * 197 + i * 83) % 509), 0, 3 + v * 9, S * (0.25 + 0.7 * v)); }
     g.restore();
   });
   return texture(canvas);
@@ -135,36 +101,44 @@ function rounded(points, r) {
   });
   return shape;
 }
-const round = (r) => new THREE.Shape().absarc(0, 0, r, 0, Math.PI * 2);
-const slab = (w, h, r = 0.03) => rounded([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], r);
-// 実物の寸法 (m)。[輪郭, 幅, 高さ]
-const BOARDS = {
-  circle: [round(0.3), 0.6, 0.6],
-  stop: [rounded([[-0.4, 0.35], [0, -0.35], [0.4, 0.35]], 0.06), 0.8, 0.7],
-  zebra: [rounded([[-0.3, -0.3], [0.3, -0.3], [0.3, 0.04], [0, 0.3], [-0.3, 0.04]], 0.03), 0.6, 0.6],
-  diamond: [rounded([[0, -0.36], [0.36, 0], [0, 0.36], [-0.36, 0]], 0.04), 0.72, 0.72],
-  arrow: [slab(0.6, 0.22), 0.6, 0.22],
-};
-/** 表が -z を向く板。中心の高さが y。 */
-function board(kind, name, y) {
-  const [shape, w, h] = BOARDS[kind], face = new THREE.ShapeGeometry(shape, 20).toNonIndexed(), p = face.attributes.position;
-  pin(face, name, (k) => [0.01 + 0.98 * (p.getX(k) / w + 0.5), 0.01 + 0.98 * (p.getY(k) / h + 0.5)]);
-  const back = pin(new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false, curveSegments: 20 }), "steel");
-  return [face.rotateY(Math.PI).translate(0, y, -0.052), back.translate(0, y, -0.05), bar(0.1, 0.035, 0.05, 0, y + h * 0.2, -0.02), bar(0.1, 0.035, 0.05, 0, y - h * 0.2, -0.02)];
+const slab = (w, h, r = 0.02) => rounded([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], r);
+// 板の幅 (m)。丸は直径 0.6、一時停止は一辺 0.8、横断歩道は底辺 0.6、警戒標識は一辺 0.45。高さは、測った縦横比から決まる
+const WIDE = { stop: 0.8, railway: 0.63 };
+const BOARDS = Object.fromEntries(Object.entries(SIGNS).map(([name, { ratio, rim }]) => {
+  const w = WIDE[name] ?? 0.6, h = w / ratio;
+  if (rim.length === 3) return [name, [new THREE.Shape().absarc(0, 0, w / 2, 0, Math.PI * 2), w, w]];
+  const points = [];
+  for (let i = 0; i < rim.length; i += 2) points.push(new THREE.Vector2((rim[i] / 1000 - 0.5) * w, (0.5 - rim[i + 1] / 1000) * h));
+  return [name, [new THREE.Shape(points), w, h]];
+}));
+BOARDS.except = [slab(0.5, 0.2), 0.5, 0.2];
+/** 表が -z を向く板。中心の高さが y。裏には補強材と、柱を抱く留め金が付く。 */
+function board(name, y) {
+  const [shape, w, h] = BOARDS[name], face = new THREE.ShapeGeometry(shape, 24).toNonIndexed(), p = face.attributes.position, T = 0.012;
+  pin(face, name, (k) => [EDGE + (1 - 2 * EDGE) * (p.getX(k) / w + 0.5), EDGE + (1 - 2 * EDGE) * (p.getY(k) / h + 0.5)]);
+  const back = pin(new THREE.ExtrudeGeometry(shape, { depth: T, bevelEnabled: false, curveSegments: 24 }), "steel"), parts = [face.rotateY(Math.PI).translate(0, y, -0.062), back.translate(0, y, -0.06)];
+  for (const k of h < 0.3 ? [0] : name === "stop" ? [0.3, 0.02] : [0.21, -0.21]) {
+    const wide = name === "stop" ? w * (0.55 + k) : name === "railway" ? w * 0.42 : w * 0.72;
+    parts.push(bar(wide, 0.04, 0.014, 0, y + h * k, -0.041), pin(new THREE.CylinderGeometry(0.036, 0.036, 0.034, 12).translate(0, y + h * k, 0), "steel"));
+    for (const x of [-0.045, 0.045]) parts.push(bar(0.03, 0.034, 0.05, x, y + h * k, -0.012));
+  }
+  return parts;
 }
-const post = (top) => [tube(0.03, -0.3, top, 0, 0), tube(0.034, top, top + 0.02, 0, 0, "steel")];
+const post = (top) => [tube(0.03, -0.3, top, 0, 0), tube(0.032, top, top + 0.015, 0, 0, "steel")]; // 直径 60.5 mm の鋼管
 const LOW = 2.1, HIGH = 2.5; // 板の下端の高さ (m)。歩道のない細い道と、歩道のある道
+const twice = (name, back, y) => [...board(name, y).map((g) => g.rotateY(-Math.PI / 2)), ...board(back, y).map((g) => g.rotateY(Math.PI / 2))];
 const KINDS = {
-  stop: () => [...post(LOW + 0.78), ...board("stop", "stop", LOW + 0.35)],
-  noEntry: () => [...post(LOW + 0.66), ...board("circle", "noEntry", LOW + 0.3)],
+  stop: () => [...post(LOW + 0.74), ...board("stop", LOW + 0.36)],
+  noEntry: () => [...post(LOW + 0.84), ...board("noEntry", LOW + 0.52), ...board("except", LOW + 0.1)],
   // 道に沿って立ち、交わる道から見える。両面に、進む向きの矢印
-  oneWay: () => [...post(LOW + 0.42), ...board("arrow", "left", LOW + 0.2).map((g) => g.rotateY(-Math.PI / 2)), ...board("arrow", "right", LOW + 0.2).map((g) => g.rotateY(Math.PI / 2))],
-  slow: () => [...post(LOW + 0.66), ...board("circle", "thirty", LOW + 0.3)],
-  street: () => [...post(HIGH + 1.32), ...board("circle", "forty", HIGH + 0.96), ...board("circle", "noParking", HIGH + 0.32)],
-  noParking: () => [...post(HIGH + 0.66), ...board("circle", "noParking", HIGH + 0.3)],
-  shared: () => [...post(HIGH + 0.66), ...board("circle", "shared", HIGH + 0.3)],
-  zebra: () => [...post(HIGH + 0.66), ...board("zebra", "zebra", HIGH + 0.3)],
-  railway: () => [...post(LOW + 0.8), ...board("diamond", "railway", LOW + 0.4)],
+  oneWay: () => [...post(LOW + 0.62), ...twice("left", "right", LOW + 0.4), ...twice("except", "except", LOW + 0.1)],
+  slow: () => [...post(LOW + 0.64), ...board("thirty", LOW + 0.3)],
+  street: () => [...post(HIGH + 1.27), ...board("forty", HIGH + 0.94), ...board("noParking", HIGH + 0.31)],
+  noParking: () => [...post(HIGH + 0.64), ...board("noParking", HIGH + 0.3)],
+  shared: () => [...post(HIGH + 0.64), ...board("shared", HIGH + 0.3)],
+  zebra: () => [...post(HIGH + 0.66), ...board("zebra", HIGH + 0.35)],
+  children: () => [...post(HIGH + 0.66), ...board("children", HIGH + 0.35)],
+  railway: () => [...post(LOW + 0.6), ...board("railway", LOW + 0.32)],
 };
 const PANELS = 12; // 同時に見せる案内標識の数
 const PANEL = [2.7, 1.8], RAISED = 5; // 案内標識の幅と高さ、車道の上の高さ (m)
@@ -206,7 +180,7 @@ export class RoadSigns {
   constructor(world, site) {
     Object.assign(this, { world, site, cells: new Map(), taken: new Map(), guides: [], last: null, count: 0 });
     const map = atlas();
-    this.material = new THREE.MeshStandardMaterial({ map, emissiveMap: map, color: "#b4b4b4", emissive: "#ffffff", emissiveIntensity: 0.07, roughness: 0.6 }); // 反射材の板なので、日陰でも読める明るさにする
+    this.material = new THREE.MeshStandardMaterial({ map, emissiveMap: map, color: "#d6d6d6", emissive: "#ffffff", emissiveIntensity: 0.07, roughness: 0.75 }); // 反射材の板なので、日陰でも読める明るさにする
     this.materials = [this.material];
     this.meshes = Object.fromEntries([...Object.entries(KINDS), ["gantry", gantry]].map(([name, make]) => {
       const parts = make().map((g) => { const f = g.index ? g.toNonIndexed() : g; for (const key of Object.keys(f.attributes)) if (!["position", "normal", "uv"].includes(key)) f.deleteAttribute(key); return f; });
@@ -219,7 +193,7 @@ export class RoadSigns {
     const panel = new THREE.PlaneGeometry(...PANEL).rotateY(Math.PI).translate(-1.1 - PANEL[0] / 2, RAISED + PANEL[1] / 2, 0);
     this.panels = Array.from({ length: PANELS }, () => {
       const canvas = Object.assign(document.createElement("canvas"), { width: 768, height: 512 }), drawn = texture(canvas);
-      const mesh = new THREE.Mesh(panel, new THREE.MeshStandardMaterial({ map: drawn, emissiveMap: drawn, color: "#b4b4b4", emissive: "#ffffff", emissiveIntensity: 0.07, roughness: 0.6 }));
+      const mesh = new THREE.Mesh(panel, new THREE.MeshStandardMaterial({ map: drawn, emissiveMap: drawn, color: "#d6d6d6", emissive: "#ffffff", emissiveIntensity: 0.07, roughness: 0.75 }));
       Object.assign(mesh, { visible: false, receiveShadow: true });
       this.materials.push(mesh.material);
       world.add(mesh);
@@ -291,7 +265,7 @@ export class RoadSigns {
     for (const [x, z, angle, w, oneway] of site.zebras) {
       const half = w / 20, a = angle / 1000;
       if (half < 2.4 || lit(x / 10, z / 10, half + 24)) continue;
-      for (const b of oneway ? [a] : [a, a + Math.PI]) [2.3, 3, 1.9, 4].some((d) => this.#stand("zebra", x / 10 - Math.sin(b) * d, z / 10 - Math.cos(b) * d, b, half, half > 3.6 || w === 43));
+      for (const b of oneway ? [a] : [a, a + Math.PI]) [2.3, 3, 1.9, 4].some((d) => this.#stand(luck(x + z) < 0.4 ? "children" : "zebra", x / 10 - Math.sin(b) * d, z / 10 - Math.cos(b) * d, b, half, half > 3.6 || w === 43));
     }
     // 最高速度・駐車禁止・自転車と歩行者の歩道
     roads.forEach((lane, i) => {
