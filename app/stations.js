@@ -1,14 +1,15 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=48";
-import { fujitsu, nakahara } from "./nakahara.js?v=48";
-import { noborito } from "./noborito.js?v=48";
-import { shukugawara } from "./shukugawara.js?v=48";
-import { kawasaki } from "./plaza.js?v=48";
-import { kashimada, shitte, yako } from "./houses.js?v=48";
-import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=48";
-import { fixedDoors } from "./gates.js?v=48";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=48";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=49";
+import { fujitsu, nakahara } from "./nakahara.js?v=49";
+import { noborito } from "./noborito.js?v=49";
+import { shukugawara } from "./shukugawara.js?v=49";
+import { kawasaki } from "./plaza.js?v=49";
+import { kashimada, shitte, yako } from "./houses.js?v=49";
+import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=49";
+import { EDGE } from "./blocks.js?v=49";
+import { blockAt, fixedDoors } from "./gates.js?v=49";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=49";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -30,29 +31,6 @@ const painted = (map, roughness = 0.8) => new THREE.MeshStandardMaterial({ map, 
 // 中から光る板。日陰でも読めるように、光の影響を受けない材質にする
 const glowing = (map, power = 0.75) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color().setScalar(0.35 + power * 0.65) });
 
-// 警告ブロック：30 cm 角に丸い突起が 5×5。隣は、ホームの内側を示す線状の突起が付いた内方線
-const tactile = picture(256, 256, (g) => {
-  g.fillStyle = "#e3b31c";
-  g.fillRect(0, 0, 256, 256);
-  g.strokeStyle = "#a67f10";
-  g.lineWidth = 5;
-  g.strokeRect(0, 0, 256, 256);
-  for (let i = 0; i < 5; i++) for (let k = 0; k < 5; k++) {
-    const x = 26 + i * 51, y = 26 + k * 51;
-    g.fillStyle = "#9c770f";
-    g.beginPath(); g.arc(x + 3, y + 4, 15, 0, 7); g.fill();
-    g.fillStyle = "#ffd84a";
-    g.beginPath(); g.arc(x, y, 13, 0, 7); g.fill();
-  }
-});
-const inner = picture(64, 128, (g) => {
-  g.fillStyle = "#e3b31c";
-  g.fillRect(0, 0, 64, 128);
-  g.fillStyle = "#9c770f";
-  g.fillRect(24, 8, 24, 114);
-  g.fillStyle = "#ffd84a";
-  g.fillRect(20, 5, 22, 112);
-});
 const floor = picture(256, 256, (g) => {
   g.fillStyle = "#e9e8e4";
   g.fillRect(0, 0, 256, 256);
@@ -72,7 +50,7 @@ const ribs = picture(128, 32, (g) => {
   g.fillRect(0, 0, 128, 32);
 });
 Object.assign(MATERIALS, {
-  tactile: painted(tactile, 0.75), inner: painted(inner, 0.75), floor: painted(floor, 0.85), ribs: painted(ribs, 0.6),
+  floor: painted(floor, 0.85), ribs: painted(ribs, 0.6),
   tube: new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#fff6e0", emissiveIntensity: 2.2 }),
   pane: new THREE.MeshStandardMaterial({ color: "#6d8792", roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
   green: new THREE.MeshStandardMaterial({ color: "#6fae97", roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.62, side: THREE.DoubleSide }), // 川崎駅東口の大屋根のガラス
@@ -213,9 +191,10 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       };
       if (track) {
         strip(0, 0.12, 0.012, "#efeee9"); // 縁の笠石
-        strip(0.12, 0.42, 0.01, "#6e6a66"); // 滑り止め
-        strip(0.82, 1.12, 0.016, "#ffffff", { skin: "tactile", size: 0.3, side: "#b98f14" });
-        strip(1.12, 1.27, 0.016, "#ffffff", { skin: "inner", size: 0.15, side: "#b98f14" });
+        if (!station.doors) strip(0.12, 0.42, 0.01, "#6e6a66"); // 滑り止め
+        // 内方線つきの点状ブロック。内方線は、ホームの内側に付く
+        const block = blockAt(station);
+        strip(block, block + EDGE, 0.016, "#ffffff", { skin: inward < 0 ? "edgeLeft" : "edgeRight", size: [EDGE, 0.3], side: "#b98f14" });
         // 縁の下の待避用のすき間
         b.ribbon(0.55, 0.3, p.from + 1, p.to - 1, inward < 0 ? (z) => edge(z) + 0.012 : (z) => edge(z) + 0.005, inward < 0 ? (z) => edge(z) - 0.005 : (z) => edge(z) - 0.012, "#3a3b3b");
         fixedDoors(b, station, spec, edge, inward, p, cars);

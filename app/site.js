@@ -36,8 +36,8 @@ export function apart(x, z, ax, az, bx, bz) {
 }
 
 export class Site {
-  constructor({ route, lines, buildings, roads, props, streets, layout, clear, water, overpasses, lots, crossings, terrain, streetcars, land }) {
-    Object.assign(this, { route, lines, clear, water, overpasses, lots, terrain, streetcars, land, crossings: crossings.list });
+  constructor({ route, lines, buildings, roads, zebras, props, streets, layout, clear, water, overpasses, lots, crossings, terrain, streetcars, land }) {
+    Object.assign(this, { route, lines, clear, water, overpasses, lots, terrain, streetcars, land, zebras, crossings: crossings.list });
     this.blocks = new Grid(SIZE);
     this.fences = new Grid(SIZE);
     for (const [index, list] of Object.entries(buildings)) {

@@ -1,7 +1,7 @@
 // 材質の質感。のっぺりした面に、汚れ・むら・窓ごとの違い・谷間の暗さを足す。
 import * as THREE from "three";
-import { CARVE, RECESS } from "./facades.js?v=48";
-import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=48";
+import { CARVE, RECESS } from "./facades.js?v=49";
+import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=49";
 
 /** 午後の、西南西からの日差しの向き（x = 東、z = 南）。街の陰影も、この向きで焼いてある。 */
 export const SUN_AT = [-0.74, 0.56, 0.44].map((v) => v / Math.hypot(-0.74, 0.56, 0.44));
@@ -44,12 +44,11 @@ export const TERRAIN = `${SOIL}${PHOTO}
     tilt_ = mix(a, vec2(b.x * 0.8 + b.y * 0.6, b.y * 0.8 - b.x * 0.6), swap) * strength;
     return mix(shot_(place, skin), shot_(other, skin), swap);
   }
-  /** 車道。粒・むら・掘り返して埋めた跡・ひび。 */
+  /** 車道。粒・むら・掘り返して埋めた跡。 */
   vec3 tarmac(vec2 place, float depth) {
     vec3 c = mix(vec3(1.0), blend_(place, ${SKIN.asphalt}.0, 0.9), 0.75 * mix(0.2, 1.0, smoothstep(240.0, 50.0, depth)));
-    float broad = stains(place), crack = abs(noise(place * 0.55) - 0.5) + abs(noise(place * 2.3 + 4.0) - 0.5) * 0.25;
-    c *= 1.0 - 0.5 * smoothstep(0.022, 0.006, crack) * smoothstep(0.5, 0.7, noise(place * 0.08 + 9.0)) * smoothstep(50.0, 15.0, depth);
-    return vec3(0.092, 0.090, 0.087) * c * (0.62 + 0.72 * broad);
+    float broad = stains(place);
+    return vec3(0.089, 0.090, 0.091) * c * (0.62 + 0.72 * broad);
   }
   /** 敷地。look は tone の値で、ざらつき a から、写真を選ぶ。 */
   vec3 plot(vec4 look, vec2 place, float depth) {

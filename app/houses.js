@@ -1,9 +1,10 @@
 // 矢向・鹿島田・尻手の駅舎と駅前。形と色は駅前と空からの写真に合わせ、寸法は写真の人や柱から見積もったもの。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。会社の標章は入れない。
 import * as THREE from "three";
-import { STEEL, bar, flight, glazing, lerp, logo, prism, rectangle, upright, write } from "./plaza.js?v=48";
-import { concourse } from "./entrances.js?v=48";
-import { machine } from "./shukugawara.js?v=48";
+import { STEEL, bar, flight, glazing, lerp, logo, prism, rectangle, upright, write } from "./plaza.js?v=49";
+import { concourse } from "./entrances.js?v=49";
+import { machine, mat } from "./shukugawara.js?v=49";
+import { wickets } from "./wickets.js?v=49";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08;
 const DARK = "#3c4a52";
@@ -75,15 +76,12 @@ export function* yako(b, sign) {
   box(-16, BACK, GROUND, CEIL, 63, 66.4, WHITE);
   // 改札口。開口の奥に改札機が並び、階段でホームへ上がる
   const LINE = -13.6;
-  for (let i = 0; i <= 4; i++) {
-    const z = 67.2 + i * 1.15;
-    box(LINE - 1.2, LINE + 0.2, FLOOR, FLOOR + 1, z - 0.13, z + 0.13, "#d9dddb");
-    box(LINE - 1.2, LINE + 0.2, FLOOR + 1, FLOOR + 1.06, z - 0.14, z + 0.14, "#2f7fc0");
-  }
+  wickets(b, { along: "x", from: LINE - 1.4, dir: 1, across: [66.5, 72.1], y: FLOOR, guide: 69.5 });
   flight(b, [-13.3, 69.5], [-10.3, 69.5], 4.6, FLOOR, TOP);
   for (const z of [65, 69.5, 74, 79, 84]) box(-17, -15, CEIL - 0.12, CEIL - 0.05, z - 0.07, z + 0.07, "#ffffff", "tube");
-  box(-22, -14.9, FLOOR, FLOOR + 0.012, 69.35, 69.65, "#e3b31c");
-  box(-22, -21.7, FLOOR, FLOOR + 0.012, 57, 86, "#e3b31c");
+  mat(b, -21.7, -15.2, 69.35, 69.65, FLOOR + 0.012, "guideX", 0.3);
+  mat(b, -22, -21.7, 57, 86, FLOOR + 0.012, "guideZ", 0.3);
+  mat(b, -22, -21.7, 69.35, 69.65, FLOOR + 0.015, "tactile", 0.3);
   const seller = machine(); // 券売機
   box(-13.7, BACK, GROUND, CEIL, 72.2, 86, "#e9e7df");
   for (let i = 0; i < 2; i++) sign(seller, 1.25, 1.55, -13.75, FLOOR + 1.35, 73.2 + i * 1.4, [-1, 0]);

@@ -1,8 +1,9 @@
 // 宿河原駅の駅舎と、駅の周り。改札口の上屋、線路をまたぐ自由通路、駅前の店。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と駅正面の写真から、奥行きと高さは推定。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=48";
-import { STEEL, bar, flight, prism, rectangle, upright } from "./plaza.js?v=48";
+import { MATERIALS } from "./scenery.js?v=49";
+import { wickets } from "./wickets.js?v=49";
+import { STEEL, bar, flight, prism, rectangle, upright } from "./plaza.js?v=49";
 
 const GROUND = -0.6, TOP = 1.1, DECK = 6.4;
 const CREAM = "#e9e0c8", BROWN = "#6b4a4a", BRICK = "#80574f", SLATE = "#7f8c97";
@@ -48,10 +49,10 @@ function ramp(b, p, q, w, y0, y1, h, tint, shift = 0, kind = "plain") {
   const at = (y) => [[p, w / 2, y0], [q, w / 2, y1], [q, -w / 2, y1], [p, -w / 2, y0]].map(([c, s, base]) => [c[0] + u * (s + shift), base + y, c[1] + v * (s + shift)]);
   block(b, at(0), at(h), tint, kind);
 }
-/** 床に敷く四角。絵1枚が size m。 */
+/** 床に敷く四角。絵1枚が size m。点字ブロック（0.3 m 角）は、敷く範囲の角から並べる。 */
 export function mat(b, x0, x1, z0, z1, y, kind, size, tint = "#ffffff") {
   const p = [[x0, z0], [x0, z1], [x1, z1], [x1, z0]], order = [0, 1, 2, 0, 2, 3];
-  b.face(kind, order.map((i) => [p[i][0], y, p[i][1]]), [0, 1, 0], order.map((i) => [p[i][0] / size, p[i][1] / size]), tint);
+  b.face(kind, order.map((i) => [p[i][0], y, p[i][1]]), [0, 1, 0], order.map((i) => (size === 0.3 ? [(p[i][0] - x0) / size, (p[i][1] - z0) / size] : [p[i][0] / size, p[i][1] / size])), tint);
 }
 
 // ---------- 絵 ----------
@@ -165,13 +166,7 @@ export function* shukugawara(b, sign, plate, onRoad) {
   yield;
 
   // ---- 改札口 ----
-  for (const z of [3.1, 4.7, 6.3, 7.9, 9.5]) { // 改札機
-    b.box(-17, FLOOR, z, 1.7, 1, 0.3, "#d9dddb");
-    b.box(-17, FLOOR + 1, z, 1.72, 0.05, 0.32, "#3a4346");
-    b.box(-17.5, FLOOR + 1.05, z, 0.34, 0.04, 0.24, "#2f7fc0");
-    b.box(-17.86, FLOOR + 0.55, z, 0.02, 0.2, 0.2, "#3fa35c");
-  }
-  for (const [z, w] of [[2.35, 1.2], [10.2, 1]]) b.box(-17, FLOOR, z, 0.08, 1.1, w, STEEL);
+  wickets(b, { along: "x", from: -17.8, dir: 1, across: [1.8, 10.65], y: FLOOR, guide: 5.5, lanes: 4 });
   sign(plate("改札口　Ticket gates", { back: "#f4f5f3", ink: "#26302c", size: 46 }), 3.6, 0.5, -17.6, CEIL - 0.45, 6.3, [-1, 0]);
   for (const z of [4.7, 7.9]) b.box(-17.57, CEIL - 0.25, z, 0.05, 0.25, 0.05, "#54595b");
   sign(clock(), 0.62, 0.62, -17.6, CEIL - 0.5, 9.2, [-1, 0]);
@@ -183,8 +178,9 @@ export function* shukugawara(b, sign, plate, onRoad) {
   mat(b, -12.8, -12.5, 3.1, 9.7, FLOOR + 0.015, "tactile", 0.3);
   mat(b, -9.5, -9.2, 3.1, 9.7, TOP + 0.015, "tactile", 0.3);
   // 点字ブロック
-  mat(b, -31, -12.8, 5.35, 5.65, FLOOR + 0.012, "tactile", 0.3);
-  mat(b, -22.4, -22.1, 5.65, 14.6, FLOOR + 0.012, "tactile", 0.3);
+  mat(b, -31, -12.8, 5.35, 5.65, FLOOR + 0.012, "guideX", 0.3);
+  for (const [x, z] of [[-22.4, 5.35], [-19.4, 5.35], [-22.4, 14.6]]) mat(b, x, x + 0.3, z, z + 0.3, FLOOR + 0.015, "tactile", 0.3); // 曲がる所と、改札の手前
+  mat(b, -22.4, -22.1, 5.65, 14.6, FLOOR + 0.012, "guideZ", 0.3);
   // 駅務室と有人の窓口
   b.box((-20.6 + BACK) / 2, GROUND, ZM, BACK + 20.6, CEIL - GROUND, 0.16, CREAM);
   b.box(-16.6, FLOOR + 1, ZM - 0.1, 2.2, 1.2, 0.04, "#5f7a84");

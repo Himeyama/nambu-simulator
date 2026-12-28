@@ -36,6 +36,15 @@ blender -b --factory-startup -P scripts/build_e235.py -- e233-nambu-6cars.glb e2
 
 壁の絵は `app/facades.js`（上の階）と `app/fronts.js`（1階）が、開いたときに描く。色のほかに奥行きを持ち、`app/surface.js` の `FACADE` が、ベランダや窓枠を立体に見せて影を落とす。外側の街（`app/city.js`）も同じ絵を使う。形は平らなままなので、絵を変えても陰影の焼き直しは要らない。
 
+## 駅の設備と道路標識
+
+寸法はどれもメートルで、公表値と、写真から測った値から決めてある。
+
+- 点字ブロック（JIS T 9251）と溝ぶたは `app/blocks.js`。突起は、高さから作った法線の絵で見せる。
+- ホームドアは `app/gates.js`。スマートホームドア（`bar`）と従来型（`wall`）があり、寸法は `TYPES` にある。
+- 改札機は `app/wickets.js`。各駅は、並べる場所を渡すだけにする。
+- 道路標識は `app/roadsigns.js`。立てる場所は道路のデータから決めていて、実際の標識の位置ではない。
+
 ## 陰影の焼き直し
 
 陰影は Blender で計算して、ファイルに焼いてある。形を変えたら焼き直す。`pack_town.py` には numpy・scipy・pillow が要る。

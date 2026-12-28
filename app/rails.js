@@ -2,12 +2,12 @@
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=48";
-import { E233 } from "./e233.js?v=48";
-import { Journey } from "./motion.js?v=48";
-import { DEEP } from "./water.js?v=48";
-import { SIGHT } from "./light.js?v=48";
-import { Junctions } from "./turnouts.js?v=48";
+import { Builder } from "./scenery.js?v=49";
+import { E233 } from "./e233.js?v=49";
+import { Journey } from "./motion.js?v=49";
+import { DEEP } from "./water.js?v=49";
+import { SIGHT } from "./light.js?v=49";
+import { Junctions } from "./turnouts.js?v=49";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
@@ -106,24 +106,21 @@ function gates(b, { pts, stops }, y, inside) {
   const HALF = 1; // 開口の幅の半分
   for (const stop of stops) for (const side of [1, -1]) {
     /** 縁に平行な帯。s は停止位置の中心から、d は線路の中心からの距離。 */
-    const strip = (from, to, d, half, low, h, tint) => {
+    const strip = (from, to, d, half, low, h, tint, options) => {
       const line = [at(stop + from, side * d), at(stop + to, side * d)];
-      if (line.every(([x, , z]) => inside(x, z))) along(b, line, half, -half, low, h, tint);
+      if (line.every(([x, , z]) => inside(x, z))) along(b, line, half, -half, low, h, tint, options);
     };
     const doors = Array.from({ length: 10 }, (_, car) => [-7.3, -2.45, 2.45, 7.3].map((d) => (car - 4.5) * 20 + d)).flat();
     doors.forEach((s, i) => {
       const last = i ? doors[i - 1] + HALF : s - HALF - 1.5;
-      strip(last, s + HALF, 2.75, 0.15, 1.1, 0.012, "#d9b13a"); // 点字ブロック
-      strip(last, s - HALF, 2, 0.1, 1.1, 1.3, "#e9ecec");
-      strip(last + 0.35, s - HALF - 0.35, 2, 0.106, 1.72, 0.5, "#53656d");
-      strip(last, s - HALF, 2, 0.107, 1.42, 0.1, "#f2c91c");
-      strip(s - HALF, s + HALF, 2, 0.05, 1.13, 1.24, "#dfe4e4"); // 閉じた扉
-      strip(s - HALF + 0.12, s - 0.1, 2, 0.054, 1.72, 0.5, "#5f737c");
-      strip(s + 0.1, s + HALF - 0.12, 2, 0.054, 1.72, 0.5, "#5f737c");
-      for (const end of [-HALF, HALF]) {
-        const [x, , z] = at(stop + s + end, side * 2);
-        if (inside(x, z)) b.box(x, y + 1.1, z, 0.22, 1.32, 0.22, "#eef0ef");
-      }
+      strip(last, s + HALF, 2.75, 0.15, 1.1, 0.012, "#ffffff", { skin: "tactile", size: 0.3, wall: ["plain", "#b98f14"] }); // 点字ブロック
+      // 南武線の駅の従来型と同じ寸法 (gates.js)。箱は高さ 1.3、扉は 0.15〜1.2
+      const coat = { kind: "enamel" };
+      strip(last, s - HALF, 1.96, 0.12, 1.1, 1.3, "#dcdedd", coat);
+      strip(last + 0.035, s - HALF - 0.035, 1.96, 0.123, 2.2, 0.1, "#e8c60e", coat);
+      for (const [low, h, tint] of [[1.25, 0.105, "#dcdedd"], [1.355, 0.042, "#b4b9ba"], [2.148, 0.037, "#b4b9ba"], [2.185, 0.115, "#dcdedd"]]) strip(s - HALF, s + HALF, 1.95, 0.025, low, h, tint, { kind: "enamel", under: true }); // 閉じた扉
+      strip(s - HALF, s + HALF, 1.95, 0.006, 1.397, 0.751, "#ffffff", { kind: "pane" });
+      strip(s - 0.028, s + 0.028, 1.95, 0.027, 1.25, 1.05, "#1d1f21", coat);
     });
   }
 }

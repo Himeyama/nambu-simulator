@@ -24,7 +24,8 @@ EXPORT = r"""
 ;(async () => {
   renderer.setAnimationLoop(null);
   const pause = () => new Promise((done) => setTimeout(done, 0));
-  const send = (name, list) => fetch(`/${name}.bin`, { method: "POST", body: list }).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); });
+  const post = (name, list) => fetch(`/${name}.bin`, { method: "POST", body: list }).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); });
+  const send = (name, list) => post(name, list).catch(() => pause().then(() => post(name, list))).catch(() => new Promise((done) => setTimeout(done, 3000)).then(() => post(name, list))); // 接続に失敗したら、2回までやり直す
   /** root の中の三角形を、地図の座標で1列に並べる。 */
   const soup = (root, skip) => {
     root.updateMatrixWorld(true);

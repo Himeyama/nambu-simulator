@@ -2,14 +2,14 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONTS, frontage } from "./fronts.js?v=48";
-import { WALLS, wallTexture } from "./facades.js?v=48";
-import { SIGHT, SUN } from "./light.js?v=48";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=48";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=48";
-import { Turnouts } from "./turnouts.js?v=48";
-import { Skyline } from "./skyline.js?v=48";
-import { DEEP } from "./water.js?v=48";
+import { FRONTS, frontage } from "./fronts.js?v=49";
+import { WALLS, wallTexture } from "./facades.js?v=49";
+import { SIGHT, SUN } from "./light.js?v=49";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=49";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=49";
+import { Turnouts } from "./turnouts.js?v=49";
+import { Skyline } from "./skyline.js?v=49";
+import { DEEP } from "./water.js?v=49";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -75,13 +75,13 @@ export class Builder {
     for (let i = 0; i < parts; i++) this.box(x, y, from + (i + 0.5) * length, w, h, length, tint, kind);
   }
 
-  /** 距離程に沿った帯。横位置の両端を距離の関数で決めるので、線路やホームの幅の変化に沿う。skin は上面だけの材質と、絵1枚分の大きさ (m)。 */
+  /** 距離程に沿った帯。横位置の両端を距離の関数で決めるので、線路やホームの幅の変化に沿う。skin は上面だけの材質、size は絵1枚分の大きさ (m) で、[横, 進む向き] でもよい。 */
   ribbon(y, h, from, to, left, right, tint, { kind = "plain", skin = null, size = 1, side = tint, under = false, caps = false, step = 5 } = {}) {
-    const parts = Math.max(1, Math.round((to - from) / step)), top = y + h, FLIP = [0, 2, 1, 3, 5, 4];
+    const parts = Math.max(1, Math.round((to - from) / step)), top = y + h, FLIP = [0, 2, 1, 3, 5, 4], [across, along] = [size, size].map((v, i) => v[i] ?? v);
     const put = (material, points, normal, uvs, color) => this.face(material, FLIP.map((n) => points[n]), normal, uvs && FLIP.map((n) => uvs[n]), color);
     for (let i = 0; i < parts; i++) {
       const a = from + ((to - from) * i) / parts, b = from + ((to - from) * (i + 1)) / parts;
-      const la = left(a), lb = left(b), ra = right(a), rb = right(b), u = (d, z) => [d / size, z / size];
+      const la = left(a), lb = left(b), ra = right(a), rb = right(b), u = (d, z) => [d / across, z / along];
       put(skin ?? kind, [[la, top, a], [lb, top, b], [rb, top, b], [la, top, a], [rb, top, b], [ra, top, a]], [0, 1, 0],
         skin ? [u(la - ra, a), u(lb - rb, b), u(0, b), u(la - ra, a), u(0, b), u(0, a)] : null, tint);
       if (h > 0.001) {

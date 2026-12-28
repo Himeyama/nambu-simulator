@@ -8,7 +8,7 @@ const SCALE = 210, WIDE = 4096, TALL = 1024; // 絵の細かさ (1 m あたり�
 const FLOOR = 2, SIDE = [[1.34, 0.3], [1.44, 0.74], [1.46, 1], [1.46, 3], [1.43, 3.26], [1.34, 3.5], [1.16, 3.72]];
 const ROOF = [[1.16, 3.72], [0.95, 3.83], [0.55, 3.94], [0, 3.98]];
 const ARC = SIDE.reduce((list, p, i) => [...list, i ? list[i - 1] + Math.hypot(p[0] - SIDE[i - 1][0], p[1] - SIDE[i - 1][1]) : 0], []);
-const ORANGE = "#ee7d1c", GREEN = "#13934a", STEEL = "#c3c8ca";
+const ORANGE = "#ee7d1c", GREEN = "#2c8a4b", STEEL = "#e8ebec"; // 帯は e233.js、ステンレスは light.js の、ほかの車両と同じ色
 // 絵の下の余白に置く、無地の色 [色, 粗さ, 金属らしさ]
 const PLAIN = { roof: ["#a4abad", 0.55, 0.3], dark: ["#24282a", 0.8, 0.1], end: ["#8d9597", 0.45, 0.5], hood: ["#5c666c", 0.6, 0.1], cooler: ["#b7bdbe", 0.5, 0.3] };
 const SWATCH = 800, DIGIT = 900;
@@ -43,9 +43,9 @@ function paint() {
     g.fillRect(column(z0) + 10, row(y0 + (y1 - y0) * 0.42), (z1 - z0) * SCALE - 20, (y1 - y0) * 0.3 * SCALE);
     if (split) block((z0 + z1) / 2 - 0.018, (z0 + z1) / 2 + 0.018, y0, y1, "#59666b", 0.4, 0.3);
   };
-  const stripe = (z0, z1, low, middle, high) => { block(z0, z1, low, middle, GREEN, 0.25, 0); block(z0, z1, middle, high, ORANGE, 0.25, 0); };
+  const stripe = (z0, z1, low, middle, high) => { block(z0, z1, low, middle, GREEN, 0.2, 0); block(z0, z1, middle, high, ORANGE, 0.2, 0); };
 
-  block(-END, END, SIDE[0][1], SIDE.at(-1)[1], STEEL, 0.28, 0.75);
+  block(-END, END, SIDE[0][1], SIDE.at(-1)[1], STEEL, 0.25, 0.94);
   // 2階建ての部分
   block(-DECK, DECK, 0.3, 0.74, "#4b5153", 0.4, 0.5);
   block(-DECK, DECK, 0.74, 0.77, "#8a9294", 0.4, 0.5);
@@ -64,14 +64,14 @@ function paint() {
   // 平屋の部分。+z 側は大きな窓が3つ、-z 側は窓2つと、乗務員室などの小窓
   for (const [z0, z1] of [[-END, -DECK], [DECK, END]]) {
     stripe(z0, z1, 1.48, 1.74, 1.87);
-    block(z0, z1, 3.1, 3.25, GREEN, 0.25, 0);
+    block(z0, z1, 3.1, 3.25, GREEN, 0.2, 0);
     block(z0, z1, 3.06, 3.08, "#8a9294", 0.4, 0.5);
   }
   for (const [z0, z1] of [[6.36, 7.26], [7.46, 8.36], [8.56, 9.42], [-7.02, -6.4], [-7.8, -7.18]]) window(z0, z1, 2, 2.95);
   window(-8.85, -8.5, 2.2, 2.88);
   for (const z of [-5.65, 5.65]) { // 扉
     block(z - 0.5, z + 0.5, 0.98, 3.04, "#5f686b", 0.5, 0.4, 0.05);
-    block(z - 0.44, z + 0.44, 1.04, 2.99, "#b4babc", 0.32, 0.7, 0.05);
+    block(z - 0.44, z + 0.44, 1.04, 2.99, STEEL, 0.25, 0.94, 0.05);
     stripe(z - 0.44, z + 0.44, 1.48, 1.74, 1.87);
     window(z - 0.18, z + 0.18, 1.98, 2.86);
     block(z + Math.sign(z) * 1.25 - 0.4, z + Math.sign(z) * 1.25 + 0.4, 3.09, 3.26, "#0b0d0e", 0.2, 0, 0.02); // 行先表示器
@@ -82,7 +82,7 @@ function paint() {
   skin.font = 'bold 72px "Segoe UI", Arial, sans-serif';
   skin.textAlign = "center";
   for (const [i, text] of ["4", "5"].entries()) {
-    for (const [g, c] of [[skin, STEEL], [gloss, rough(0.28, 0.75)]]) { g.fillStyle = c; g.fillRect(i * 80, DIGIT - 16, 100, 140); }
+    for (const [g, c] of [[skin, STEEL], [gloss, rough(0.25, 0.94)]]) { g.fillStyle = c; g.fillRect(i * 80, DIGIT - 16, 100, 140); }
     skin.fillStyle = "#33393b";
     skin.fillText(text, i * 80 + 40, DIGIT + 76);
   }

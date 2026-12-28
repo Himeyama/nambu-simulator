@@ -1,8 +1,9 @@
 // 駅の入口。地上の駅舎の開口と改札、橋上駅舎や高架駅の出入口、駅名の看板。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。形は駅前から見た姿をもとにし、寸法は推定。
 import * as THREE from "three";
-import { STEEL, flight } from "./plaza.js?v=48";
-import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=48";
+import { STEEL, flight } from "./plaza.js?v=49";
+import { wickets } from "./wickets.js?v=49";
+import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=49";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08, CEIL = GROUND + 3.1;
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', GLASS = "#4c5d67", LIGHT = "#f3f1ea";
@@ -29,8 +30,12 @@ export const concourse = (ratio) => panel(Math.round(384 * ratio), 384, (g, w, h
   const n = Math.max(3, Math.round(ratio * 2.4));
   for (let i = 0; i <= n; i++) {
     const x = w * 0.27 + (w * 0.46 * i) / n;
-    g.fillStyle = "#e3e6e4"; g.fillRect(x - 7, y1 - 44, 14, 58);
-    g.fillStyle = "#2f7fc0"; g.fillRect(x - 7, y1 - 46, 14, 7);
+    g.fillStyle = "#a9adae"; g.fillRect(x - 9, y1 - 46, 18, 60);
+    g.fillStyle = "#26282b"; g.fillRect(x - 7, y1 - 42, 14, 56);
+    g.fillStyle = "#2147e8"; g.fillRect(x - 5, y1 - 41, 10, 5);
+    g.fillStyle = "#e2c43a"; g.fillRect(x - 5, y1 - 33, 10, 4);
+    g.fillStyle = i % 3 === 1 ? "#e0321f" : "#7fe02a"; g.fillRect(x - 4, y1 - 23, 8, 8);
+    if (i < n) { g.fillStyle = "#1f9a55"; g.fillRect(x + 9, y1 - 26, 5, 15); }
   }
   for (const x of [x0 + 6, x1 - 44]) { g.fillStyle = "#2f8a57"; g.fillRect(x, y0 + 50, 38, 80); g.fillStyle = "#cfe1e8"; g.fillRect(x + 6, y0 + 60, 26, 30); }
 });
@@ -42,7 +47,7 @@ export function portal(b, hang, { x, z, out, y = GROUND, w, h, depth = 1.8, trim
   b.box(x + (out * depth) / 2, y + h, z, depth, 0.22, w + 1.2, trim);
   b.box(x + (out * depth) / 2, y + h - 0.04, z, depth - 0.2, 0.04, w + 0.8, LIGHT);
   if (y > GROUND) return;
-  mat(b, Math.min(x, x + out * depth), Math.max(x, x + out * depth), z - 0.15, z + 0.15, y + 0.06, "tactile", 0.3);
+  mat(b, Math.min(x, x + out * depth), Math.max(x, x + out * depth), z - 0.15, z + 0.15, y + 0.06, "guideX", 0.3);
 }
 
 /** 外壁の駅名。 */
@@ -95,31 +100,31 @@ export function groundHouse(b, hang, name, h) {
   else if (!h.gable) nameplate(hang, name, at(-0.02), Math.max(CEIL + 0.9, Math.min(roof - 0.6, CEIL + 1.2)), middle, out, wide);
 
   // 改札口。改札機の列は開口の奥
-  const [g0, g1] = h.gate, gates = (n, place) => { for (let i = 0; i <= n; i++) place(i / n); };
+  const [g0, g1] = h.gate;
   let sell = [1.7, o0 + 0.4, g0 - 0.3]; // 券売機を並べる壁 [奥行き, 始まり, 終わり]
   if (h.way === "end") {
     const inner = Math.min(4, D / 2), line = o1 - 5.4;
-    gates(3, (t) => box(D - inner + 0.3 + (inner - 0.6) * t - 0.13, D - inner + 0.3 + (inner - 0.6) * t + 0.13, FLOOR, FLOOR + 1, line - 0.8, line + 0.8, "#d9dddb"));
-    gates(3, (t) => box(D - inner + 0.3 + (inner - 0.6) * t - 0.14, D - inner + 0.3 + (inner - 0.6) * t + 0.14, FLOOR + 1, FLOOR + 1.06, line - 0.8, line + 0.8, "#2f7fc0"));
+    wickets(b, { along: "z", from: line - 0.8, dir: 1, across: [at(D - inner), at(D - 0.15)].sort((p, q) => p - q), y: FLOOR, guide: at(D - inner / 2) });
     box(D - inner - 0.1, D - inner, GROUND, CEIL, line, o1, wall);
     box(0, D - inner, GROUND, CEIL, o1 - 0.15, o1, wall);
     flight(b, [at(D - inner / 2), g0], [at(D - inner / 2), g1], inner - 0.3, FLOOR, TOP);
     box(D - inner, D, GROUND, TOP, g1, Math.max(g1 + 0.3, o1), "#c9c7c0");
     box(D - 0.15, D, GROUND, CEIL, o0, o1, wall);
-    mat(b, Math.min(at(-deep), at(D - inner / 2)), Math.max(at(-deep), at(D - inner / 2)), line - 2.2, line - 1.9, FLOOR + 0.012, "tactile", 0.3);
+    mat(b, Math.min(at(-deep), at(D - inner / 2)), Math.max(at(-deep), at(D - inner / 2)), line - 2.2, line - 1.9, FLOOR + 0.012, "guideX", 0.3);
+    mat(b, at(D - inner / 2) - 0.15, at(D - inner / 2) + 0.15, line - 1.9, line - 1, FLOOR + 0.014, "tactile", 0.3);
     sell = [D - 0.15, o0 + 0.4, line - 1.2];
   } else {
     const line = h.way === "wall" ? D : D - 3.6, m = (g0 + g1) / 2;
     if (h.way === "wall") portal(b, hang, { x: at(D - 0.2), z: m, out, y: FLOOR, w: g1 - g0, h: 2.5, depth: 0.5 });
     else {
-      gates(4, (t) => { const z = g0 + 0.2 + (g1 - g0 - 0.4) * t; box(line - 1.2, line + 0.2, FLOOR, FLOOR + 1, z - 0.13, z + 0.13, "#d9dddb"); box(line - 1.2, line + 0.2, FLOOR + 1, FLOOR + 1.06, z - 0.14, z + 0.14, "#2f7fc0"); });
+      wickets(b, { along: "x", from: at(line - 1.4), dir: -out, across: [g0, g1], y: FLOOR, guide: m });
       flight(b, [at(D - 3.1), m], [at(D - 0.1), m], g1 - g0 - 0.2, FLOOR, TOP);
     }
     // 改札の脇の壁
     const back = h.way === "wall" ? D - 0.15 : line;
     for (const [z0, z1] of [[o0, g0], [g1, o1]]) if (z1 - z0 > 0.1) box(back, D, GROUND, CEIL, z0, z1, wall);
     if (h.way === "wall") box(back, D, GROUND, CEIL, g0, g1, wall);
-    mat(b, Math.min(at(-deep), at(line - 1.3)), Math.max(at(-deep), at(line - 1.3)), m - 0.15, m + 0.15, FLOOR + 0.012, "tactile", 0.3);
+    mat(b, Math.min(at(-deep), at(line - 1.3)), Math.max(at(-deep), at(line - 1.3)), m - 0.15, m + 0.15, FLOOR + 0.012, "guideX", 0.3);
     if (g0 - o0 < o1 - g1) sell = [back, g1 + 0.3, o1 - 0.4];
     else sell = [back, o0 + 0.4, g0 - 0.3];
   }

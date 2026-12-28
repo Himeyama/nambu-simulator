@@ -6,7 +6,7 @@ const FROM = "https://dl.polyhaven.org/file/ph-assets";
 const SMALL = Math.min(screen.width, screen.height) < 700; // スマートフォンでは、細かさを抑える
 const SIZE = SMALL ? 512 : 1024;
 
-const worker = new Worker(new URL("photo-worker.js?v=48", import.meta.url));
+const worker = new Worker(new URL("photo-worker.js?v=49", import.meta.url));
 const waiting = new Map();
 let last = 0;
 const fetchPhoto = (kind, ...urls) => new Promise((resolve, reject) => {
@@ -24,7 +24,7 @@ worker.onerror = (event) => { for (const { reject } of waiting.values()) reject(
 // ---------- 表面 ----------
 // 素材の名前と、写真1枚に写っている大きさ (m)
 const SKINS = {
-  asphalt: ["asphalt_02", 3],
+  asphalt: ["asphalt_01", 2.08], // ひびの写った写真は、同じひびが並んで見えるので使わない
   stucco: ["white_stucco", 2],
   siding: ["exterior_wall_cladding_03", 1.96],
   tile: ["rectangular_facade_tiles", 1.5],

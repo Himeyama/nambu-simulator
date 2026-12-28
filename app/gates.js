@@ -1,91 +1,198 @@
-// ホームドア。動かない部分は駅と一緒に作り、扉だけを動かす。
-// "bar" は細い柱と横棒の簡易型（スマートホームドア）、"wall" は腰の高さの壁型。
+// ホームドア。動かない部分は駅と一緒に作り、扉だけを動かす。長さの単位は m。
+// "bar" は横棒のスマートホームドア、"wall" は大きなガラスの扉の従来型。高さ・すき間・開口は公表値で、そのほかは、
+// 点字ブロックの幅 0.3 m を基準に実物の写真（新子安駅・武蔵小杉駅）から測った値。"wall" の箱の奥行きだけは推定。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { MATERIALS } from "./scenery.js?v=49";
+import { BLOCK, EDGE, extrude } from "./blocks.js?v=49";
 
 const TOP = 1.1;
-const INSET = 0.5; // ホームの端から扉の中心まで
 // 車両の中心から見たドアの位置 (m)。車両モデルの扉に合わせてある。両端の車両は、運転台寄りの扉だけ中央に近い
 const DOORS = [-7.41, -2.47, 2.47, 7.41], LEAD = [-7.41, -2.47, 2.47, 6], TAIL = [-6, -2.47, 2.47, 7.41];
 const HALF_DOOR = 0.65, SILL = 1.13, LINTEL = 2.98;
-const TYPES = { bar: { half: 1.35, post: 0.5 }, wall: { half: 1.05, post: -0.04 } };
+const HALF = 1; // 開口 2 m の半分。扉1枚が受け持つ幅
+/** face はホームの端から箱の前面まで、deep は箱の奥行き、leaf はホームの端から扉の中心まで、root は扉の奥の端。block は、内方線つきのブロックの始まり。 */
+const TYPES = { bar: { face: 0.48, deep: 0.164, leaf: 0.398, root: 1.3, block: 0.79 }, wall: { face: 0.4, deep: 0.24, leaf: 0.29, root: 1.06, block: 0.737 } };
+/** ホームの端から、内方線つきのブロックまで。ホームドアの無い駅は、縁から 0.8 m。 */
+export const blockAt = (station) => TYPES[station.doors]?.block ?? 0.8;
 /** 中心が middle の、cars 両の列車の扉の位置。 */
 export const centers = (middle, cars = 6) => Array.from({ length: cars }, (_, car) => (car === 0 ? TAIL : car === cars - 1 ? LEAD : DOORS).map((d) => middle - (cars - 1) * 10 + car * 20 + d)).flat();
 /** その面に止まる列車の中心（駅の中心から）。 */
 const stopOf = (station, spec) => (spec[0] === "down" ? station.down : 0);
 
+// ---------- 札 ----------
+const WHITE = "#dcdedd", YELLOW = "#e8c60e", ALLOY = "#b4b9ba", RUBBER = "#1d1f21";
+const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif';
+const SHEET = [2048, 1024];
+// 号車とドアの番号の札（10両 × 4 か所）、注意書き、指をはさむ注意の札、点検口、鍵穴
+const PLACES = { notice: [0, 660, 256, 128], hand: [270, 660, 128, 160], hatch: [420, 660, 368, 333], lock: [800, 660, 96, 96] };
+const labels = new THREE.CanvasTexture((() => {
+  const canvas = document.createElement("canvas"), g = canvas.getContext("2d");
+  [canvas.width, canvas.height] = SHEET;
+  const fill = (color, ...r) => { g.fillStyle = color; g.fillRect(...r); };
+  const text = (value, x, y, size, color, align = "center", width) => { Object.assign(g, { fillStyle: color, font: `bold ${size}px ${GOTHIC}`, textAlign: align, textBaseline: "alphabetic" }); g.fillText(value, x, y, width); };
+  const ban = (x, y, r) => { // 赤い丸に斜線の、手をはさむ注意
+    Object.assign(g, { strokeStyle: "#c5262c", lineWidth: r * 0.17 });
+    fill("#3a3d40", x - r * 0.3, y - r * 0.35, r * 0.6, r * 0.8);
+    for (let i = 0; i < 4; i++) fill("#3a3d40", x - r * 0.3 + i * r * 0.16, y - r * 0.6, r * 0.11, r * 0.4);
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.moveTo(x - r * 0.7, y - r * 0.7); g.lineTo(x + r * 0.7, y + r * 0.7); g.stroke();
+  };
+  fill("#ffffff", 0, 0, ...SHEET);
+  for (let car = 0; car < 10; car++) for (let door = 0; door < 4; door++) {
+    const n = car * 4 + door, x = (n % 8) * 256, y = Math.floor(n / 8) * 128;
+    fill("#57545a", x, y, 256, 128);
+    text(String(car + 1), x + 44, y + 84, 74, "#fff", "center", 60);
+    text("号車", x + 76, y + 84, 28, "#fff", "left");
+    text(String(door + 1), x + 160, y + 84, 74, "#fff");
+    text("番ドア", x + 182, y + 84, 24, "#fff", "left");
+  }
+  { const [x, y] = PLACES.notice; ban(x + 46, y + 62, 34); ["ドアにご注意ください", "寄りかからないでください", "物を立てかけないでください"].forEach((line, i) => text(line, x + 90, y + 40 + i * 30, 15, "#26292c", "left", 160)); }
+  { const [x, y] = PLACES.hand; ban(x + 64, y + 60, 44); text("ドアにご注意", x + 64, y + 130, 19, "#26292c", "center", 120); text("Watch the doors", x + 64, y + 150, 13, "#26292c", "center", 120); }
+  { const [x, y, w, h] = PLACES.hatch; Object.assign(g, { strokeStyle: "#5c6164", lineWidth: 4 }); g.beginPath(); g.roundRect(x + 4, y + 4, w - 8, h - 8, 22); g.stroke(); }
+  { const [x, y, w] = PLACES.lock; for (const [r, color] of [[44, "#777b7e"], [38, "#c3c7c9"], [22, "#8a8f92"], [14, "#d5d8d9"]]) { g.fillStyle = color; g.beginPath(); g.arc(x + w / 2, y + w / 2, r, 0, 7); g.fill(); } fill("#303335", x + w / 2 - 3, y + w / 2 - 11, 6, 22); }
+  return canvas;
+})());
+labels.colorSpace = THREE.SRGBColorSpace;
+labels.anisotropy = 8;
+MATERIALS.labels = new THREE.MeshStandardMaterial({ map: labels, vertexColors: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+
+// ---------- 動かない部分 ----------
 export function fixedDoors(b, station, spec, edge, inward, p, cars) {
   if (!station.doors) return; // ホームドアの無い駅
-  const { half, post } = TYPES[station.doors], places = centers(stopOf(station, spec), cars).filter((z) => z > p.from + 2 && z < p.to - 2);
-  const x = (z) => edge(z) + inward * INSET;
-  const run = (from, to) => {
-    if (to - from < 0.2) return;
-    const m = (from + to) / 2, length = to - from;
-    if (station.doors === "wall") {
-      b.ribbon(TOP, 1.3, from, to, (z) => x(z) + 0.09, (z) => x(z) - 0.09, "#e9ecec", { caps: true });
-      if (length > 1.4) b.ribbon(TOP + 0.62, 0.5, from + 0.35, to - 0.35, (z) => x(z) + 0.096, (z) => x(z) - 0.096, "#53656d");
-      b.ribbon(TOP + 0.32, 0.1, from, to, (z) => x(z) + 0.097, (z) => x(z) - 0.097, "#f2c91c");
-    } else {
-      b.ribbon(TOP + 0.18, 0.07, from, to, (z) => x(z) + 0.03, (z) => x(z) - 0.03, "#d7dbdb");
-      b.ribbon(TOP + 0.25, 0.75, from, to, (z) => x(z) + 0.012, (z) => x(z) - 0.012, "#c3cdd0");
-      b.ribbon(TOP + 1.0, 0.09, from, to, (z) => x(z) + 0.035, (z) => x(z) - 0.035, "#f2c91c");
-      for (let z = m - length / 2 + 0.05; z <= to; z += Math.max(1, length / 2)) b.box(x(z), TOP, z, 0.07, 1.05, 0.07, "#aab1b2");
-    }
+  const bar = station.doors === "bar", type = TYPES[station.doors];
+  const places = centers(stopOf(station, spec), cars).map((z, i) => ({ z, i })).filter(({ z }) => z > p.from + 2 && z < p.to - 2);
+  /** ホームの端から d0〜d1、高さ y0〜y1（ホームの床から）、z0〜z1 の、縁に沿う部材。 */
+  const run = (d0, d1, y0, y1, z0, z1, tint, kind = "enamel") => { if (z1 - z0 > 0.02) b.ribbon(TOP + y0, y1 - y0, z0, z1, (z) => edge(z) + inward * (inward < 0 ? d0 : d1), (z) => edge(z) + inward * (inward < 0 ? d1 : d0), tint, { kind, caps: true, under: true }); };
+  /** 前面に貼る札。中心 z、高さ y0〜y1。表はホームの側。 */
+  const label = (z, wide, y0, y1, [u, v, w, h], tint = "#ffffff", d = type.face + 0.002) => {
+    const x = edge(z) + inward * d, s = inward, q = [[x, TOP + y0, z + s * wide / 2], [x, TOP + y0, z - s * wide / 2], [x, TOP + y1, z - s * wide / 2], [x, TOP + y1, z + s * wide / 2]];
+    const [u0, u1, v0, v1] = [u / SHEET[0], (u + w) / SHEET[0], 1 - (v + h) / SHEET[1], 1 - v / SHEET[1]], uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], order = [0, 1, 2, 0, 2, 3];
+    b.face("labels", order.map((i) => q[i]), [s, 0, 0], order.map((i) => uv[i]), tint);
   };
-  let last = p.from + 1;
-  for (const z of places) {
-    run(last, z - half - post);
-    for (const side of [-1, 1]) {
-      const at = z + side * (half + post / 2);
-      if (station.doors === "bar") {
-        b.box(x(at), TOP, at, 0.24, 1.28, post, "#eef0ef");
-        b.box(x(at), TOP + 1.05, at, 0.25, 0.1, post + 0.01, "#f2c91c");
-        b.box(x(at) + inward * 0.125, TOP + 0.55, at, 0.01, 0.22, 0.2, "#2c3032");
+  /** 番号の札。1号車は川崎・横浜の側、1番ドアもその側から数える。 */
+  const plate = (i) => { const n = (cars - 1 - Math.floor(i / 4)) * 4 + (3 - (i % 4)); return [(n % 8) * 256, Math.floor(n / 8) * 128, 256, 128]; };
+  const front = type.face, back = front - type.deep, snap = (z) => Math.round(z / BLOCK) * BLOCK;
+
+  for (const { z } of places) { // 扉の前だけ、溝ぶたと、点状ブロックの列が増える
+    const [from, to] = [snap(z - 0.9), snap(z + 0.9)], deep = type.block - BLOCK;
+    const floor = (d0, d1, skin) => b.ribbon(TOP, 0.016, from, to, (at) => edge(at) + inward * (inward < 0 ? d0 : d1), (at) => edge(at) + inward * (inward < 0 ? d1 : d0), "#ffffff", { skin, size: BLOCK, side: "#7f7a6a" });
+    floor(0.02, deep, "drain");
+    floor(deep, type.block, "tactile");
+  }
+
+  if (bar) for (const { z, i } of places) for (const s of [-1, 1]) {
+    // 扉の出る側が低い肩、奥が高い柱の、白い箱。上の面はホームの側へ下がる
+    const x = edge(z + s * 1.3), at = (d) => z + s * (HALF + 0.545 - d);
+    const shape = [[0, 0], [0.545, 0], [0.545, 0.683], [0.285, 0.751], [0.285, 1.2], [0, 1.2]].map(([d, y]) => [at(d), TOP + y]);
+    extrude(b, shape, x + inward * back, x + inward * front, ["enamel", WHITE], ["enamel", WHITE], { lean: [0, 0, 0, 0, -0.056, -0.056] });
+    label(at(0.27), 0.406, 0.055, 0.423, PLACES.hatch, WHITE);
+    label(at(0.142), 0.243, 0.921, 1.047, plate(i));
+    label(at(0.142), 0.243, 0.806, 0.92, PLACES.notice);
+    label(at(0.49), 0.036, 0.6, 0.636, PLACES.lock);
+    label(at(0.2), 0.036, 0.49, 0.526, PLACES.lock);
+    b.box(x + inward * (back - 0.015), TOP + 0.52, at(0.5), 0.03, 0.12, 0.07, YELLOW); // 線路の側の、ゴムの突起
+    b.box(edge(z + s * 1.16) + inward * front, TOP + 0.33, at(0.545 + 0.004), 0.02, 0.12, 0.012, YELLOW);
+  }
+
+  // 箱と箱の間
+  let last = p.from + 1, before = -1; // before は、1つ前の扉の番号
+  const middle = type.leaf;
+  for (const { z, i } of [...places, { z: p.to - 1 + (bar ? 1.545 : HALF), i: -1 }]) {
+    const next = z - (bar ? 1.545 : HALF), m = (last + next) / 2, length = next - last;
+    if (length > 0.1 && bar) { // 扉が引き込まれる、上の桁と板。下は空いている
+      run(middle - 0.045, middle + 0.045, 0.998, 1.112, last, next, WHITE);
+      run(middle - 0.035, middle + 0.035, 0.312, 0.72, last, next, WHITE);
+      if (length > 3) for (let at = last + 1.5; at < next - 0.8; at += 1.8) b.box(edge(at) + inward * middle, TOP, at, 0.1, 1.1, 0.1, WHITE);
+    } else if (length > 0.1) { // 上の面が手前へ下がる、白い箱。前面に黄色い帯と、番号の札
+      const parts = Math.max(1, Math.round(length / 5));
+      for (let k = 0; k < parts; k++) {
+        const [a, c] = [last + (length * k) / parts, last + (length * (k + 1)) / parts], side = (d) => [edge(a) + inward * d, edge(c) + inward * d], [bx, by] = side(back), [fx, fy] = side(front);
+        const quad = (q, n, tint = WHITE) => { const e = [q[0], q[1], q[2], q[0], q[2], q[3]], u = q[1].map((v, j) => v - q[0][j]), w = q[2].map((v, j) => v - q[0][j]), up = (u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2] > 0; b.face("enamel", up ? e : e.toReversed(), n, null, tint); };
+        const [l, h, r] = [TOP, TOP + 1.264, TOP + 1.3]; // 前面の上端と、奥の上端
+        quad([[fx, l, a], [fy, l, c], [fy, h, c], [fx, h, a]], [inward, 0, 0]);
+        quad([[bx, l, a], [by, l, c], [by, r, c], [bx, r, a]], [-inward, 0, 0]);
+        quad([[fx, h, a], [fy, h, c], [fy + (by - fy) * 0.37, r, c], [fx + (bx - fx) * 0.37, r, a]], [inward * 0.38, 0.925, 0]);
+        quad([[fx + (bx - fx) * 0.37, r, a], [fy + (by - fy) * 0.37, r, c], [by, r, c], [bx, r, a]], [0, 1, 0]);
+        if (length > 1.2) { // 黄色い帯
+          const [m, n] = [a + (k ? 0 : 0.035), c - (k === parts - 1 ? 0.035 : 0)], [mx, nx] = [m, n].map((at) => edge(at) + inward * (front + 0.002));
+          quad([[mx, l + 1.1, m], [nx, l + 1.1, n], [nx, l + 1.2, n], [mx, l + 1.2, m]], [inward, 0, 0], YELLOW);
+        }
+        for (const [f, g, at, s] of [[fx, bx, a, -1], [fy, by, c, 1]]) {
+          const o = f + (g - f) * 0.37;
+          quad([[f, l, at], [g, l, at], [g, h, at], [f, h, at]], [0, 0, s]);
+          quad([[f, h, at], [g, h, at], [g, r, at], [o, r, at]], [0, 0, s]);
+        }
+      }
+      const f = front - 0.01, seam = (at) => run(f, front + 0.0015, 0.02, 1.25, at - 0.0025, at + 0.0025, "#54585b");
+      run(f, front + 0.001, 0, 0.03, last, next, "#8e9292");
+      if (length > 1.2) {
+        for (const at of [last + 0.033, next - 0.033, last + length / 3, next - length / 3]) seam(at);
+        for (const at of [last + 0.1, next - 0.1]) label(at, 0.036, 1.128, 1.164, PLACES.lock, "#ffffff", front + 0.005);
+        // 番号の札は、ホームから見て扉の左にある箱の、扉寄り
+        const door = inward > 0 ? before : i, place = inward > 0 ? last + 0.253 : next - 0.253;
+        if (door >= 0) { label(place, 0.313, 0.916, 1.072, plate(door)); label(place, 0.313, 0.77, 0.914, PLACES.notice); }
       }
     }
-    last = z + half + post;
+    last = z + (bar ? 1.545 : HALF);
+    before = i;
   }
-  run(last, p.to - 1);
 }
 
+/** 扉1枚の形。z = 0 が2枚の合わさる先端で、root まで伸びる。[不透明の部分, ガラス]。 */
 function leaf(kind) {
-  const { half } = TYPES[kind], parts = [];
-  const add = (w, h, d, y, value) => {
-    const g = new THREE.BoxGeometry(w, h, d).translate(0, y + h / 2, 0).toNonIndexed(), c = new THREE.Color(value);
+  const { root } = TYPES[kind], solid = [], glass = [];
+  const add = (z0, z1, y0, y1, thick, value, list = solid) => {
+    const g = new THREE.BoxGeometry(thick, y1 - y0, z1 - z0).translate(0, (y0 + y1) / 2, (z0 + z1) / 2).toNonIndexed(), c = new THREE.Color(value);
     g.deleteAttribute("uv");
     g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));
-    parts.push(g);
+    list.push(g);
   };
   if (kind === "bar") {
-    for (const y of [0.32, 0.62, 0.92]) add(0.05, 0.08, half, y, y > 0.9 ? "#f2c91c" : "#dfe3e3");
-    parts.push(...[-1, 1].map((s) => { add(0.055, 0.72, 0.05, 0.3, "#b9c0c1"); return parts.pop().translate(0, 0, s * (half / 2 - 0.025)); }));
+    add(0.012, root, 1.075, 1.1, 0.05, ALLOY); // 上の棒は、上半分がアルミ、下半分が黄色
+    add(0.012, root, 1.05, 1.075, 0.052, YELLOW);
+    add(0.06, root, 0.515, 0.688, 0.03, ALLOY);
+    add(0.06, root, 0.594, 0.598, 0.032, "#7d8385");
+    add(0.012, root, 0.37, 0.425, 0.05, ALLOY);
+    add(0.012, 0.074, 0.425, 1.05, 0.046, ALLOY); // 先端の縦の棒と、黒いゴム
+    add(0, 0.013, 0.37, 1.1, 0.052, RUBBER);
   } else {
-    add(0.07, 1.24, half, 0.03, "#dfe4e4");
-    add(0.076, 0.5, half - 0.36, 0.62, "#5f737c");
-    add(0.078, 0.1, half, 0.32, "#f2c91c");
+    add(0.028, root, 1.085, 1.2, 0.05, WHITE);
+    add(0.028, root, 1.048, 1.085, 0.044, ALLOY);
+    add(0.028, root, 0.255, 0.297, 0.044, ALLOY);
+    add(0.028, root, 0.15, 0.255, 0.05, WHITE);
+    add(0.028, 0.051, 0.15, 1.18, 0.048, ALLOY);
+    add(0, 0.028, 0.15, 1.2, 0.054, RUBBER);
+    add(0.051, root, 0.297, 1.048, 0.012, "#ffffff", glass);
   }
-  return mergeGeometries(parts);
+  return [mergeGeometries(solid), glass.length ? glass[0] : null];
 }
 
 export class Gates {
   constructor(world, route, lines) {
-    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
-    this.materials = [this.material];
+    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38 });
+    this.glass = new THREE.MeshStandardMaterial({ color: "#8fa3a3", roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.24, depthWrite: false });
+    this.materials = [this.material, this.glass];
     const shapes = { bar: leaf("bar"), wall: leaf("wall") }, dummy = new THREE.Object3D();
     this.sets = [];
     for (const station of lines.stations) for (const p of station.platforms) for (const [spec, inward] of [[p.left, -1], [p.right, 1]]) {
       if (typeof spec === "number" || (lines.look && spec[0] === "within") || !station.doors) continue;
-      const { half } = TYPES[station.doors], mesh = new THREE.InstancedMesh(shapes[station.doors], this.material, lines.cars * 8), leaves = [];
+      const leaves = [];
       for (const z of centers(stopOf(station, spec), lines.cars)) {
         if (z < p.from + 2 || z > p.to - 2) continue;
-        const s = station.middle + z, d = lines.edge(spec, s) + inward * INSET, pose = route.at(s), angle = route.angle(s);
-        for (const side of [-1, 1]) leaves.push({ x: pose.x + Math.cos(angle) * d, y: pose.h + TOP, z: pose.z - Math.sin(angle) * d, angle, side, half });
+        const s = station.middle + z, d = lines.edge(spec, s) + inward * TYPES[station.doors].leaf, pose = route.at(s), angle = route.angle(s);
+        for (const side of [-1, 1]) leaves.push({ x: pose.x + Math.cos(angle) * d, y: pose.h + TOP, z: pose.z - Math.sin(angle) * d, angle, side });
       }
-      mesh.count = leaves.length;
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      world.add(mesh);
-      this.sets.push({ mesh, leaves, station, track: spec[0], open: 0, shown: -1, goal: 0 });
+      const meshes = shapes[station.doors].map((shape, i) => {
+        if (!shape) return null;
+        const mesh = new THREE.InstancedMesh(shape, i ? this.glass : this.material, lines.cars * 8);
+        mesh.count = leaves.length;
+        mesh.castShadow = !i;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        world.add(mesh);
+        return mesh;
+      }).filter(Boolean);
+      this.sets.push({ meshes, leaves, station, track: spec[0], open: 0, shown: -1, goal: 0 });
     }
     this.dummy = dummy;
   }
@@ -93,9 +200,9 @@ export class Gates {
   /** (x, z) の近くの、閉じている扉。half は長さの半分。 */
   closed(x, z) {
     const list = [];
-    for (const { mesh, leaves, open } of this.sets) if (mesh.visible && open < 0.5) for (const f of leaves) {
-      const along = (f.side * f.half) / 2, cx = f.x + Math.sin(f.angle) * along, cz = f.z + Math.cos(f.angle) * along;
-      if (Math.abs(cx - x) < 2 && Math.abs(cz - z) < 2) list.push({ x: cx, y: f.y, z: cz, angle: f.angle, half: f.half / 2 });
+    for (const { meshes, leaves, open } of this.sets) if (meshes[0].visible && open < 0.5) for (const f of leaves) {
+      const along = (f.side * HALF) / 2, cx = f.x + Math.sin(f.angle) * along, cz = f.z + Math.cos(f.angle) * along;
+      if (Math.abs(cx - x) < 2 && Math.abs(cz - z) < 2) list.push({ x: cx, y: f.y, z: cz, angle: f.angle, half: HALF / 2 });
     }
     return list;
   }
@@ -103,21 +210,22 @@ export class Gates {
   /** wanted(station, track) は、いま開いているべきか。 */
   update(position, dt, wanted) {
     for (const set of this.sets) {
-      set.mesh.visible = Math.abs(set.station.middle - position) < 420;
-      if (!set.mesh.visible) continue;
+      const visible = Math.abs(set.station.middle - position) < 420;
+      for (const mesh of set.meshes) mesh.visible = visible;
+      if (!visible) continue;
       const goal = set.track === "x" ? 0 : wanted(set.station, set.track) ? 1 : 0;
       set.open += THREE.MathUtils.clamp(goal - set.open, -dt / 2.2, dt / 2.2);
       if (set.open === set.shown) continue;
       set.shown = set.open;
-      const slide = THREE.MathUtils.smoothstep(set.open, 0, 1);
+      const slide = THREE.MathUtils.smoothstep(set.open, 0, 1) * (HALF - 0.045); // 開ききっても、先端は箱から少し出ている
       set.leaves.forEach((leaf, i) => {
-        const along = leaf.side * (leaf.half / 2 + slide * (leaf.half - 0.06));
+        const along = leaf.side * slide;
         this.dummy.position.set(leaf.x + Math.sin(leaf.angle) * along, leaf.y, leaf.z + Math.cos(leaf.angle) * along);
-        this.dummy.rotation.y = leaf.angle;
+        this.dummy.rotation.y = leaf.angle + (leaf.side < 0 ? Math.PI : 0);
         this.dummy.updateMatrix();
-        set.mesh.setMatrixAt(i, this.dummy.matrix);
+        for (const mesh of set.meshes) mesh.setMatrixAt(i, this.dummy.matrix);
       });
-      set.mesh.instanceMatrix.needsUpdate = true;
+      for (const mesh of set.meshes) mesh.instanceMatrix.needsUpdate = true;
     }
   }
 }

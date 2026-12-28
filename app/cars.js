@@ -47,7 +47,7 @@ export class Cars {
         for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
         const length = at.at(-1), half = Math.max(1, Math.round(count / (oneway ? 1 : 2)));
         const lane = {
-          from: back ? b : a, to: back ? a : b, kind, line, at, length, cars: [], oneway,
+          from: back ? b : a, to: back ? a : b, kind, half: w / 2, line, at, length, cars: [], oneway,
           offset: oneway ? (kind === 2 && half > 1 ? w / 4 : 0) : kind === 2 ? w / 4 : Math.max(0.95, w / 4), // 進む向きの左へ寄る
           speed: kind === 2 ? 11.5 : w >= 6 ? 8 : 5.5,
           gates: [], // この道が渡る踏切。stop は手前で止まる位置、exit は渡り終える位置
