@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>路地 — three.js でリアルな街を作るサンプル</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #14161a; overflow: hidden; font: 14px/1.5 "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif; color: #fff; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #loading { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; background: #14161a; transition: opacity .8s; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #loading progress { width: 240px; accent-color: #fff; }
+  #loading p { margin: 0; max-width: 32em; }
+  #bar { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: max-content; max-width: calc(100% - 24px); }
+  #bar button { font: inherit; color: #fff; background: rgb(18 20 24 / .72); border: 1px solid rgb(255 255 255 / .22); border-radius: 6px; padding: 7px 12px; min-height: 40px; cursor: pointer; }
+  #bar button:hover { background: rgb(50 54 62 / .85); }
+  #bar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  #bar button[aria-pressed="true"] { background: #fff; color: #14161a; }
+  #credit { position: fixed; right: 10px; top: 8px; font-size: 11px; color: rgb(255 255 255 / .8); text-shadow: 0 0 4px #000; }
+  #credit a { color: inherit; }
+  body.bare #bar, body.bare #credit { display: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="loading"><p id="message">街を組み立てています</p><progress id="progress" max="1" value="0" aria-label="読み込み"></progress></div>
+<div id="credit">写真素材: <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven</a>（CC0）</div>
+<div id="bar" role="toolbar" aria-label="表示の切り替え">
+  <button data-view="0">路地</button>
+  <button data-view="1">店先</button>
+  <button data-view="2">見上げる</button>
+  <button data-view="3">曲がり角</button>
+  <button data-view="4">上空</button>
+  <button id="sky" aria-pressed="false">夕方</button>
+  <button id="plain" aria-pressed="false">普通の描画と比べる</button>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
