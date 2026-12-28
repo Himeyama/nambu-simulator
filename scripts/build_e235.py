@@ -89,8 +89,9 @@ def save(path, doc, meshes, images):
                 at += wide
             kind = 5123 if len(whole) < 65535 else 5125
             mesh["primitives"].append({"attributes": attributes, "indices": add(index.reshape(-1, 1).astype(TYPES[kind]), kind, 34963), "material": names.index(name)})
-    doc["images"] = [{"bufferView": store(raw), "mimeType": "image/png"} for raw in images]
-    doc["textures"] = [{"source": i, "sampler": 0} for i in range(len(images))]
+    if images:
+        doc["images"] = [{"bufferView": store(raw), "mimeType": "image/png"} for raw in images]
+        doc["textures"] = [{"source": i, "sampler": 0} for i in range(len(images))]
     blob.extend(b"\0" * (-len(blob) % 4))
     doc.update(materials=used, bufferViews=views, accessors=accessors, buffers=[{"byteLength": len(blob)}])
     text = json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()

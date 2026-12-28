@@ -1,6 +1,6 @@
 // 上り線（横位置 0）に対する、下り線・側線の横位置。左が正。5 m ごとの値を補間する。
-import { STATIONS } from "./stations-data.js?v=56";
-import { lead } from "./turnouts.js?v=56";
+import { STATIONS } from "./stations-data.js?v=57";
+import { lead, REACH } from "./turnouts.js?v=57";
 
 export const SPREAD = 2.95; // 端の線路の中心から、架線柱や柵まで
 
@@ -79,6 +79,11 @@ export class Lines {
       for (let k = 0; k < 6; k++) d = d.map((v, i) => (i && i < n ? (d[i - 1] + 2 * v + d[i + 1]) / 4 : v));
       return { ...e, s, d };
     });
+    return this.#attach(list);
+  }
+
+  /** 側線の端を、付いている線路に接するように曲げる。 */
+  #attach(list) {
     // 端が、ほかの線路に付いているもの。out は、端より先の向き
     const hosts = [{ s: [-Infinity, Infinity], d: () => 0 }, { s: [-Infinity, Infinity], d: (s) => this.downAt(s) }, ...list.map((e) => ({ e, low: e.low, get s() { return [e.s[0], e.s.at(-1)]; }, d: (s) => this.extraAt(e, s) }))];
     const ends = [];
@@ -87,17 +92,35 @@ export class Lines {
       const near = hosts.filter((h) => h.e !== e && h.s[0] <= s && h.s[1] >= s && Math.abs(this.deckAt(h, s, 1) - this.deckAt(e, s, 1)) < 0.03 && Math.abs(h.d(s) - d) < 1).sort((p, q) => Math.abs(p.d(s) - d) - Math.abs(q.d(s) - d))[0];
       if (near && !ends.some((p) => p.host.e === e && p.e === near.e)) ends.push({ e, out, s, host: near });
     }
-    for (const { e, out, s, host } of ends) {
+    // 相手の線路の端を先に曲げる。後から曲げると、付けた所がずれて、本線を横切ってしまう
+    const order = [], state = new Map(), visit = (e) => {
+      if (state.has(e)) return;
+      state.set(e, true);
+      for (const p of ends) if (p.e === e && p.host.e) visit(p.host.e);
+      order.push(...ends.filter((p) => p.e === e));
+    };
+    for (const e of list) visit(e);
+    for (const { e, out, s, host } of order) {
       const facing = ends.filter((p) => p.host === host && p.out === -out && (p.s - s) * out > 0).map((p) => ((p.s - s) * out) / 2 - 1); // 向かい合う分岐とは、間を分け合う
       const curve = lead((x) => { const at = s - out * x, d = this.extraAt(e, at); return d === null ? null : d - host.d(at); }, Math.min(40, out > 0 ? host.s[1] - s : s - host.s[0], ...facing), Math.min(90, e.s.at(-1) - e.s[0] - 7));
       if (!curve) continue;
-      const from = s - out * curve.x, toe = from + out * curve.length, steps = Math.ceil(curve.length), bend = [];
+      const from = s - out * curve.x, length = this.#before(list, e, host, from, out, curve.length), toe = from + out * length, steps = Math.ceil(length), bend = [];
       for (let i = 0; i <= steps; i++) { const at = toe + ((from - toe) * i) / steps; bend.push([at, host.d(at) + curve.gap * (i / steps) ** 2]); }
       const rest = e.s.map((v, i) => [v, e.d[i]]).filter(([v]) => (from - v) * out > 1), all = [...rest, ...bend].sort((p, q) => p[0] - q[0]);
       e.s = all.map((p) => p[0]);
       e.d = all.map((p) => p[1]);
     }
     return list;
+  }
+
+  /** 側線 e を host に付ける曲線の長さ。host が、その先でさらに別の線路に寄る所の手前で付け終え、3本のレールが重なるのを避ける。 */
+  #before(list, e, host, from, out, length) {
+    const others = [{ d: () => 0 }, { d: (s) => this.downAt(s) }, ...list.filter((o) => o !== e).map((o) => ({ e: o, d: (s) => (Math.abs(this.deckAt(o, s, 1) - this.deckAt(host, s, 1)) < 0.03 ? this.extraAt(o, s) : null) }))].filter((o) => (host.e ? o.e !== host.e : o.e || Math.abs(o.d(from) - host.d(from)) > 0.01));
+    for (let x = 0; x < length; x += 0.5) {
+      const own = host.d(from + out * x);
+      if (own === null || others.some((o) => { const d = o.d(from + out * x); return d !== null && Math.abs(d - own) < REACH; })) return x > length * 0.55 ? x : length;
+    }
+    return length;
   }
 
   /** 側線を敷く区間を決める。ホームに少しかかる所は横へずらし、大きくかかる所と blocked(s, d) の所は敷かない。 */
@@ -137,6 +160,7 @@ export class Lines {
       });
       return pieces.filter((q) => q.s.length > 1);
     });
+    this.#attach(this.sidings); // 線路を横へずらすと、分岐の付け根が外れるので、付け直す
     // 線路敷の幅は、実際に敷いた線路に合わせる。データの幅には、敷かない線路の分も入っていて、脇を走る低い線路を砕石で埋めてしまう
     for (const [key, pick] of [["left", Math.max], ["right", Math.min]]) this[key] = this[key].map((_, i) => pick(0, this.downAt(i * 5),
       ...this.sidings.flatMap((e) => [-5, 0, 5].map((k) => (e.low && i * 5 + k < e.low[1] ? null : this.extraAt(e, i * 5 + k)))).filter((d) => d !== null)));

@@ -1,14 +1,14 @@
 // 南武線と並んだり交わったりする、ほかの路線。線路・高架橋・ホームと、その上を走る列車。
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
-// ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
+// 東海道新幹線は N700S (scripts/build_n700s.py)。ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { mast } from "./catenary.js?v=56";
-import { Builder } from "./scenery.js?v=56";
-import { E233 } from "./e233.js?v=56";
-import { Journey } from "./motion.js?v=56";
-import { DEEP } from "./water.js?v=56";
-import { SIGHT } from "./light.js?v=56";
-import { Junctions } from "./turnouts.js?v=56";
+import { mast } from "./catenary.js?v=57";
+import { Builder } from "./scenery.js?v=57";
+import { E233 } from "./e233.js?v=57";
+import { Journey } from "./motion.js?v=57";
+import { DEEP } from "./water.js?v=57";
+import { SIGHT } from "./light.js?v=57";
+import { FULL, Junctions, WIDE } from "./turnouts.js?v=57";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
@@ -230,9 +230,25 @@ export class Rails {
     };
     const slabs = new Set(level); // 高架に砂利のない線路（小田原線）。南武線の高架は、武蔵中原駅の写真のとおり砂利を敷く
     const junctions = new Junctions(tracks), bed = beds(junctions.tracks), layouts = [];
+    /** 線路 n の中ほどが、新幹線の経路に重なるか。 */
+    const wide = (n) => {
+      const { length } = junctions.tracks[n];
+      if (length < 50) return false;
+      const { p } = junctions.at(n, length / 2);
+      return paths.some(({ kind, pts }) => kind === "express" && pts.some((_, i) => {
+        if (i % 3 || i + 5 >= pts.length) return false;
+        const [x, y, z] = pts.slice(i, i + 3), dx = pts[i + 3] - x, dz = pts[i + 5] - z, t = Math.min(1, Math.max(0, ((p[0] - x) * dx + (p[2] - z) * dz) / (dx * dx + dz * dz || 1)));
+        return Math.abs(y - p[1]) < 1 && Math.hypot(x + dx * t - p[0], z + dz * t - p[2]) < 0.8;
+      }));
+    };
     yield;
-    for (const n of tracks.keys()) { layouts.push(junctions.lay(n)); yield; }
-    for (const n of tracks.keys()) {
+    for (const n of junctions.tracks.keys()) {
+      const layout = junctions.lay(n);
+      if (wide(n)) for (const q of layout.points) if (q.heads === FULL) q.heads = WIDE;
+      layouts.push(layout);
+      yield;
+    }
+    for (const n of junctions.tracks.keys()) {
       const { points, guards } = layouts[n], all = points.map(({ p }) => p), under = junctions.toes.some((q) => q.branch === n) ? 0.006 : 0; // 分かれる側の枕木は、本線のものの下に隠す
       let since = 8;
       for (let i = 0; i < all.length - 1; i += 6) {
@@ -263,7 +279,7 @@ export class Rails {
     }
     // ガードレールと転てつ機
     const spot = (n, t, d) => { const { p, u } = junctions.at(n, t); return [p[0] + u[1] * d, p[1], p[2] - u[0] * d]; };
-    for (const n of tracks.keys()) for (const [from, to, d] of layouts[n].guards) {
+    for (const n of junctions.tracks.keys()) for (const [from, to, d] of layouts[n].guards) {
       const steps = Math.ceil((to - from) / 0.45), line = Array.from({ length: steps + 1 }, (_, i) => { const t = from + ((to - from) * i) / steps; return spot(n, t, d(t)); });
       along(cell(line[0][0], line[0][2]), line, 0.03, -0.03, -0.17, 0.168, "#6d5b4f");
     }
@@ -327,8 +343,9 @@ export class Rails {
     this.masts = []; // 架線柱。架線と金具は catenary.js が付ける
     for (const [x, y, z] of poles) {
       if (clear.hit(x, z, y - 0.6, y + 6.7, 1.65)) continue;
-      mast(cell(x, z), x, y - 0.6, z, y + 6.7);
-      this.masts.push({ x, y, z });
+      const top = y + junctions.shift([x, y, z], 4.5);
+      mast(cell(x, z), x, top - 0.6, z, top + 6.7);
+      this.masts.push({ x, y: top, z });
     }
     for (const p of portals) portal(cell(p[0], p[2]), p);
     for (const c of this.cells.values()) {
@@ -356,9 +373,11 @@ export class Rails {
       let s = 0;
       for (let i = 0; i < p.pts.length; i += 3) {
         const q = [p.pts[i], p.pts[i + 1], p.pts[i + 2]];
-        if (pts.length) s += Math.hypot(q[0] - pts.at(-1)[1], q[2] - pts.at(-1)[3]);
-        pts.push([s, ...q]);
+        const last = pts.at(-1), l = last ? Math.hypot(q[0] - last[1], q[2] - last[3]) : 0, parts = Math.ceil(l / 5);
+        if (parts > 1 && [q, last.slice(1), q.map((v, k) => (v + last[k + 1]) / 2)].some((v) => junctions.shift(v))) for (let k = 1; k < parts; k++) pts.push([s + (l * k) / parts, ...q.map((v, j) => last[j + 1] + ((v - last[j + 1]) * k) / parts)]); // 高さをそろえた所は、細かく区切る
+        pts.push([(s += l), ...q]);
       }
+      for (const v of pts) v[2] += junctions.shift(v.slice(1));
       const stops = [{ s: -700, dwell: 0 }, ...p.stops.map((at) => ({ s: at + (p.cars * 20) / 2, dwell: 34 })), { s: s + 700, dwell: 0 }];
       const journey = new Journey(stops, { top: p.kmh / 3.6, rate: 0.8 });
       return { ...p, pts, length: s, journey, shift: (n * 137.5) % p.every };

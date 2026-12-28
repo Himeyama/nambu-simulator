@@ -1,47 +1,47 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=56";
-import { markCars, TownLight } from "./bake.js?v=56";
-import { Buffers } from "./buffers.js?v=56";
-import { Cars } from "./cars.js?v=56";
-import { Catenary } from "./catenary.js?v=56";
-import { beside, Clearance } from "./clear.js?v=56";
-import { Crossings } from "./crossings.js?v=56";
-import { clockText, Desk, START } from "./desk.js?v=56";
-import { Forest } from "./forest.js?v=56";
-import { Ground } from "./ground.js?v=56";
-import { Grass } from "./grass.js?v=56";
-import { Lines } from "./lines.js?v=56";
-import { doorways, Gates } from "./gates.js?v=56";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=56";
-import { Mascon } from "./mascon.js?v=56";
-import { Lots } from "./lots.js?v=56";
-import { Overpasses } from "./overpasses.js?v=56";
-import { People } from "./people.js?v=56";
-import { surfaces } from "./photos.js?v=56";
-import { Post } from "./post.js?v=56";
-import { loadFleet } from "./fleet.js?v=56";
-import { Props } from "./props.js?v=56";
-import { Rails } from "./rails.js?v=56";
-import { RoadSigns } from "./roadsigns.js?v=56";
-import { Roam } from "./roam.js?v=56";
-import { loadRoute } from "./route.js?v=56";
-import { Halts, READINGS as MORE, Ride } from "./rides.js?v=56";
-import { dispose, MATERIALS, Town } from "./scenery.js?v=56";
-import { Signals } from "./signals.js?v=56";
-import { Signs } from "./signs.js?v=56";
-import { CHANNELS, hasMelody, Sound } from "./sound.js?v=56";
-import { Site } from "./site.js?v=56";
-import { buildStation } from "./stations.js?v=56";
-import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=56";
-import { Utility } from "./utility.js?v=56";
-import { Cabin, FLOOR } from "./cabin.js?v=56";
-import { Walker } from "./walker.js?v=56";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=57";
+import { markCars, TownLight } from "./bake.js?v=57";
+import { Buffers } from "./buffers.js?v=57";
+import { Cars } from "./cars.js?v=57";
+import { Catenary } from "./catenary.js?v=57";
+import { beside, Clearance } from "./clear.js?v=57";
+import { Crossings } from "./crossings.js?v=57";
+import { clockText, Desk, START } from "./desk.js?v=57";
+import { Forest } from "./forest.js?v=57";
+import { Ground } from "./ground.js?v=57";
+import { Grass } from "./grass.js?v=57";
+import { Lines } from "./lines.js?v=57";
+import { doorways, Gates } from "./gates.js?v=57";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=57";
+import { Mascon } from "./mascon.js?v=57";
+import { Lots } from "./lots.js?v=57";
+import { Overpasses } from "./overpasses.js?v=57";
+import { People } from "./people.js?v=57";
+import { surfaces } from "./photos.js?v=57";
+import { Post } from "./post.js?v=57";
+import { loadFleet } from "./fleet.js?v=57";
+import { Props } from "./props.js?v=57";
+import { Rails } from "./rails.js?v=57";
+import { RoadSigns } from "./roadsigns.js?v=57";
+import { Roam } from "./roam.js?v=57";
+import { loadRoute } from "./route.js?v=57";
+import { Halts, READINGS as MORE, Ride } from "./rides.js?v=57";
+import { dispose, MATERIALS, Town } from "./scenery.js?v=57";
+import { Signals } from "./signals.js?v=57";
+import { Signs } from "./signs.js?v=57";
+import { CHANNELS, hasMelody, Sound } from "./sound.js?v=57";
+import { Site } from "./site.js?v=57";
+import { buildStation } from "./stations.js?v=57";
+import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=57";
+import { Utility } from "./utility.js?v=57";
+import { Cabin, FLOOR } from "./cabin.js?v=57";
+import { Walker } from "./walker.js?v=57";
 
-import { Water } from "./water.js?v=56";
-import { City } from "./city.js?v=56";
-import { Yards } from "./yards.js?v=56";
+import { Water } from "./water.js?v=57";
+import { City } from "./city.js?v=57";
+import { Yards } from "./yards.js?v=57";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -382,6 +382,18 @@ async function fetchTrain(ride) {
     console.error(error);
     if (!ride.train) ride.spare?.();
   }
+}
+/** 東海道新幹線の N700S を読む。走らせるだけなので、読めなければ簡単な形のまま走る。 */
+async function fetchExpress() {
+  try {
+    const { scene: train } = await new GLTFLoader().loadAsync("n700s.glb?v=1");
+    tune(train);
+    light.adopt(...rails.dress(train, route, "n700s"));
+    renderer.setRenderTarget(post.color);
+    const ready = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await ready;
+  } catch (error) { console.error(error); }
 }
 /** 路線 ride の編成 root を、動かせるようにする。signs は、向きごとの行先表示。 */
 function makeTrain(ride, root, signs) {
@@ -1367,3 +1379,4 @@ renderer.setAnimationLoop(frame);
 finish();
 city.load().then((ready) => { if (ready) land.refresh(forest.yield()); }); // 外側の街は、走り出してから読む
 if (gltf) for (const ride of rides) if (ride.model) ride.coming = fetchTrain(ride);
+if (gltf) fetchExpress();

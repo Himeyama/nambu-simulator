@@ -45,6 +45,20 @@ uv run --no-project --with numpy --with scipy --with pillow --with shapely --wit
 blender -b --factory-startup -P scripts/build_odakyu_train.py -- e233-nambu-6cars.glb odakyu-4000.glb
 ```
 
+## 東海道新幹線
+
+武蔵小杉をまたぐ約2.8 km を、N700S（16両）が自動で走る。運転はできない。線路と経路は `app/data/lines.json` の `paths`（`kind` が `express`）で、レールの間隔だけを `app/rails.js` で標準軌にする。
+
+N700S `n700s.glb` は、公表値と写真で測った値から形を作る。先頭車・パンタグラフのある中間車・ない中間車・最後尾の4両だけを持ち、`app/e233.js` の `LIVERIES` の `express` が16両に並べる。会社の標章は入れない。作り直したら、`app/main.js` の `n700s.glb?v=` を上げる。
+
+```powershell
+blender -b --factory-startup -P scripts/build_n700s.py -- e233-nambu-6cars.glb n700s.glb
+```
+
+## 線路の分岐
+
+分岐は、線路の位置関係から `app/turnouts.js` が求める。南武線の側線の端は `app/lines.js` が、ほかの路線の端・二重の線路・渡り線の高さは `Junctions` が、描く前に整える。
+
 ## 架線と発車メロディー
 
 - 架線は `app/catenary.js`。鋼管柱・可動ブラケット・ハンガ・ばね式と滑車式のバランサは、博物館の展示の写真に合わせてある。近くだけ細かい形で描く。柱を立てる所は `app/scenery.js`（南武線）と `app/rails.js`（ほかの路線）が決める。
@@ -123,7 +137,7 @@ aws s3 sync app "$to/app" @common --exclude '*' --include '*.js' --include '*.mj
 aws s3 sync app "$to/app" @common --exclude '*' --include '*.css' --content-type 'text/css; charset=utf-8'
 aws s3 sync app "$to/app" @common --exclude '*.js' --exclude '*.mjs' --exclude '*.css'
 aws s3 sync . $to @common --exclude '*' --include 'favicon.svg' --include 'og-image.jpg' --include 'train-nambu-v0.2.2.mp3' --include 'train-yokosuka-v1.0.0.mp3'
-aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --include 'e235-yokosuka.glb' --include 'odakyu-4000.glb' --content-type 'model/gltf-binary'
+aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --include 'e235-yokosuka.glb' --include 'odakyu-4000.glb' --include 'n700s.glb' --content-type 'model/gltf-binary'
 aws s3 sync models "$to/models" @common --exclude '*' --include 'ningen-web.vrm' --content-type 'model/gltf-binary'
 
 aws s3 sync . $to @common --exclude '*' --include 'index.html' --content-type 'text/html; charset=utf-8'

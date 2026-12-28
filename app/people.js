@@ -2,9 +2,9 @@
 // 形は x = 左右、y = 上、z = 前。足元が原点。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { beside } from "./clear.js?v=56";
-import { centers } from "./gates.js?v=56";
-import { seeded } from "./site.js?v=56";
+import { beside } from "./clear.js?v=57";
+import { centers } from "./gates.js?v=57";
+import { seeded } from "./site.js?v=57";
 
 const TOP = 1.1, GROUND = -0.6; // ホームの高さと、地面の高さ
 const SHOWN = 280, NEAR = 45; // 描く距離と、細かい形にする距離 (m)
