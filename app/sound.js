@@ -1,5 +1,5 @@
 // 電車の音をブラウザ内で合成する。発車メロディーだけは音源ファイルを使う。
-const MELODY = new URL("../train-nambu-v0.2.2.mp3?v=1", import.meta.url);
+const MELODIES = { nambu: new URL("../train-nambu-v0.2.2.mp3?v=1", import.meta.url), yokosuka: new URL("../train-yokosuka-v1.0.0.mp3?v=1", import.meta.url) }; // 路線ごとの発車メロディー。無い路線は南武線のものを流す
 
 /** 音量を別々に変えられる音の種類。値は [表示名, 最大の倍率]。1 が標準。読み上げはブラウザの上限が 1 */
 export const CHANNELS = { melody: ["発車メロディー", 2], speech: ["案内放送", 1], door: ["ドア", 2], run: ["走行音", 2], crossing: ["踏切", 2], horn: ["警笛", 2], cab: ["ATS・ハンドル", 2] };
@@ -69,7 +69,7 @@ export class Sound {
     this.carrier = this.voice("square", 525, 800); // 低い音だけを残し、高い倍音は通さない
     this.squeal = this.voice("sine", 2300, 6000);
 
-    this.melodyBuffer = this.loadMelody();
+    this.melodies = {};
     this.bellAt = 0;
     document.addEventListener("visibilitychange", () => this.sync());
   }
@@ -295,11 +295,17 @@ export class Sound {
     speechSynthesis.speak(speech);
   }
 
-  /** 発車メロディーを読み込む。失敗したら null。 */
-  async loadMelody() {
+  /** 路線 id の発車メロディーを読み込む。2回目からは、読み込んだものを返す。 */
+  loadMelody(id) {
+    if (!this.ready) return null;
+    const url = MELODIES[id] ?? MELODIES.nambu;
+    return (this.melodies[url] ??= this.fetchMelody(url));
+  }
+  /** 失敗したら null。 */
+  async fetchMelody(url) {
     try {
-      const response = await fetch(MELODY);
-      if (!response.ok) throw new Error(`${MELODY}: ${response.status}`);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`${url}: ${response.status}`);
       return await this.ctx.decodeAudioData(await response.arrayBuffer());
     } catch (error) {
       console.error("発車メロディーを読み込めませんでした", error);
@@ -323,12 +329,12 @@ export class Sound {
     for (const source of melody.sources) source.stop(now + 0.8);
   }
 
-  /** 発車メロディーを times 回続けて流す。流し終えると this.melody が null に戻る。 */
-  async playMelody(times = 1) {
+  /** 路線 id の発車メロディーを times 回続けて流す。流し終えると this.melody が null に戻る。 */
+  async playMelody(id, times = 1) {
     if (!this.ready) return;
     this.stopMelody();
     const melody = (this.melody = {});
-    const buffer = await this.melodyBuffer;
+    const buffer = await this.loadMelody(id);
     if (this.melody !== melody) return; // 読み込みを待つ間に切り上げられた
     if (!buffer) return void (this.melody = null);
     melody.out = this.ctx.createGain();

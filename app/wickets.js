@@ -2,8 +2,8 @@
 // 長さ 1.6・幅 0.175・本体の高さ 0.87・上の枠の高さ 1.0・台座 0.05 は、メーカーが公表している寸法（日本信号 GX-7）。通路の幅は 0.55、車いすなどが通る広い通路は 0.9。
 // 扉・表示・きっぷの入口の位置と、形・色は、矢川駅の改札機の写真から、公表寸法を基準に測った値。会社の標章は入れない。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=53";
-import { extrude } from "./blocks.js?v=53";
+import { MATERIALS } from "./scenery.js?v=54";
+import { extrude } from "./blocks.js?v=54";
 
 const LENGTH = 1.6, WIDTH = 0.175, LANE = 0.55, BROAD = 0.9, BODY = 0.87, TALL = 1;
 const BLACK = "#26282b", SILVER = "#b9bcbd", GREEN = "#1f9a55", BASE = "#4b525c";

@@ -114,7 +114,7 @@ $common = '--region', 'ap-south-1', '--cache-control', 'no-cache'
 aws s3 sync app "$to/app" @common --exclude '*' --include '*.js' --include '*.mjs' --content-type 'text/javascript; charset=utf-8'
 aws s3 sync app "$to/app" @common --exclude '*' --include '*.css' --content-type 'text/css; charset=utf-8'
 aws s3 sync app "$to/app" @common --exclude '*.js' --exclude '*.mjs' --exclude '*.css'
-aws s3 sync . $to @common --exclude '*' --include 'favicon.svg' --include 'og-image.jpg' --include 'train-nambu-v0.2.2.mp3'
+aws s3 sync . $to @common --exclude '*' --include 'favicon.svg' --include 'og-image.jpg' --include 'train-nambu-v0.2.2.mp3' --include 'train-yokosuka-v1.0.0.mp3'
 aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --include 'e235-yokosuka.glb' --include 'odakyu-4000.glb' --content-type 'model/gltf-binary'
 aws s3 sync models "$to/models" @common --exclude '*' --include 'ningen-web.vrm' --content-type 'model/gltf-binary'
 
