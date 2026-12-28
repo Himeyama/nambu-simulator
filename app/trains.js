@@ -1,15 +1,16 @@
 // 南武線のほかの列車。すれ違う向きは時刻表どおりに走り、自分と同じ向きは、前を1本走る。
 import * as THREE from "three";
-import { doorways } from "./gates.js?v=46";
-import { Journey } from "./motion.js?v=46";
+import { doorways } from "./gates.js?v=47";
+import { Journey } from "./motion.js?v=47";
 
 const HALF = 60;
 const SHOWN = 950;
 const LEAD = 210; // 前の列車が、自分より先に出た秒数
+const WAITING = { station: "宿河原", d: [6.5, 9] }; // 回送列車を停めておく駅と、線路の横位置の範囲。上り線の多摩川側にある待機線
 const CLOSE = 1500; // 前の列車にこれより近づいたら、前の列車を先へ進ませる (m)
 const tilt = new THREE.Euler(0, 0, 0, "YXZ"), turn = new THREE.Quaternion(), front = new THREE.Vector3(), rear = new THREE.Vector3();
 
-/** 行先表示器の絵。車両のモデルに付いている「各駅停車 川崎」と同じ割り付けにする。 */
+/** 行先表示器の絵。車両のモデルに付いている「各駅停車 川崎」と同じ割り付けにする。to を省くと、kind だけを中央に書く。 */
 export function destination(original, kind, to) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
@@ -20,12 +21,15 @@ export function destination(original, kind, to) {
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillStyle = kind === "快速" ? "#ff5a3c" : "#ffd400";
-  if (kind === "快速") { g.font = 'bold 100px "BIZ UDPGothic", "Yu Gothic", sans-serif'; g.fillText("快速", 143, 130); }
+  if (!to) { g.font = 'bold 190px "BIZ UDPGothic", "Yu Gothic", sans-serif'; g.fillStyle = "#ffffff"; g.fillText(kind[0], 340, 130); g.fillText(kind[1], 684, 130); }
+  else if (kind === "快速") { g.font = 'bold 100px "BIZ UDPGothic", "Yu Gothic", sans-serif'; g.fillText("快速", 143, 130); }
   else if (kind === "普通") { g.font = 'bold 100px "BIZ UDPGothic", "Yu Gothic", sans-serif'; g.fillText("普通", 143, 130); }
   else { g.font = 'bold 92px "BIZ UDPGothic", "Yu Gothic", sans-serif'; g.fillText("各駅", 143, 82); g.fillText("停車", 143, 176); }
-  g.fillStyle = "#ffffff";
-  g.font = 'bold 190px "BIZ UDPGothic", "Yu Gothic", sans-serif';
-  g.fillText(to[0], 500, 130); g.fillText(to[1], 784, 130);
+  if (to) {
+    g.fillStyle = "#ffffff";
+    g.font = 'bold 190px "BIZ UDPGothic", "Yu Gothic", sans-serif';
+    g.fillText(to[0], 500, 130); g.fillText(to[1], 784, 130);
+  }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.flipY = original.map.flipY;
@@ -125,6 +129,20 @@ export class Traffic {
       this.pool.push(f);
       this.world.add(f.root);
     }
+    this.#wait(model, original);
+  }
+  /** 待機線に、回送列車を1本停めておく。動かないので、踏切や信号には関わらない。 */
+  #wait(model, original) {
+    const { middle } = this.lines.stations.find((t) => t.name === WAITING.station), [low, high] = WAITING.d;
+    const track = this.lines.sidings.find((e) => [-HALF, 0, HALF].every((x) => { const d = this.lines.extraAt(e, middle + x); return d > low && d < high; }));
+    if (!track) return;
+    const f = new Formation(model);
+    f.place(this.route, middle, (s) => this.lines.extraAt(track, s));
+    f.face(1);
+    f.open(1, 0);
+    if (original) f.show(destination(original, "回送"));
+    this.world.add(f.root);
+    this.waiting = { root: f.root, s: middle };
   }
 
   /** 自分は way の向きに、stations（進む順の停車駅）へ停まりながら走る。前の列車を、駅 index を LEAD 秒前に出たことにして走らせる。 */
@@ -141,6 +159,7 @@ export class Traffic {
     const { way } = this;
     this.list = [];
     this.openings.clear();
+    if (this.waiting) this.waiting.root.visible = Math.abs(this.waiting.s - seen) < SHOWN;
     for (const journey of this.tables[-way]) {
       if (clock < journey.begin || clock > journey.end) continue;
       const now = journey.at(clock);

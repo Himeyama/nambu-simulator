@@ -66,8 +66,7 @@ export class Sound {
     // モーターとインバーター
     this.motor = this.voice("sawtooth", 60, 1400);
     this.gear = this.voice("sine", 200, 6000);
-    this.carrierLow = this.voice("square", 700, 2200);
-    this.carrierHigh = this.voice("sine", 1400, 6000);
+    this.carrier = this.voice("square", 525, 800); // 低い音だけを残し、高い倍音は通さない
     this.squeal = this.voice("sine", 2300, 6000);
 
     this.melodyBuffer = this.loadMelody();
@@ -150,12 +149,10 @@ export class Sound {
     ease(this.gear.osc.frequency, 60 + speed * 21);
     ease(this.gear.gain.gain, speed < 1 ? 0 : (0.008 + effort * 0.03) * Math.min(1, speed / 20));
     // 低速では一定の高さで鳴り、途中から速度につれて上がって消えていく
-    const carrier = speed < 22 ? 1050 : 1050 + (speed - 22) * 14;
+    const pitch = speed < 22 ? 525 : 525 + (speed - 22) * 7;
     const fade = Math.max(0, 1 - Math.max(0, speed - 22) / 40);
-    ease(this.carrierLow.osc.frequency, carrier / 2);
-    ease(this.carrierHigh.osc.frequency, carrier + Math.sin(now * 40) * 12, 0.01);
-    ease(this.carrierLow.gain.gain, effort * fade * 0.016);
-    ease(this.carrierHigh.gain.gain, effort * fade * 0.05);
+    ease(this.carrier.osc.frequency, pitch);
+    ease(this.carrier.gain.gain, effort * fade * 0.016);
 
     ease(this.squeal.osc.frequency, 2150 + speed * 18);
     ease(this.squeal.gain.gain, force < -0.6 && speed > 0.5 && speed < 9 ? 0.007 : 0);
