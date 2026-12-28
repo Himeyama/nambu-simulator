@@ -214,13 +214,13 @@ export class Sound {
     this.burst(this.bus.door, at, 0.38, 0.7, "highpass", 2200);
     this.burst(this.bus.door, at + 0.35, 0.3, 0.8, "bandpass", 420, 0.8);
     this.burst(this.bus.door, at + 1.1, 0.5, 0.14, "bandpass", 170, 1.5);
-    this.doorChime(0.45);
+    this.doorChime(3, 0.45);
   }
 
-  /** ドアの開閉に合わせた「キンコン」を3回。 */
-  doorChime(delay = 0) {
+  /** ドアの開閉に合わせた「キンコン」を times 回。 */
+  doorChime(times, delay = 0) {
     if (!this.ready) return;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < times; i++) {
       const at = this.ctx.currentTime + 0.05 + delay + i * 0.78;
       for (const [wait, frequency] of [[0, 1319], [0.36, 1047]]) {
         this.ring(this.bus.door, at + wait, frequency, 0.15, 0.65);

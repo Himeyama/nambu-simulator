@@ -1,6 +1,6 @@
 // 建物の1階。上の階とは別の絵を1部屋ずつ貼り、玄関・入口・店の構えを、車道に面した壁だけに付ける。
 // 店の名前やロゴは入れず、看板は業種だけにする。奥行きの付け方は facades.js と同じ。
-import { cooler, pipe, put, sash, vent, wallFace } from "./facades.js?v=45";
+import { cooler, pipe, put, sash, vent, wallFace } from "./facades.js?v=46";
 
 const paint = { paint: true }, glass = { glass: true };
 const FRAME = "#dfe0dc", SHOP = "#5a666c";

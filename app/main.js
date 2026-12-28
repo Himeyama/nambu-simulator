@@ -1,44 +1,44 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=45";
-import { markCars, TownLight } from "./bake.js?v=45";
-import { Buffers } from "./buffers.js?v=45";
-import { Cars } from "./cars.js?v=45";
-import { beside, Clearance } from "./clear.js?v=45";
-import { Crossings } from "./crossings.js?v=45";
-import { clockText, Desk, START } from "./desk.js?v=45";
-import { Forest } from "./forest.js?v=45";
-import { Ground } from "./ground.js?v=45";
-import { Grass } from "./grass.js?v=45";
-import { Lines } from "./lines.js?v=45";
-import { doorways, Gates } from "./gates.js?v=45";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=45";
-import { Mascon } from "./mascon.js?v=45";
-import { Lots } from "./lots.js?v=45";
-import { Overpasses } from "./overpasses.js?v=45";
-import { People } from "./people.js?v=45";
-import { surfaces } from "./photos.js?v=45";
-import { Post } from "./post.js?v=45";
-import { Props } from "./props.js?v=45";
-import { Rails } from "./rails.js?v=45";
-import { Roam } from "./roam.js?v=45";
-import { loadRoute } from "./route.js?v=45";
-import { Halts, READINGS as MORE, Ride } from "./rides.js?v=45";
-import { dispose, MATERIALS, Town } from "./scenery.js?v=45";
-import { Signals } from "./signals.js?v=45";
-import { Signs } from "./signs.js?v=45";
-import { CHANNELS, Sound } from "./sound.js?v=45";
-import { Site } from "./site.js?v=45";
-import { buildStation } from "./stations.js?v=45";
-import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=45";
-import { Utility } from "./utility.js?v=45";
-import { Cabin, FLOOR } from "./cabin.js?v=45";
-import { Walker } from "./walker.js?v=45";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=46";
+import { markCars, TownLight } from "./bake.js?v=46";
+import { Buffers } from "./buffers.js?v=46";
+import { Cars } from "./cars.js?v=46";
+import { beside, Clearance } from "./clear.js?v=46";
+import { Crossings } from "./crossings.js?v=46";
+import { clockText, Desk, START } from "./desk.js?v=46";
+import { Forest } from "./forest.js?v=46";
+import { Ground } from "./ground.js?v=46";
+import { Grass } from "./grass.js?v=46";
+import { Lines } from "./lines.js?v=46";
+import { doorways, Gates } from "./gates.js?v=46";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=46";
+import { Mascon } from "./mascon.js?v=46";
+import { Lots } from "./lots.js?v=46";
+import { Overpasses } from "./overpasses.js?v=46";
+import { People } from "./people.js?v=46";
+import { surfaces } from "./photos.js?v=46";
+import { Post } from "./post.js?v=46";
+import { Props } from "./props.js?v=46";
+import { Rails } from "./rails.js?v=46";
+import { Roam } from "./roam.js?v=46";
+import { loadRoute } from "./route.js?v=46";
+import { Halts, READINGS as MORE, Ride } from "./rides.js?v=46";
+import { dispose, MATERIALS, Town } from "./scenery.js?v=46";
+import { Signals } from "./signals.js?v=46";
+import { Signs } from "./signs.js?v=46";
+import { CHANNELS, Sound } from "./sound.js?v=46";
+import { Site } from "./site.js?v=46";
+import { buildStation } from "./stations.js?v=46";
+import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=46";
+import { Utility } from "./utility.js?v=46";
+import { Cabin, FLOOR } from "./cabin.js?v=46";
+import { Walker } from "./walker.js?v=46";
 
-import { Water } from "./water.js?v=45";
-import { City } from "./city.js?v=45";
-import { Yards } from "./yards.js?v=45";
+import { Water } from "./water.js?v=46";
+import { City } from "./city.js?v=46";
+import { Yards } from "./yards.js?v=46";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -729,11 +729,11 @@ $("#ats-off").onclick = () => { openPopup(null); setAts(ats.off && !mode); };
 for (const name of Object.keys(MODES)) $(`#${name}`).onclick = () => { openPopup(null); setMode(mode === MODES[name] ? null : MODES[name]); };
 
 // ---------- ドア ----------
-// 到着 → プシュー・キンコン×3で開く → 「駅名、駅名」 → 発車メロディー×2 → キンコン×3 と同時に閉まる → 閉まりきったら発車できる
+// 到着 → プシュー・キンコン×3で開く → 「駅名、駅名」 → 発車メロディー → キンコン×6 と同時に閉まる → 鳴り終わったら発車できる
 const doors = { phase: "waiting", time: 0 };
-const LENGTHS = { opening: [3.2, 1], announce: [1, 2], melody: [0.5, 2], closing: [2.4, 2.4] }; // [音あり, 音なし] の秒数。駅名とメロディーは、音ありなら流し終わるまで待つ
+const LENGTHS = { opening: [3.2, 1], announce: [1, 2], melody: [0.5, 2], closing: [4.8, 2.4] }; // [音あり, 音なし] の秒数。駅名とメロディーは、音ありなら流し終わるまで待つ
 const ANNOUNCE_MAX = 10; // 読み上げの終わりを検知できないときに打ち切る秒数
-const BEFORE = { announce: [25, 4.4], melody: [2.4, 2.4] }; // [音あり, 音なし] 発車時刻の何秒前に次へ進むか
+const BEFORE = { announce: [16.4, 4.4], melody: [4.8, 2.4] }; // [音あり, 音なし] 発車時刻の何秒前に次へ進むか。メロディーは約11秒
 const WAIT_MAX = 40; // 早く着きすぎたときは、発車時刻のこの秒数前まで時計を進める
 const FOLLOWING = { opening: "announce", announce: "melody", melody: "closing", closing: "closed" };
 function setDoors(phase) {
@@ -746,9 +746,9 @@ function setDoors(phase) {
     const { name } = stations[next];
     sound.speak(`${READINGS[name]}、${READINGS[name]}。`, true);
   }
-  if (phase === "melody") sound.playMelody(2);
+  if (phase === "melody") sound.playMelody();
   if (phase === "closing") {
-    sound.doorChime();
+    sound.doorChime(6);
     sound.hissOut(0, DOOR_TIME);
   }
   if (phase === "closed") say("ドアが閉まりました。発車できます");
@@ -770,13 +770,15 @@ function moveDoors(dt) {
 }
 /** 発車時刻までの秒数。時刻を過ぎたら 0。速いモードでは時刻を待たない。 */
 const untilLeave = () => (mode ? 0 : Math.max(0, desk.plan[next].leave - START - clock));
+/** 音ありなら 0、音なしなら 1。上の表を引く番号。 */
+const quietly = () => (sound.ready ? 0 : 1);
 function runDoors(dt) {
   if (doors.phase === "closed" || doors.phase === "waiting") return;
   if (view === "walk" && !walker.ride && BEFORE[doors.phase]) return; // 降りて歩いている間は、ドアを開けて待つ
   if (next >= stations.length - 1 && arrived && doors.phase !== "opening") return; // 終点では開けたまま
   doors.time += dt;
   if (doors.phase === "closing" && doorWidth > 0) return; // 閉まりきるまでは発車できない
-  const quiet = sound.ready ? 0 : 1;
+  const quiet = quietly();
   if (doors.time <= LENGTHS[doors.phase][quiet] || stillPlaying()) return;
   if (BEFORE[doors.phase]) {
     clock += Math.max(0, untilLeave() - WAIT_MAX);
@@ -787,7 +789,7 @@ function runDoors(dt) {
 /** 駅メロの途中で加速側に入れたら、メロディーを切り上げて閉める。発車時刻より前には閉めない。 */
 function hurryDoors() {
   if (doors.phase === "closed" || (next >= stations.length - 1 && arrived)) return;
-  const early = untilLeave() - BEFORE.melody[0];
+  const early = untilLeave() - BEFORE.melody[quietly()];
   if (early > 0 && BEFORE[doors.phase] && !run.fresh) say(waitText());
   else if (early > 0 && BEFORE[doors.phase] && doors.time > 2) { // 走り始めの駅では待たせず、時計のほうを進める
     clock += early;
@@ -1032,11 +1034,11 @@ const waitText = () => `発車時刻 ${clockText(desk.plan[next].leave)} まで�
 let still = 0; // 止まってからの秒数
 /** ほかに出す文がない間、画面に出し続ける案内。なければ空。 */
 function guidance() {
-  if (view === "walk") return walker.ride && arrived && next < stations.length - 1 && BEFORE[doors.phase] && untilLeave() > BEFORE.melody[0] ? waitText() : "";
+  if (view === "walk") return walker.ride && arrived && next < stations.length - 1 && BEFORE[doors.phase] && untilLeave() > BEFORE.melody[quietly()] ? waitText() : "";
   if (arrived) {
     if (next === stations.length - 1) return summary();
     if (doors.phase === "closed" && ats.braking) return "ATS で止まりました。ハンドルを一度 N に戻すと発車できます";
-    return BEFORE[doors.phase] && untilLeave() > BEFORE.melody[0] ? waitText() : "";
+    return BEFORE[doors.phase] && untilLeave() > BEFORE.melody[quietly()] ? waitText() : "";
   }
   if (still < 1) return "";
   const { at, name } = stations[next], rest = at - position;
