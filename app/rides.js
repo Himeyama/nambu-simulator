@@ -1,18 +1,18 @@
-// 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田急線（登戸〜新百合ヶ丘）。
+// 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田原線（登戸〜新百合ヶ丘）。
 // 線路は scripts/build_rides.py と build_odakyu.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
-import { Gates } from "./gates.js?v=54";
-import { Crossings } from "./crossings.js?v=54";
-import { Lines } from "./lines.js?v=54";
-import { Route } from "./route.js?v=54";
-import { Builder, pave } from "./scenery.js?v=54";
-import { Signals } from "./signals.js?v=54";
-import { Signs } from "./signs.js?v=54";
+import { Gates } from "./gates.js?v=55";
+import { Crossings } from "./crossings.js?v=55";
+import { Lines } from "./lines.js?v=55";
+import { Route } from "./route.js?v=55";
+import { Builder, pave } from "./scenery.js?v=55";
+import { Signals } from "./signals.js?v=55";
+import { Signs } from "./signs.js?v=55";
 
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], fence = (n) => ["within", "down", n]; // fence は、線路に面していない側の、下り線からの横位置
 /** 運転しない線路。n は lines.json の rides の sides の順、way は案内に書く方面 (look.ways) の名前。 */
 const side = (n, gap, way) => ["side", n, gap, way];
-const [N2, N3, M1, S1, S3, S4, S6] = [0, 1, 2, 3, 4, 5, 6]; // 小田急線の sides。登戸2番・3番、向ヶ丘遊園1番、新百合ヶ丘1番・3番・4番・6番
+const [N2, N3, M1, S1, S3, S4, S6] = [0, 1, 2, 3, 4, 5, 6]; // 小田原線の sides。登戸2番・3番、向ヶ丘遊園1番、新百合ヶ丘1番・3番・4番・6番
 const SHOWN = 1300; // 駅を組み立てる距離 (m)
 const STEP = 5;
 
@@ -74,11 +74,11 @@ const SPECS = {
     ],
   },
   odakyu: {
-    name: "小田急線", model: "odakyu-4000.glb?v=1", fleet: "odakyu", cars: 10, limit: 100, code: "小田", paths: { 1: 0, [-1]: 1 },
+    name: "小田原線", model: "odakyu-4000.glb?v=1", fleet: "odakyu", cars: 10, limit: 100, code: "小田", paths: { 1: 0, [-1]: 1 },
     kind: "各停", bound: { 1: "本厚木", [-1]: "新宿" }, bands: ["#2f66b8", "#2f66b8", "#2f66b8"],
     motors: [2, 3, 6, 7, 8, 9], pantographs: [3, 7, 9],
     look: {
-      name: "小田急線", roman: "Odakyu Line", color: "#1f77c4", band: "#1f77c4", mark: "OH",
+      name: "小田原線", roman: "Odawara Line", color: "#1f77c4", band: "#1f77c4", mark: "OH",
       ways: { 1: ["町田・小田原・藤沢方面", "for Machida, Odawara & Fujisawa"], [-1]: ["新宿・代々木上原方面", "for Shinjuku & Yoyogi-Uehara"], tama: ["唐木田方面", "for Karakida", "多摩線"] }, ends: ["和泉多摩川", "柿生"],
       names: {
         和泉多摩川: ["17", "いずみたまがわ", "Izumi-Tamagawa", "和泉多摩川", "이즈미타마가와"], 登戸: ["18", "のぼりと", "Noborito", "登户", "노보리토"],

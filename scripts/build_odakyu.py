@@ -1,13 +1,13 @@
-"""小田急線（登戸〜新百合ヶ丘）を運転できるように、app/data の線路・地形・道路・高架橋を作る。
+"""小田原線（登戸〜新百合ヶ丘）を運転できるように、app/data の線路・地形・道路・高架橋を作る。
 
-使い方: 先に、小田急線を入れる前の lines.json・roads.json・overpasses.json・terrain.json・terrain.bin を、1つのフォルダーに取り出しておく。
+使い方: 先に、小田原線を入れる前の lines.json・roads.json・overpasses.json・terrain.json・terrain.bin を、1つのフォルダーに取り出しておく。
         uv run --no-project --with numpy --with scipy --with pillow --with shapely --with mapbox-vector-tile --with mapbox-earcut python -I -X utf8 scripts/build_odakyu.py 取り出したフォルダー 元データ app/data
 元データは、fetch_city.py で取った国土地理院のベクトルタイル (map) と標高タイル (dem)。走らせた後で build_city.py も走らせる。
 
 - 線路は、登戸〜向ヶ丘遊園の先は OpenStreetMap、その西は国土地理院の中心線に、航空写真で測った駅の線路の横位置を加えたもの。
 - 運転する2本は rides.odakyu の up（新百合ヶ丘へ向かう線）と down（登戸へ向かう線）、ほかの線は sides に、線路の番号を書く。
 - これらの線路の高さは標高そのもので、lines.json の level に番号を書いて、平らな地面からの高さで書いたほかの線路と区別する。
-- 地形の格子を西へ広げ、小田急線の周りの地面を線路に合わせてならす。いままでの範囲の値は、線路の周りのほかは変えない。
+- 地形の格子を西へ広げ、小田原線の周りの地面を線路に合わせてならす。いままでの範囲の値は、線路の周りのほかは変えない。
 """
 
 import gzip
@@ -36,7 +36,7 @@ smoothstep = city.smoothstep
 
 STEP = 5  # 線路の点の間隔 (m)
 WEST = -16680  # 広げた格子の西の端
-FINE = 340  # 小田急線からこの距離まで、細かい地形を作る (m)。build_city.py の FINE_ODAKYU と同じ
+FINE = 340  # 小田原線からこの距離まで、細かい地形を作る (m)。build_city.py の FINE_ODAKYU と同じ
 ROADS = 260  # この距離までの道路を足す (m)
 NAMBU = 650  # 南武線からこの距離までは、もとの道路がある (m)
 GRADE = 0.028  # いちばん急な勾配

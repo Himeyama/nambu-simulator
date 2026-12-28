@@ -26,9 +26,9 @@ uv run --no-project --with numpy python -I -X utf8 scripts/build_rides.py 整え
 blender -b --factory-startup -P scripts/build_e235.py -- e233-nambu-6cars.glb e235-yokosuka.glb
 ```
 
-## 小田急線
+## 小田原線
 
-登戸〜新百合ヶ丘の線路・道路・高架橋・地形は、小田急線を入れる前のデータから `build_odakyu.py` で作る。元データは、上の `fetch_city.py` で取ったもの。作ったら、続けて `build_city.py` を走らせる。
+登戸〜新百合ヶ丘の線路・道路・高架橋・地形は、小田原線を入れる前のデータから `build_odakyu.py` で作る。元データは、上の `fetch_city.py` で取ったもの。作ったら、続けて `build_city.py` を走らせる。
 
 ```powershell
 git archive -o 前.tar f309eac app/data/lines.json app/data/roads.json app/data/overpasses.json app/data/terrain.json app/data/terrain.bin  # 5つを1つのフォルダーに取り出す
@@ -37,7 +37,7 @@ uv run --no-project --with numpy --with scipy --with pillow --with shapely --wit
 
 駅のホームと駅舎は `app/rides.js` の `SPECS` に書く。登戸駅の大屋根だけは `app/noborito.js` にある。
 
-小田急線の高架は、登戸駅の写真のとおり砂利を敷かず、`app/rails.js` の `slabTrack` で描く。南武線の高架は、武蔵中原駅の写真のとおり砂利を敷く。
+小田原線の高架は、登戸駅の写真のとおり砂利を敷かず、`app/rails.js` の `slabTrack` で描く。南武線の高架は、武蔵中原駅の写真のとおり砂利を敷く。
 
 4000形 `odakyu-4000.glb` は、南武線の車両から作る。`e233-nambu-6cars.glb` か `build_e235.py` を変えたら作り直し、`app/rides.js` の `?v=` を上げる。前面の寸法は、真正面から撮った写真で測ってある。
 

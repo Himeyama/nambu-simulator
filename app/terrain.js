@@ -109,7 +109,7 @@ export class Terrain {
       }
       return out;
     };
-    const level = new Set(layout.level); // 高さが、はじめから標高で書いてある線路（小田急線）
+    const level = new Set(layout.level); // 高さが、はじめから標高で書いてある線路（小田原線）
     const tracks = layout.tracks.map((flat, n) => (level.has(n) ? flat : path(flat)));
     for (const n of Object.values(layout.rides).flatMap(({ up, down }) => [up, down])) if (!level.has(n)) even(tracks[n]);
     const spot = ([x, y, z, ...rest]) => [x, rest[2] === 1 ? y : this.lift(x, y, z), z, ...rest]; // 架線柱の6番目の値が 1 なら、高さは標高

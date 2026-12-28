@@ -2,12 +2,12 @@
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=54";
-import { E233 } from "./e233.js?v=54";
-import { Journey } from "./motion.js?v=54";
-import { DEEP } from "./water.js?v=54";
-import { SIGHT } from "./light.js?v=54";
-import { Junctions } from "./turnouts.js?v=54";
+import { Builder } from "./scenery.js?v=55";
+import { E233 } from "./e233.js?v=55";
+import { Journey } from "./motion.js?v=55";
+import { DEEP } from "./water.js?v=55";
+import { SIGHT } from "./light.js?v=55";
+import { Junctions } from "./turnouts.js?v=55";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
@@ -227,7 +227,7 @@ export class Rails {
       if (!this.cells.has(key)) this.cells.set(key, { x: (Math.floor(x / CELL) + 0.5) * CELL, z: (Math.floor(z / CELL) + 0.5) * CELL, b: new Builder() });
       return this.cells.get(key).b;
     };
-    const slabs = new Set(level); // 高架に砂利のない線路（小田急線）。南武線の高架は、武蔵中原駅の写真のとおり砂利を敷く
+    const slabs = new Set(level); // 高架に砂利のない線路（小田原線）。南武線の高架は、武蔵中原駅の写真のとおり砂利を敷く
     const junctions = new Junctions(tracks), bed = beds(junctions.tracks), layouts = [];
     yield;
     for (const n of tracks.keys()) { layouts.push(junctions.lay(n)); yield; }

@@ -1,10 +1,10 @@
-// 川崎駅の横を走る、京浜東北線と東海道線の E233系と、横須賀線の E235系と、小田急線の 4000形。E233系は、南武線の車両モデルを流用し、帯の色と行先だけを替える。東海道線には、2階建てのグリーン車 (greencar.js) をつなぐ。
+// 川崎駅の横を走る、京浜東北線と東海道線の E233系と、横須賀線の E235系と、小田原線の 4000形。E233系は、南武線の車両モデルを流用し、帯の色と行先だけを替える。東海道線には、2階建てのグリーン車 (greencar.js) をつなぐ。
 // 1両の三角形が多いので、同じ形をまとめて描き、近い車両だけに使う。遠い車両は rails.js の簡単な形のまま描く。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { wear } from "./bake.js?v=54";
-import { greenCar, greenMaterial } from "./greencar.js?v=54";
-import { destination, shadowBox, hidden } from "./trains.js?v=54";
+import { wear } from "./bake.js?v=55";
+import { greenCar, greenMaterial } from "./greencar.js?v=55";
+import { destination, shadowBox, hidden } from "./trains.js?v=55";
 
 const NEAR = 280, MOST = 44; // 細かい形で描く距離 (m) と、1種類あたりの両数の上限
 // 帯の色は、上から [窓の下の帯, その下の帯, いちばん下の細い線, 窓の上の帯]。to は [東京方面, 横浜方面] の行先。model は、E233系でない車両のモデルの種類
@@ -12,7 +12,7 @@ const LIVERIES = {
   sky: { bands: ["#16a4da", "#16a4da", "#0f86bd", "#16a4da"], kind: "各停", to: ["大宮", "大船"] }, // 京浜東北線
   navy: { kind: "普通", to: ["千葉", "逗子"], model: "e235" }, // 横須賀線。帯は、モデルの色のまま
   citrus: { bands: ["#ee7d1c", "#2c8a4b", "#2c8a4b", "#2c8a4b"], kind: "普通", to: ["東京", "熱海"], green: true }, // 東海道線
-  blueband: { kind: "各停", to: ["新宿", "本厚木"], model: "odakyu", east: true }, // 小田急線。東へ向かう列車が新宿行き
+  blueband: { kind: "各停", to: ["新宿", "本厚木"], model: "odakyu", east: true }, // 小田原線。東へ向かう列車が新宿行き
 };
 const BANDS = ["band_yellow", "band_orange", "band_brown", "band_top"];
 const WHEELS = new Set(["bogie", "wheel", "tread"]);

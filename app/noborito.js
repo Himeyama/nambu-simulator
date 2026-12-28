@@ -1,8 +1,8 @@
-// 登戸駅の橋上駅舎と駅前広場、上をまたぐ小田急線のホームの大屋根。ホームそのものは rides.js の駅として作る。
+// 登戸駅の橋上駅舎と駅前広場、上をまたぐ小田原線のホームの大屋根。ホームそのものは rides.js の駅として作る。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=54";
-import { odakyuName } from "./marks.js?v=54";
+import { bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=55";
+import { odakyuName } from "./marks.js?v=55";
 
 const GROUND = -0.6, FLOOR = 6.4, FACE = -17.6; // FACE は広場に面した壁
 const CONCRETE = "#74736f", PANEL = "#dfe2e2", FIN = "#d3d8d8", WHITE = "#e9eceb", BRONZE = "#4b4441";
@@ -14,7 +14,7 @@ const along = (line, x) => {
   const [a, b] = [line[i - 1], line[i]];
   return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
 };
-// 小田急線の線路。駅舎に近いほうから順に。lines.json の線路の位置を、この座標に直したもの
+// 小田原線の線路。駅舎に近いほうから順に。lines.json の線路の位置を、この座標に直したもの
 const ODAKYU = [
   [[-101, -80.3], [-72, -69.9], [-43, -62.5], [-13, -58.8], [17, -58.3], [47, -58.6], [77, -59.9], [107, -61.6]],
   [[-104, -89.6], [-74, -82.2], [-44, -78], [-14, -75.3], [15, -73], [45, -71.1], [75, -69.1], [105, -68.9]],
@@ -92,7 +92,7 @@ export function* noborito(b, sign, plate, onRoad) {
   fins(b, [-6, 18], [-6, 38], 7.3, 9.7, 1.5, 0.4);
   prism(b, rectangle(FACE - 0.9, -5.6, 18, 39), 9.7, 10, "#e4e9e9", { side: "#a9b0b1" });
 
-  // ---- 小田急線側の棟と、広場へ出る屋根付きのデッキ ----
+  // ---- 小田原線側の棟と、広場へ出る屋根付きのデッキ ----
   const [x0, x1, z0, z1] = [-23, 12, -53, -33];
   for (const [p, q] of [[[x0, z1], [x0, z0]], [[x0, z0], [x1, z0]], [[x1, z0], [x1, z1]], [[FACE, z1], [x0, z1]]]) {
     panels(b, p, q, FLOOR - 0.3, 8, PANEL, 3, 1.1, "#b2b7b7");
@@ -223,7 +223,7 @@ export function* noborito(b, sign, plate, onRoad) {
   for (const [x, z] of [[-26, 12], [-26, -10], [-38, 24], [-55, 23], [-37, -22]]) if (!onRoad(x, z)) { b.box(x, GROUND, z, 0.16, 8.2, 0.16, "#5a4038"); b.box(x - 0.5, 7.5, z, 1.3, 0.14, 0.3, "#4a3a35"); }
 
   yield;
-  // ---- 小田急線のホームの全体を覆う、白い大屋根と両側の壁 ----
+  // ---- 小田原線のホームの全体を覆う、白い大屋根と両側の壁 ----
   const [north, a, c, south] = ODAKYU;
   for (let x = -70; x < 90; x += 10) {
     const strip = (from, to, lift0, lift1, y0, y1, tint, options) => prism(b, [[x, along(from, x) + lift0], [x + 10, along(from, x + 10) + lift0], [x + 10, along(to, x + 10) + lift1], [x, along(to, x) + lift1]], y0, y1, tint, options);
