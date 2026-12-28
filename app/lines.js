@@ -1,6 +1,6 @@
 // 上り線（横位置 0）に対する、下り線・側線の横位置。左が正。5 m ごとの値を補間する。
-import { STATIONS } from "./stations-data.js?v=55";
-import { lead } from "./turnouts.js?v=55";
+import { STATIONS } from "./stations-data.js?v=56";
+import { lead } from "./turnouts.js?v=56";
 
 export const SPREAD = 2.95; // 端の線路の中心から、架線柱や柵まで
 
@@ -137,6 +137,9 @@ export class Lines {
       });
       return pieces.filter((q) => q.s.length > 1);
     });
+    // 線路敷の幅は、実際に敷いた線路に合わせる。データの幅には、敷かない線路の分も入っていて、脇を走る低い線路を砕石で埋めてしまう
+    for (const [key, pick] of [["left", Math.max], ["right", Math.min]]) this[key] = this[key].map((_, i) => pick(0, this.downAt(i * 5),
+      ...this.sidings.flatMap((e) => [-5, 0, 5].map((k) => (e.low && i * 5 + k < e.low[1] ? null : this.extraAt(e, i * 5 + k)))).filter((d) => d !== null)));
   }
 
   /** ホームの端の横位置。 */

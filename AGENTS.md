@@ -45,6 +45,11 @@ uv run --no-project --with numpy --with scipy --with pillow --with shapely --wit
 blender -b --factory-startup -P scripts/build_odakyu_train.py -- e233-nambu-6cars.glb odakyu-4000.glb
 ```
 
+## 架線と発車メロディー
+
+- 架線は `app/catenary.js`。鋼管柱・可動ブラケット・ハンガ・ばね式と滑車式のバランサは、博物館の展示の写真に合わせてある。近くだけ細かい形で描く。柱を立てる所は `app/scenery.js`（南武線）と `app/rails.js`（ほかの路線）が決める。
+- 発車メロディーは `app/sound.js` の `MELODIES`。小田原線は `null` で、鳴らさずにドアを閉める。
+
 ## 自動車
 
 走る車と駐車中の車は、[mint.gg](https://mint.gg/free-3d-models/category/cars) の CC0 のモデル8点から作る。形と材質は `app/fleet.js` が読む。寸法・塗り分け・ナンバープレートは `scripts/pack_cars.py` の `CARS` にある。作り直したら、`app/fleet.js` の `VERSION` を上げる。
@@ -71,6 +76,7 @@ uv run --no-project --with numpy --with scipy --with pillow python -I -X utf8 sc
 - 点字ブロック（JIS T 9251）と溝ぶたは `app/blocks.js`。突起は、高さから作った法線の絵で見せる。
 - ホームドアは `app/gates.js`。スマートホームドア（`bar`）と従来型（`wall`）があり、寸法は `TYPES` にある。
 - 停止位置目標（オレンジの縁のひし形）は `app/stations.js` の `stopMark`。割合は写真から測ってある。
+- 駅名標は、原則として上から吊るす（`app/stations.js` の `plates`）。38 m おきを目安に近くの天井の下へ寄せ、天井がどこにも無い所だけホームに立てる。ほかのファイルで作る床の下に吊るすときは、駅のデータの `floors` に下面の高さを書く。
 - 改札機は `app/wickets.js`。各駅は、並べる場所を渡すだけにする。
 - 道路標識は `app/roadsigns.js`。絵と板の輪郭は `app/sign-shapes.js` にあり、手元のサーバーで `/scripts/trace_signs.html` を開いて、標準図（Wikimedia Commons）から測り直せる。立てる場所は道路のデータから決めていて、実際の標識の位置ではない。
 
@@ -85,6 +91,8 @@ python scripts/export_town.py 街の形のフォルダー  # http://localhost:87
 blender -b --factory-startup -P scripts/bake_town.py -- 街の形のフォルダー 焼いた値のフォルダー
 python scripts/pack_town.py 焼いた値のフォルダー app/light
 ```
+
+- 一部の区画だけ焼いたときは、その `.webp` だけを `app/light/` へ写し、`tiles.json` は上書きしない。
 
 - 車両を変えたら、`app/textures/train.jpg` を作り直す。
 

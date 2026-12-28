@@ -1,5 +1,5 @@
 // 電車の音をブラウザ内で合成する。発車メロディーだけは音源ファイルを使う。
-const MELODIES = { nambu: new URL("../train-nambu-v0.2.2.mp3?v=1", import.meta.url), yokosuka: new URL("../train-yokosuka-v1.0.0.mp3?v=1", import.meta.url) }; // 路線ごとの発車メロディー。無い路線は南武線のものを流す
+const MELODIES = { odakyu: null, nambu: new URL("../train-nambu-v0.2.2.mp3?v=1", import.meta.url), yokosuka: new URL("../train-yokosuka-v1.0.0.mp3?v=1", import.meta.url) }; // 路線ごとの発車メロディー。書いていない路線は南武線のものを流し、null の路線では流さない
 
 /** 音量を別々に変えられる音の種類。値は [表示名, 最大の倍率]。1 が標準。読み上げはブラウザの上限が 1 */
 export const CHANNELS = { melody: ["発車メロディー", 2], speech: ["案内放送", 1], door: ["ドア", 2], run: ["走行音", 2], crossing: ["踏切", 2], horn: ["警笛", 2], cab: ["ATS・ハンドル", 2] };
@@ -11,6 +11,9 @@ const GONG = [[700, 0.5, 0.62], [747, 0.42, 0.56], [1408, 0.2, 0.34], [1506, 0.1
 const RAIL = 25; // レール1本の長さ (m)。継ぎ目ごとに「ガタン」と鳴る
 // 先頭から各車軸までの距離 (m)。後ろの車両ほど小さく聞こえるので3両分だけ扱う
 const AXLES = [0, 20, 40].flatMap((car) => [2.15, 4.25, 16.15, 18.25].map((d) => car + d));
+
+/** 路線 id の駅で、発車メロディーを流すか。 */
+export const hasMelody = (id) => MELODIES[id] !== null;
 
 export class Sound {
   constructor() {
@@ -297,7 +300,7 @@ export class Sound {
 
   /** 路線 id の発車メロディーを読み込む。2回目からは、読み込んだものを返す。 */
   loadMelody(id) {
-    if (!this.ready) return null;
+    if (!this.ready || !hasMelody(id)) return null;
     const url = MELODIES[id] ?? MELODIES.nambu;
     return (this.melodies[url] ??= this.fetchMelody(url));
   }

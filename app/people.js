@@ -2,9 +2,9 @@
 // 形は x = 左右、y = 上、z = 前。足元が原点。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { beside } from "./clear.js?v=55";
-import { centers } from "./gates.js?v=55";
-import { seeded } from "./site.js?v=55";
+import { beside } from "./clear.js?v=56";
+import { centers } from "./gates.js?v=56";
+import { seeded } from "./site.js?v=56";
 
 const TOP = 1.1, GROUND = -0.6; // ホームの高さと、地面の高さ
 const SHOWN = 280, NEAR = 45; // 描く距離と、細かい形にする距離 (m)
@@ -182,8 +182,8 @@ export class People {
       const middle = island ? (l + r) / 2 : track[0] ? r + half + 0.25 : l - half - 0.25;
       if (Math.abs(d - middle) < half + 0.42) return false;
     }
-    // ホームに立つ駅名標
-    for (let at = p.from + 20; at < p.to - 12; at += 38) if (Math.abs(z - at) < 1.95 && [[track[0], l, -1], [track[1], r, 1]].some(([on, edge, inward]) => on && Math.abs(d - edge - inward * Math.min(2.2, wide * 0.45)) < 0.4)) return false;
+    // ホームに立つ駅名標。吊るしたものは下を通れる
+    for (const at of p.standing ?? []) if (Math.abs(z - at) < 1.95 && [[track[0], l, -1], [track[1], r, 1]].some(([on, edge, inward]) => on && Math.abs(d - edge - inward * Math.min(2.2, wide * 0.45)) < 0.4)) return false;
     return true;
   }
 

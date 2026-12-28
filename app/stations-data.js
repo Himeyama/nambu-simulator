@@ -128,6 +128,7 @@ export const STATIONS = {
       { s: [87, 97], d: [-83, 7], y: [6.8, 10.8], elsewhere: true },
       { s: [3, 87], d: [-92, 7], shell: true, y: [6.8, 21], wall: "#dfe2e2", roof: "#cfd4d6", glass: true },
     ],
+    floors: [[-24.5, 1.5, 5.5]], // ほかで作る床の下面 [から, まで, 高さ]。看板を吊るす
     clearing: [[65, 194], [69.7, 68.8], [79.8, -100.7]], // ラゾーナと、その北のデッキのエレベーター（lazona.js）、北口の上屋（plaza.js）
     bridges: [{ s: [-152, -143], d: [-90, 18], elsewhere: true }, { s: [-128, -122], d: [-38, 14], wall: "#8f8578" }],
   },

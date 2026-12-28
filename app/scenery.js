@@ -2,19 +2,20 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=55";
-import { WALLS, wallTexture } from "./facades.js?v=55";
-import { SIGHT, SUN } from "./light.js?v=55";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=55";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=55";
-import { Turnouts } from "./turnouts.js?v=55";
-import { Skyline } from "./skyline.js?v=55";
-import { DEEP } from "./water.js?v=55";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=56";
+import { WALLS, wallTexture } from "./facades.js?v=56";
+import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=56";
+import { SIGHT, SUN } from "./light.js?v=56";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=56";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=56";
+import { Turnouts } from "./turnouts.js?v=56";
+import { Skyline } from "./skyline.js?v=56";
+import { DEEP } from "./water.js?v=56";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
 const BEHIND = 450;
-const FINE = 650; // 枕木・架線・柵を描く距離
+const FINE = 650; // 枕木・柵を描く距離
 const GROUND = -0.6; // レール面から見た地面の高さ
 const LEFT_EDGE = 9; // 自動生成の建物はこれより外側に置く
 const RIGHT_EDGE = -13;
@@ -176,6 +177,23 @@ export class Builder {
       }
     }
     return this;
+  }
+
+  /** 点 a から b への丸い棒。r は太さの半分で、[a 側, b 側] でもよい。 */
+  tube(a, b, r, tint, sides = 8) {
+    const out = this.part("plain"), [r0, r1] = [r[0] ?? r, r[1] ?? r], axis = b.map((v, i) => v - a[i]), l = Math.hypot(...axis), [ux, uy, uz] = axis.map((v) => v / l);
+    const flat = Math.hypot(ux, uz), p = flat > 1e-3 ? [uz / flat, 0, -ux / flat] : [1, 0, 0], q = [uy * p[2] - uz * p[1], uz * p[0] - ux * p[2], ux * p[1] - uy * p[0]];
+    color.set(tint);
+    for (let k = 0; k < sides; k++) {
+      const way = [k, k + 1].map((i) => { const t = (i / sides) * Math.PI * 2; return p.map((v, n) => v * Math.cos(t) + q[n] * Math.sin(t)); });
+      for (const [end, side] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) {
+        const n = way[side], from = end ? b : a, size = end ? r1 : r0;
+        out.position.push(...from.map((v, i) => v + n[i] * size));
+        out.normal.push(...n);
+        out.uv.push(0.01, 0.01);
+        out.color.push(color.r, color.g, color.b);
+      }
+    }
   }
 
   /** 三角屋根。棟は z 方向。 */
@@ -466,10 +484,7 @@ function buildChunk(town, index) {
   const hits = (x, z, low, high, radius) => { const p = clear.at(start + z, x); return clear.hit(p.x, p.z, p.h + low, p.h + high, radius); };
   const crossings = town.crossings.filter(({ s }) => s > start - 25 && s < end + 25).map((c) => ({ ...c, at: c.s - start }));
   /** 横位置 x・区画の中の位置 z が、踏切の道の中か。道は斜めのこともある。 */
-  const atCrossing = (z, x) => crossings.some((c) => {
-    const t = (c.middle + c.half - x) / (2 * c.half), edge = (k) => c.at + c.spans[0][k] + (c.spans[1][k] - c.spans[0][k]) * t;
-    return z > edge(0) - 0.9 && z < edge(1) + 0.9;
-  });
+  const atCrossing = (z, x) => crossed(crossings, start + z, x);
   const low = (z) => lines.at(lines.right, start + z), high = (z) => lines.at(lines.left, start + z);
 
   // 線路。車止めの少し先で終わる
@@ -501,7 +516,6 @@ function buildChunk(town, index) {
       const a = Math.max(start + from, s0), b = Math.min(start + to, s1);
       if (b - a > 0.05) strip(track, a - start, b - start, (z) => d(start + z) + 0.03, (z) => d(start + z) - 0.03, -0.165, 0.163, "#6d5b4f", "plain", 0.45);
     }
-    for (const y of [5.01, 5.74]) strip(fine, from, to, () => 0.01, () => -0.01, y, 0.02, "#4a4f51", "plain"); // 架線
   };
   /** 枕木と、分岐の先端の転てつ機。 */
   const tie = () => {
@@ -552,11 +566,10 @@ function buildChunk(town, index) {
       for (const y of [0, 0.6]) yardFine.ribbon(y, 0.06, z, z + 5, (t) => at(t, "right") - 3.4, (t) => at(t, "right") - 3.45, "#d8dbdb");
       for (const t of [z + 1.2, z + 3.7]) yardFine.box(spans[0].right + ((spans[1].right - spans[0].right) * (t - z)) / 5 - 3.42, GROUND, t, 0.07, 1.3, 0.07, "#c4c8c8");
     }
-    const here = lines.yard(start + 2);
+    const here = yardGantry(town, index);
     if (!here) return;
-    const edge = lines.bounds(start + 2).right, a = Math.min(here.left + 2.6, edge), c = here.right - 2.6; // 高架橋にかかる側は、橋の横腹で支える
-    for (const x of a < edge ? [a, c] : [c]) yard.box(x, GROUND, 2, 0.26, 7.6, 0.26, "#9da3a4");
-    yard.box((a + c) / 2, 6.5, 2, a - c, 0.26, 0.26, "#9da3a4");
+    for (const x of here.posts) mast(yard, x, GROUND, 2, 7);
+    beam(yard, here, 2);
   }
 
   /** 区画の中の位置 z の前後 2.5 m で、歩道を含む道が線路敷の下を横切るか。縁に沿うだけの道は数えない。低い盛土の下は通れない。 */
@@ -611,12 +624,10 @@ function buildChunk(town, index) {
   }
 
   // 架線柱
-  const { left, right } = lines.bounds(start + 2);
-  if (![left, 0, right].some((x) => atCrossing(2, x)) && run > 2 && !lines.covered(start + 2) && !town.overpasses.over(origin.x, origin.z, 7)) {
-    for (const x of [left, right]) if (!hits(x, 2, -0.6, 7, 1.6)) track.box(x, -0.6, 2, 0.26, 7.6, 0.26, "#9da3a4");
-    track.box((left + right) / 2, 6.5, 2, left - right, 0.26, 0.26, "#9da3a4");
-    const wires = [0, lines.downAt(start + 2), ...lines.sidings.map((e) => (e.low ? null : lines.extraAt(e, start + 2))).filter((v) => v !== null)];
-    for (const x of wires) track.box(x, 5.7, 2, 0.08, 0.9, 0.08, "#7d8485");
+  const gate = gantry(town, index);
+  if (gate) {
+    for (const x of gate.posts) mast(track, x, GROUND, 2, 7);
+    beam(track, gate, 2);
   }
 
   // 建物。データの無い区画だけ自動生成する

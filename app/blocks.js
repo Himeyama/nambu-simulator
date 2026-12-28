@@ -2,7 +2,7 @@
 // 突起の寸法は JIS T 9251:2014（点状は上面の直径 12・底面 22・高さ 5・間隔 57.5、線状は上面の幅 17・底面 27・高さ 5・間隔 75）。
 // 内方線つきのブロックの奥行き 364 と、溝ぶたの細長い穴の間隔は、武蔵小杉駅の写真から、1枚の幅 300 を基準に測った値。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=55";
+import { MATERIALS } from "./scenery.js?v=56";
 
 export const BLOCK = 0.3, EDGE = 0.364; // 1枚の幅と、内方線つきのブロックの奥行き (m)
 const SIZE = 512, YELLOW = [0.84, 0.68, 0.22];

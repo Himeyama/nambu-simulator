@@ -1,12 +1,12 @@
 // 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田原線（登戸〜新百合ヶ丘）。
 // 線路は scripts/build_rides.py と build_odakyu.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
-import { Gates } from "./gates.js?v=55";
-import { Crossings } from "./crossings.js?v=55";
-import { Lines } from "./lines.js?v=55";
-import { Route } from "./route.js?v=55";
-import { Builder, pave } from "./scenery.js?v=55";
-import { Signals } from "./signals.js?v=55";
-import { Signs } from "./signs.js?v=55";
+import { Gates } from "./gates.js?v=56";
+import { Crossings } from "./crossings.js?v=56";
+import { Lines } from "./lines.js?v=56";
+import { Route } from "./route.js?v=56";
+import { Builder, pave } from "./scenery.js?v=56";
+import { Signals } from "./signals.js?v=56";
+import { Signs } from "./signs.js?v=56";
 
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], fence = (n) => ["within", "down", n]; // fence は、線路に面していない側の、下り線からの横位置
@@ -38,6 +38,7 @@ const SPECS = {
         open: "right", down: 0, doors: "wall", crowd: 70,
         platforms: [{ from: -111, to: 111, left: up(-G), right: down(G), number: ["3", "4"], roofs: [[-111, 111, "wing"]], stairs: [[-62, -48], [22, 8], [46, 32]] }],
         halls: [{ s: [-104, 57], d: [-34, 60], y: [6.8, 18], elsewhere: true }], // 南武線の川崎駅と一緒に作る
+        floors: [[-103, -95, 6.05], [-95, -11, 6.7], [-9, 16, 5.5], [19, 55.5, 6.7]], // その床の下面 [から, まで, 高さ]。看板を吊るす
       }],
       ["鶴見", 4531, {
         open: "right", down: 0, doors: "wall", crowd: 48,

@@ -1,15 +1,15 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=55";
-import { fujitsu, nakahara } from "./nakahara.js?v=55";
-import { noborito } from "./noborito.js?v=55";
-import { shukugawara } from "./shukugawara.js?v=55";
-import { kawasaki } from "./plaza.js?v=55";
-import { kashimada, shitte, yako } from "./houses.js?v=55";
-import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=55";
-import { BLOCK, EDGE } from "./blocks.js?v=55";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=55";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=55";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=56";
+import { fujitsu, nakahara } from "./nakahara.js?v=56";
+import { noborito } from "./noborito.js?v=56";
+import { shukugawara } from "./shukugawara.js?v=56";
+import { kawasaki } from "./plaza.js?v=56";
+import { kashimada, shitte, yako } from "./houses.js?v=56";
+import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=56";
+import { BLOCK, EDGE } from "./blocks.js?v=56";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=56";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=56";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -135,6 +135,7 @@ const exitSign = (ratio, down) => glowing(picture(Math.round(128 * ratio), 128, 
   g.font = `bold 62px ${GOTHIC}`; g.fillText("出口・改札", left + 108, 70, width - left - 120);
   g.font = "bold 30px Arial"; g.fillText("Exit / Ticket gates", left + 110, 110, width - left - 122);
 }, false), 0.6);
+const HUNG = TOP + 2.45; // 吊るした駅名標の中心。下を人が通れる高さ
 const POSTERS = ["#d7e3ea", "#f0d9c4", "#cfe3cf", "#ecd0d6", "#f1ecc9"];
 
 // ---------- 組み立て ----------
@@ -269,6 +270,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         found(shape !== "wing" ? yR + ((yL - yR) * (x - c)) / (a - c) : x > m ? lo + ((yL - lo) * (x - m)) / (a - m) : lo + ((yR - lo) * (m - x)) / (m - c));
       }
       for (const h of covers) if (!h.elsewhere && z > h.s[0] + 0.1 && z < h.s[1] - 0.1 && x > h.d[0] + 0.1 && x < h.d[1] - 0.1) found(h.y?.[0] ?? 6.4);
+      for (const [from, to, y] of station.floors ?? []) if (z > from + 0.1 && z < to - 0.1) found(y);
       return best;
     };
     /** 上端が y の看板を、points の各点で天井から吊るす。どこかに天井が無ければ何もせず false を返す。 */
@@ -278,9 +280,17 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       points.forEach(([x, z], i) => b.box(x, y - 0.02, z, 0.05, tops[i] - y + 0.04, 0.05, "#54595b"));
       return true;
     };
+    // 駅名標の位置。38 m おきを目安に、近くの吊るせる所へ寄せる。どこにも天井が無い所だけ、ホームに立てる
+    const plates = [], plateX = (edge, inward, z) => edge(z) + inward * Math.min(2.2, wide(z) * 0.45);
+    const hangs = (z) => faces.every(([track, edge, inward]) => !track || [-1.3, 1.3].every((dz) => (ceiling(plateX(edge, inward, z), z + dz) ?? 0) >= HUNG + SIGN.height / 2 + 0.02));
+    p.standing = []; // 立てた駅名標。人がよける (people.js)
+    for (let at = p.from + 20; at < p.to - 12; at += 38) {
+      const free = (z) => z > p.from + 3 && z < p.to - 3 && !onStairs(z, 3) && plates.every((v) => Math.abs(v - z) > 15);
+      const z = Array.from({ length: 39 }, (_, i) => at + (i % 2 ? 1 : -1) * Math.ceil(i / 2)).find((z) => free(z) && hangs(z));
+      if (z !== undefined) plates.push(z);
+      else if (free(at)) { plates.push(at); p.standing.push(at); }
+    }
     /** at の近くで、階段を避けて天井から吊るせる所を探して place(z) を呼ぶ。 */
-    const plates = []; // 駅名標の位置。発車標や番線の案内と重ならないようにする
-    for (let z = p.from + 20; z < p.to - 12; z += 38) if (!onStairs(z, 3)) plates.push(z);
     const nearby = (at, taken, place) => [0, 3, -3, 6, -6, 9, -9].some((d) => {
       const z = at + d;
       if (onStairs(z, 1) || z < p.from + 4 || z > p.to - 4 || plates.some((v) => Math.abs(v - z) < 2.6) || taken.some((v) => Math.abs(v - z) < 4) || !place(z)) return false;
@@ -450,11 +460,10 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         for (const face of ["z+", "z-"]) put(sign, 1.7, 0.425, over(z), TOP + 2.745, z + (face === "z+" ? 0.055 : -0.055), face);
         return true;
       });
-      // 駅名標。屋根から吊るし、屋根の無い所ではホームに立てる。線路と平行で、車内から読める
+      // 駅名標。天井から吊るし、天井の無い所だけホームに立てる。線路と平行で、車内から読める
       for (const z of plates) {
-        const x = edge(z) + inward * Math.min(2.2, wide(z) * 0.45);
-        const hung = suspend([-1.3, 1.3].map((dz) => [x, z + dz]), TOP + 2.25 + SIGN.height / 2 + 0.02);
-        const y = hung ? TOP + 2.25 : TOP + 1.3;
+        const x = plateX(edge, inward, z), hung = !p.standing.includes(z), y = hung ? HUNG : TOP + 1.3;
+        if (hung) suspend([-1.3, 1.3].map((dz) => [x, z + dz]), HUNG + SIGN.height / 2 + 0.02);
         b.box(x, y - 0.48, z, 0.12, SIGN.height + 0.04, SIGN.width + 0.06, "#2c3032");
         if (!hung) for (const dz of [-1.3, 1.3]) b.box(x, TOP, z + dz, 0.08, 1, 0.08, "#2c3032");
         const out = -inward; // 線路の側

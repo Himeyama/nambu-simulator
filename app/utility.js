@@ -2,7 +2,7 @@
 // 形は x = 道に沿う向き、y = 上、z = 車道の側。足元が原点。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { seeded, swept } from "./site.js?v=55";
+import { seeded, swept } from "./site.js?v=56";
 
 const GROUND = -0.6;
 const SPAN = 30; // 電柱の間隔 (m)
@@ -15,7 +15,8 @@ const LOWEST = 5.4; // 電線のいちばん低い所
 const EMPTY = 120; // 駅前の、電線を地中に埋めた範囲（駅の中心から、m）。駅前まで作り込んだ駅では広げる
 const WIDE = { 登戸: 190, 宿河原: 150, 武蔵中原: 260, 川崎: 420 };
 
-function tint(g, value) {
+/** 形の全体に色を付ける。 */
+export function tint(g, value) {
   const f = g.index ? g.toNonIndexed() : g, c = new THREE.Color(value);
   f.deleteAttribute("uv");
   f.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: f.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));

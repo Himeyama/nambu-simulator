@@ -2,12 +2,13 @@
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=55";
-import { E233 } from "./e233.js?v=55";
-import { Journey } from "./motion.js?v=55";
-import { DEEP } from "./water.js?v=55";
-import { SIGHT } from "./light.js?v=55";
-import { Junctions } from "./turnouts.js?v=55";
+import { mast } from "./catenary.js?v=56";
+import { Builder } from "./scenery.js?v=56";
+import { E233 } from "./e233.js?v=56";
+import { Journey } from "./motion.js?v=56";
+import { DEEP } from "./water.js?v=56";
+import { SIGHT } from "./light.js?v=56";
+import { Junctions } from "./turnouts.js?v=56";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
@@ -244,7 +245,6 @@ export class Rails {
           along(b, pts, left, right, -0.17, 0.155, "#5a4438");
           along(b, pts, left, right, -0.015, 0.015, "#c9ccce", { skin: "steel" });
         }
-        along(b, pts, 0.012, -0.012, 5.02, 0.02, "#4a4f51");
         if (high > 3) {
           along(b, pts, 2.15, -2.15, -1.6, 1.35, "#b3b5b3", { under: true });
           for (const x of [-2.1, 2.1]) for (const run of besides(clear, pts, x, -0.4, 0.55)) along(b, run, x + 0.08, x - 0.08, -0.4, 0.95, "#c3c6c5");
@@ -323,11 +323,12 @@ export class Rails {
         if (legs && k % 20 === 0 && !clear.hit(x, z, foot, y - 0.9, 4)) b.box(x, foot, z, 1.2, y - 0.9 - foot, 1.2, "#aaaba6");
       }
     }
-    for (const [x, y, z, turn, side] of poles) {
+    this.junctions = junctions;
+    this.masts = []; // 架線柱。架線と金具は catenary.js が付ける
+    for (const [x, y, z] of poles) {
       if (clear.hit(x, z, y - 0.6, y + 6.7, 1.65)) continue;
-      const b = cell(x, z), a = turn / 1000, nx = Math.cos(a) * -side, nz = Math.sin(a) * side;
-      b.box(x, y - 0.6, z, 0.24, 7.3, 0.24, "#9da3a4");
-      for (let k = 0; k < 6; k++) b.box(x + nx * (0.25 + k * 0.45), y + 5.75, z + nz * (0.25 + k * 0.45), 0.5, 0.09, 0.5, "#7d8485");
+      mast(cell(x, z), x, y - 0.6, z, y + 6.7);
+      this.masts.push({ x, y, z });
     }
     for (const p of portals) portal(cell(p[0], p[2]), p);
     for (const c of this.cells.values()) {
