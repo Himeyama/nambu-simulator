@@ -42,7 +42,8 @@ button:focus-visible, #lever:focus-visible { outline: 2px solid var(--yellow); o
 #views #menu-more [data-line=keihin] { --line: #00a7e3; }
 #views #menu-more [data-line=yokosuka] { --line: #1f5aa8; }
 #views #menu-more button { padding: 11px 12px; text-align: left; }
-#views #more { display: grid; place-items: center; padding: 6px 10px; }
+#views :is(#sound, #more) { display: grid; place-items: center; padding: 6px 10px; }
+#sound[aria-pressed="true"] .mute, #sound[aria-pressed="false"] .loud { display: none; }
 #views #more.auto { background: var(--yellow); color: #1c1a10; }
 
 #licenses { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; padding: 20px 22px; color: var(--ink); background: #1a1f22; border: 1px solid #39414a; border-radius: 10px; font-size: 14px; line-height: 1.7; }

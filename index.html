@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="武蔵中原駅に停車中のE233系と運転台の計器">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app/style.css?v=44">
+<link rel="stylesheet" href="app/style.css?v=45">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -56,7 +56,13 @@
   <button data-view="behind">後方</button>
   <button data-view="sky">空撮</button>
   <button id="spin" aria-pressed="false">自動回転</button>
-  <button id="sound" aria-pressed="false">♪ 音 オフ</button>
+  <button id="sound" aria-pressed="false" aria-label="音" title="音を出す">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+      <path class="loud" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.3a8 8 0 0 1 0 11.4" />
+      <path class="mute" d="M16 9.5l5 5M21 9.5l-5 5" />
+    </svg>
+  </button>
   <button id="mix" aria-expanded="false" aria-controls="mixer">音量</button>
   <button id="more" aria-label="メニュー" title="メニュー" aria-expanded="false" aria-controls="menu-more">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="14.5" rx="3"/><path d="M5 11.5h14M12 6v5.5M9.5 3.2 9 6h6l-.5-2.8M8 17.5 5.5 21M16 17.5l2.5 3.5M7 19.5h10"/><path d="M8.2 14.5h.01M15.8 14.5h.01" stroke-width="2.6"/></svg>
@@ -160,6 +166,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   <div id="brief"></div>
 </section>
 
-<script id="main" type="module" src="app/main.js?v=44"></script>
+<script id="main" type="module" src="app/main.js?v=45"></script>
 </body>
 </html>

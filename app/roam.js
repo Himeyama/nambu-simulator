@@ -1,4 +1,4 @@
-// マウスと指での視点の移動。OrbitControls の回転はそのまま使い、前後と横の移動は、注視点までの距離ではなくカメラ自身の高さで速さを決める。
+// マウスと指での視点の移動。ドラッグで地面に沿って動き、Shift とドラッグで回る。離すと、その場で止まる。OrbitControls の回転はそのまま使い、前後と横の移動は、注視点までの距離ではなくカメラ自身の高さで速さを決める。
 // 高い所ほど速く動くので、車両からどれだけ離れても、同じ手ごたえで動き続けられる。
 import * as THREE from "three";
 
@@ -9,12 +9,11 @@ const { clamp } = THREE.MathUtils;
 export class Roam {
   /** floor(点) は、画面の座標での、その点の真下の地面の高さ。 */
   constructor(controls, camera, floor) {
-    Object.assign(this, { controls, camera, floor, glide: 0, streak: 1, last: 0, away: false, ahead: new THREE.Vector3(), before: new THREE.Vector3() });
+    Object.assign(this, { controls, camera, floor, rest: 0, way: 0, streak: 1, last: 0, away: false, ahead: new THREE.Vector3(), before: new THREE.Vector3() });
     controls.minDistance = 0;
     controls.maxDistance = Infinity;
-    // 左右は、つかんで回す向きと逆にする（街歩きの walker.js とそろえる）
-    const turn = controls._rotateLeft;
-    controls._rotateLeft = (angle) => turn.call(controls, -angle);
+    controls.mouseButtons.LEFT = THREE.MOUSE.PAN; // Shift を押している間は、OrbitControls が回転に切り替える
+    controls.screenSpacePanning = false;
     // 拡大と縮小の代わりに、カメラを前後へ動かす
     controls._handleMouseWheel = (event) => this.push(-event.deltaY / 100, true);
     controls._dollyOut = (scale) => this.push(Math.log(scale) * 22); // 指2本で広げる
@@ -28,15 +27,15 @@ export class Roam {
   /** n 目盛り分、見ている向きへ進む（負なら下がる）。続けて回すほど速くなる。 */
   push(n, wheel = false) {
     const now = performance.now();
-    this.streak = wheel && now - this.last < 260 && n * this.glide >= 0 ? Math.min(6, this.streak + Math.abs(n) * 0.35) : 1;
+    this.streak = wheel && now - this.last < 260 && n * this.way > 0 ? Math.min(6, this.streak + Math.abs(n) * 0.35) : 1;
     this.last = now;
-    if (n * this.glide < 0) this.glide = 0;
-    this.glide += n * this.streak * clamp(this.height * 0.2, 3, 500);
+    this.way = n;
+    this.rest += n * this.streak * clamp(this.height * 0.2, 3, 500);
     this.away = true;
   }
 
   /** 視点を選び直したとき。車両の周りを回る状態に戻す。 */
-  reset() { this.glide = 0; this.away = false; this.before.copy(this.controls.target); }
+  reset() { this.rest = 0; this.away = false; this.before.copy(this.controls.target); }
 
   /** 回転の中心を、見ている先の地面に置き直す。見える向きは変わらない。 */
   aim() {
@@ -46,15 +45,14 @@ export class Roam {
     controls.target.copy(camera.position).addScaledVector(ahead, clamp(reach, 6, height * 4 + 30));
   }
 
-  update(dt) {
+  update() {
     const { camera, controls, ahead } = this;
-    if (Math.abs(this.glide) > 0.01) {
-      const step = this.glide * (1 - Math.exp(-dt * 9)), drop = controls.target.y;
-      this.glide -= step;
+    if (this.rest) {
+      const step = this.rest, drop = controls.target.y;
+      this.rest = 0;
       camera.getWorldDirection(ahead);
       if (step < 0) ahead.y = Math.min(ahead.y, -0.45); // 引くときは必ず上がる。水平を向いていても、高くなるほど速く遠ざかれる
-      if (camera.position.y + ahead.y * step > CEILING) this.glide = 0;
-      else {
+      if (camera.position.y + ahead.y * step <= CEILING) {
         camera.position.addScaledVector(ahead, step);
         controls.target.addScaledVector(ahead, step);
         this.lift();

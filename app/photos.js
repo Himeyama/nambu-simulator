@@ -6,7 +6,7 @@ const FROM = "https://dl.polyhaven.org/file/ph-assets";
 const SMALL = Math.min(screen.width, screen.height) < 700; // スマートフォンでは、細かさを抑える
 const SIZE = SMALL ? 512 : 1024;
 
-const worker = new Worker(new URL("photo-worker.js?v=44", import.meta.url));
+const worker = new Worker(new URL("photo-worker.js?v=45", import.meta.url));
 const waiting = new Map();
 let last = 0;
 const fetchPhoto = (kind, ...urls) => new Promise((resolve, reject) => {
