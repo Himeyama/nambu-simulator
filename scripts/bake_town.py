@@ -14,6 +14,7 @@
   deck    床の、地面からの高さ (m)
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -29,7 +30,7 @@ REACH = 260  # 区画の外側で、影や照り返しを考える範囲 (m)
 LAYERS = (1.9, 7.0, 18.0)
 GROUND = -0.6
 SUN = np.array([-0.74, 0.56, 0.44])  # app/light.js の SUN と同じ
-TERRAIN = {"x": -12680, "z": -10520, "nx": 1789, "nz": 1637, "cell": 10}
+TERRAIN = json.loads((Path(__file__).resolve().parent.parent / "app/data/terrain.json").read_text("utf-8"))
 SLOTS = 5  # 1.9 m・7 m・18 m・いちばん上・下向きの 7 m
 
 

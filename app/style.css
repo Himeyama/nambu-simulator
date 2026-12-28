@@ -41,6 +41,7 @@ button:focus-visible, #lever:focus-visible { outline: 2px solid var(--yellow); o
 #views #menu-more [data-line=nambu] { --line: #ffd400; }
 #views #menu-more [data-line=keihin] { --line: #00a7e3; }
 #views #menu-more [data-line=yokosuka] { --line: #1f5aa8; }
+#views #menu-more [data-line=odakyu] { --line: #2b86dc; }
 #views #menu-more button { padding: 11px 12px; text-align: left; }
 #views :is(#sound, #more) { display: grid; place-items: center; padding: 6px 10px; }
 #sound[aria-pressed="true"] .mute, #sound[aria-pressed="false"] .loud { display: none; }

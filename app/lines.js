@@ -1,6 +1,6 @@
 // 上り線（横位置 0）に対する、下り線・側線の横位置。左が正。5 m ごとの値を補間する。
-import { STATIONS } from "./stations-data.js?v=52";
-import { lead } from "./turnouts.js?v=52";
+import { STATIONS } from "./stations-data.js?v=53";
+import { lead } from "./turnouts.js?v=53";
 
 export const SPREAD = 2.95; // 端の線路の中心から、架線柱や柵まで
 
@@ -143,6 +143,7 @@ export class Lines {
   edge(spec, s) {
     if (typeof spec === "number") return spec;
     const [kind, a, b] = spec;
+    if (kind === "side") { const e = this.extras[a]; return this.extraAt(e, Math.min(e.s.at(-1), Math.max(e.s[0], s))) + b; } // a 番目の側線から b 離れた所
     if (kind === "within" && a === "down") return this.downAt(s) + b;
     if (kind === "within") return this.extras.reduce((n, e) => { const v = this.extraAt(e, s); return v !== null && Math.abs(v - a) < 2 ? Math.max(n, v + b) : n; }, a);
     return kind === "up" ? a : kind === "down" ? this.downAt(s) + a : this.nearest(s, a) + b;

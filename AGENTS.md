@@ -26,6 +26,25 @@ uv run --no-project --with numpy python -I -X utf8 scripts/build_rides.py 整え
 blender -b --factory-startup -P scripts/build_e235.py -- e233-nambu-6cars.glb e235-yokosuka.glb
 ```
 
+## 小田急線
+
+登戸〜新百合ヶ丘の線路・道路・高架橋・地形は、小田急線を入れる前のデータから `build_odakyu.py` で作る。元データは、上の `fetch_city.py` で取ったもの。作ったら、続けて `build_city.py` を走らせる。
+
+```powershell
+git archive -o 前.tar f309eac app/data/lines.json app/data/roads.json app/data/overpasses.json app/data/terrain.json app/data/terrain.bin  # 5つを1つのフォルダーに取り出す
+uv run --no-project --with numpy --with scipy --with pillow --with shapely --with mapbox-vector-tile --with mapbox-earcut python -I -X utf8 scripts/build_odakyu.py 取り出したフォルダー 元データ app/data
+```
+
+駅のホームと駅舎は `app/rides.js` の `SPECS` に書く。登戸駅の大屋根だけは `app/noborito.js` にある。
+
+小田急線の高架は、登戸駅の写真のとおり砂利を敷かず、`app/rails.js` の `slabTrack` で描く。南武線の高架は、武蔵中原駅の写真のとおり砂利を敷く。
+
+4000形 `odakyu-4000.glb` は、南武線の車両から作る。`e233-nambu-6cars.glb` か `build_e235.py` を変えたら作り直し、`app/rides.js` の `?v=` を上げる。前面の寸法は、真正面から撮った写真で測ってある。
+
+```powershell
+blender -b --factory-startup -P scripts/build_odakyu_train.py -- e233-nambu-6cars.glb odakyu-4000.glb
+```
+
 ## 自動車
 
 走る車と駐車中の車は、[mint.gg](https://mint.gg/free-3d-models/category/cars) の CC0 のモデル8点から作る。形と材質は `app/fleet.js` が読む。寸法・塗り分け・ナンバープレートは `scripts/pack_cars.py` の `CARS` にある。作り直したら、`app/fleet.js` の `VERSION` を上げる。
@@ -51,6 +70,7 @@ uv run --no-project --with numpy --with scipy --with pillow python -I -X utf8 sc
 
 - 点字ブロック（JIS T 9251）と溝ぶたは `app/blocks.js`。突起は、高さから作った法線の絵で見せる。
 - ホームドアは `app/gates.js`。スマートホームドア（`bar`）と従来型（`wall`）があり、寸法は `TYPES` にある。
+- 停止位置目標（オレンジの縁のひし形）は `app/stations.js` の `stopMark`。割合は写真から測ってある。
 - 改札機は `app/wickets.js`。各駅は、並べる場所を渡すだけにする。
 - 道路標識は `app/roadsigns.js`。絵と板の輪郭は `app/sign-shapes.js` にあり、手元のサーバーで `/scripts/trace_signs.html` を開いて、標準図（Wikimedia Commons）から測り直せる。立てる場所は道路のデータから決めていて、実際の標識の位置ではない。
 
@@ -95,7 +115,7 @@ aws s3 sync app "$to/app" @common --exclude '*' --include '*.js' --include '*.mj
 aws s3 sync app "$to/app" @common --exclude '*' --include '*.css' --content-type 'text/css; charset=utf-8'
 aws s3 sync app "$to/app" @common --exclude '*.js' --exclude '*.mjs' --exclude '*.css'
 aws s3 sync . $to @common --exclude '*' --include 'favicon.svg' --include 'og-image.jpg' --include 'train-nambu-v0.2.2.mp3'
-aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --include 'e235-yokosuka.glb' --content-type 'model/gltf-binary'
+aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --include 'e235-yokosuka.glb' --include 'odakyu-4000.glb' --content-type 'model/gltf-binary'
 aws s3 sync models "$to/models" @common --exclude '*' --include 'ningen-web.vrm' --content-type 'model/gltf-binary'
 
 aws s3 sync . $to @common --exclude '*' --include 'index.html' --content-type 'text/html; charset=utf-8'

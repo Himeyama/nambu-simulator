@@ -34,6 +34,7 @@ TILE = 1024  # 区画の大きさ (m)
 CELL, UNIT = 20, 0.05  # 外側の地形の間隔 (m) と、標高の単位 (m)
 TILES = (-20, -10, 20, 17)  # 区画の番号の範囲 (西, 北, 東, 南)。東と南の端は含まない
 FINE = 2640  # 線路からこの距離までは、いまの細かい地形を使う (m)
+FINE_ODAKYU = 340  # 小田急線からこの距離までも、同じように使う (m)。build_odakyu.py の FINE と同じ
 GROUND, DEEP = -0.6, 1.7  # 地面と水面の、標高からの差。app/water.js と同じ
 SEA, SHORE = 0.0, 2.0  # 海面の高さと、沖の海の上に仮に置く地面の標高 (m)
 OWN = 250  # 線路からこの距離までは、手で直した沿線の街だけにする (m)
@@ -148,7 +149,7 @@ def raster(areas, nx, nz, x0, z0, cell):
     return np.asarray(image)
 
 
-def ground(folder, target, sea, route, x0, z0, nx, nz):
+def ground(folder, target, sea, route, own, x0, z0, nx, nz):
     """外側の地形。沿線は、いまの細かい地形と同じ高さにする。"""
     gx, gz = np.meshgrid(x0 + np.arange(nx) * CELL, z0 + np.arange(nz) * CELL)
     keys = sorted({tuple(map(int, p.stem.split("-")[2:])) for p in (folder / "dem").glob("dem5a_png-*.png")})
@@ -200,6 +201,7 @@ def ground(folder, target, sea, route, x0, z0, nx, nz):
     plants = np.frombuffer(raw, np.uint8, count, count * 2).reshape(head["nz"], head["nx"])
     track = cKDTree(np.column_stack([route["x"], route["z"]]))
     near = track.query(np.column_stack([gx.ravel(), gz.ravel()]), distance_upper_bound=FINE + 1, workers=8)[0].reshape(nz, nx) < FINE
+    near |= cKDTree(own).query(np.column_stack([gx.ravel(), gz.ravel()]), distance_upper_bound=FINE_ODAKYU + 1, workers=8)[0].reshape(nz, nx) < FINE_ODAKYU
     i, k = ((gx - head["x"]) / head["cell"]).round().astype(int), ((gz - head["z"]) / head["cell"]).round().astype(int)
     inside = near & (i >= 0) & (k >= 0) & (i < head["nx"]) & (k < head["nz"])
     out[inside] = inner[k[inside], i[inside]]
@@ -329,10 +331,11 @@ def main():
     nx, nz = (math.ceil((b + CELL * 6 - o) / CELL) + 1 for b, o in ((bounds[2], x0), (bounds[3], z0)))
 
     old = shapely.union_all([Polygon(unpack(r[0]), [unpack(h) for h in r[1:]]).buffer(0) for r in flat_water["areas"]])
+    odakyu = np.concatenate([np.array(lines["tracks"][n], float).reshape(-1, 3)[:, [0, 2]] for n in lines["level"]])
     every, sea = waters(folder, old, bounds)
     print(f"水面 {every.area / 1e6:.1f} km2、うち新しい所 {sea.area / 1e6:.1f} km2", flush=True)
     join_banks(target, flat_water, every)
-    land, fine, green, water = ground(folder, target, every, route, x0, z0, nx, nz)
+    land, fine, green, water = ground(folder, target, every, route, odakyu, x0, z0, nx, nz)
 
     # 水面の高さ。沿線の川の続きは同じ高さから始め、河口へ向けて海面まで下げる
     own = land + GROUND - DEEP
@@ -359,7 +362,8 @@ def main():
     clash = share_ > np.maximum(1.0, areas * 0.03)
     rails = shapely.union_all([shapely.linestrings(np.array(t, float).reshape(-1, 3)[:, [0, 2]]) for t in lines["tracks"] if len(t) >= 6])
     shapely.prepare(rails)
-    on = np.array([a < 900 and shapely.dwithin(rails, s, 3) for a, s in zip(away, shapes)])
+    beside = cKDTree(odakyu).query(centers, workers=8)[0]
+    on = np.array([(a < 900 or b < 120) and shapely.dwithin(rails, s, 3) for a, b, s in zip(away, beside, shapes)])
     # 道路のデータがある範囲で、車道をふさぐ建物
     ways = [r for r in ways if r[0] and len(r) > 8]
     paved = shapely.buffer([LineString(unpack(r[6:])) for r in ways], [r[1] / 20 for r in ways], cap_style="flat")

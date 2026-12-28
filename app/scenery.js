@@ -2,14 +2,14 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=52";
-import { WALLS, wallTexture } from "./facades.js?v=52";
-import { SIGHT, SUN } from "./light.js?v=52";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=52";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=52";
-import { Turnouts } from "./turnouts.js?v=52";
-import { Skyline } from "./skyline.js?v=52";
-import { DEEP } from "./water.js?v=52";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=53";
+import { WALLS, wallTexture } from "./facades.js?v=53";
+import { SIGHT, SUN } from "./light.js?v=53";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=53";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=53";
+import { Turnouts } from "./turnouts.js?v=53";
+import { Skyline } from "./skyline.js?v=53";
+import { DEEP } from "./water.js?v=53";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -438,6 +438,20 @@ function posts(b, ring, low, blocked) {
   });
 }
 
+/** 踏切の路面を track に積む。c は crossings.js の踏切に、区画の中での位置 at を足したもの。high・low は、両端の線路の横位置を返す関数。 */
+export function pave(track, c, high, low) {
+  // 斜めに渡る道は、舗装も斜めにする。両端の線 from・to は、左右の端での位置を結んだもの
+  const edges = [0, 1].map((k) => ({ middle: c.at + (c.spans[0][k] + c.spans[1][k]) / 2, lean: (c.spans[0][k] - c.spans[1][k]) / (2 * c.half) }));
+  const top = (z) => Math.max(high(z) + 3.9, c.middle + c.half + 0.4), bottom = (z) => Math.min(low(z) - 3.9, c.middle - c.half - 0.4);
+  const reach = (z, side) => edges.reduce((x, { middle, lean }, k) => {
+    if (Math.abs(lean) < 0.02 || (lean > 0) === (k === 0) !== side > 0) return x;
+    const cut = c.middle + (z - middle) / lean;
+    return side > 0 ? Math.max(bottom(z), Math.min(x, cut)) : Math.min(top(z), Math.max(x, cut));
+  }, side > 0 ? top(z) : bottom(z));
+  const span = c.spans.flat(), far = [0, 1].map((k) => Math.abs(edges[k].lean) * 3.9);
+  track.ribbon(-0.14, 0.12, c.at + Math.min(...span) - far[0], c.at + Math.max(...span) + far[1], (z) => reach(z, 1), (z) => reach(z, -1), "#46494c", { step: 0.5 });
+}
+
 function buildChunk(town, index) {
   const { route, seed } = town;
   const start = index * CHUNK, end = start + CHUNK;
@@ -593,16 +607,7 @@ function buildChunk(town, index) {
   // 踏切の路面。警報機と遮断機は crossings.js で作る
   for (const c of crossings) {
     if (c.at < 0 || c.at >= CHUNK) continue;
-    // 斜めに渡る道は、舗装も斜めにする。両端の線 from・to は、左右の端での位置を結んだもの
-    const edges = [0, 1].map((k) => ({ middle: c.at + (c.spans[0][k] + c.spans[1][k]) / 2, lean: (c.spans[0][k] - c.spans[1][k]) / (2 * c.half) }));
-    const top = (z) => Math.max(high(z) + 3.9, c.middle + c.half + 0.4), bottom = (z) => Math.min(low(z) - 3.9, c.middle - c.half - 0.4);
-    const reach = (z, side) => edges.reduce((x, { middle, lean }, k) => {
-      if (Math.abs(lean) < 0.02 || (lean > 0) === (k === 0) !== side > 0) return x;
-      const cut = c.middle + (z - middle) / lean;
-      return side > 0 ? Math.max(bottom(z), Math.min(x, cut)) : Math.min(top(z), Math.max(x, cut));
-    }, side > 0 ? top(z) : bottom(z));
-    const span = c.spans.flat(), far = [0, 1].map((k) => Math.abs(edges[k].lean) * 3.9);
-    track.ribbon(-0.14, 0.12, c.at + Math.min(...span) - far[0], c.at + Math.max(...span) + far[1], (z) => reach(z, 1), (z) => reach(z, -1), "#46494c", { step: 0.5 });
+    pave(track, c, high, low);
   }
 
   // 架線柱
@@ -671,8 +676,8 @@ export const NAMES = {
 };
 export const SIGN = { width: 3.4, height: 0.92 };
 
-/** 駅名標。left と right は両隣の駅、forward は電車の進む側（"left" か "right"）。look は、南武線でない路線の記号 mark・色 color・駅の名前 names。 */
-export function stationSign(name, left, right, forward, { mark = "JN", color: line = "#e6e02a", names = NAMES } = {}) {
+/** 駅名標。left と right は両隣の駅、forward は電車の進む側（"left" か "right"）。look は、南武線でない路線の記号 mark・色 color・駅の名前 names・帯の色 band。 */
+export function stationSign(name, left, right, forward, { mark = "JN", color: line = "#e6e02a", names = NAMES, band = "#3fa35c" } = {}) {
   const canvas = document.createElement("canvas");
   canvas.width = 1360;
   canvas.height = 368;
@@ -707,7 +712,7 @@ export function stationSign(name, left, right, forward, { mark = "JN", color: li
 
   // 緑の帯。進む側の端が矢印になる
   const top = 200, bottom = 262, tip = 62;
-  g.fillStyle = "#3fa35c";
+  g.fillStyle = band;
   g.beginPath();
   if (forward === "left" && left) { g.moveTo(44, (top + bottom) / 2); g.lineTo(44 + tip, top); g.lineTo(1336, top); g.lineTo(1336, bottom); g.lineTo(44 + tip, bottom); }
   else if (forward === "right" && right) { g.moveTo(1316, (top + bottom) / 2); g.lineTo(1316 - tip, top); g.lineTo(24, top); g.lineTo(24, bottom); g.lineTo(1316 - tip, bottom); }

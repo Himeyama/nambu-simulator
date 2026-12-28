@@ -1,17 +1,18 @@
-// 川崎駅の横を走る、京浜東北線と東海道線の E233系と、横須賀線の E235系。E233系は、南武線の車両モデルを流用し、帯の色と行先だけを替える。東海道線には、2階建てのグリーン車 (greencar.js) をつなぐ。
+// 川崎駅の横を走る、京浜東北線と東海道線の E233系と、横須賀線の E235系と、小田急線の 4000形。E233系は、南武線の車両モデルを流用し、帯の色と行先だけを替える。東海道線には、2階建てのグリーン車 (greencar.js) をつなぐ。
 // 1両の三角形が多いので、同じ形をまとめて描き、近い車両だけに使う。遠い車両は rails.js の簡単な形のまま描く。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { wear } from "./bake.js?v=52";
-import { greenCar, greenMaterial } from "./greencar.js?v=52";
-import { destination, shadowBox, hidden } from "./trains.js?v=52";
+import { wear } from "./bake.js?v=53";
+import { greenCar, greenMaterial } from "./greencar.js?v=53";
+import { destination, shadowBox, hidden } from "./trains.js?v=53";
 
 const NEAR = 280, MOST = 44; // 細かい形で描く距離 (m) と、1種類あたりの両数の上限
-// 帯の色は、上から [窓の下の帯, その下の帯, いちばん下の細い線, 窓の上の帯]。to は [東京方面, 横浜方面] の行先
+// 帯の色は、上から [窓の下の帯, その下の帯, いちばん下の細い線, 窓の上の帯]。to は [東京方面, 横浜方面] の行先。model は、E233系でない車両のモデルの種類
 const LIVERIES = {
   sky: { bands: ["#16a4da", "#16a4da", "#0f86bd", "#16a4da"], kind: "各停", to: ["大宮", "大船"] }, // 京浜東北線
-  navy: { kind: "普通", to: ["千葉", "逗子"], e235: true }, // 横須賀線。帯は、モデルの色のまま
+  navy: { kind: "普通", to: ["千葉", "逗子"], model: "e235" }, // 横須賀線。帯は、モデルの色のまま
   citrus: { bands: ["#ee7d1c", "#2c8a4b", "#2c8a4b", "#2c8a4b"], kind: "普通", to: ["東京", "熱海"], green: true }, // 東海道線
+  blueband: { kind: "各停", to: ["新宿", "本厚木"], model: "odakyu", east: true }, // 小田急線。東へ向かう列車が新宿行き
 };
 const BANDS = ["band_yellow", "band_orange", "band_brown", "band_top"];
 const WHEELS = new Set(["bogie", "wheel", "tread"]);
@@ -43,8 +44,8 @@ function parts(node) {
 export class E233 {
   constructor(world, paths, route) { Object.assign(this, { world, paths, route, sets: new Map(), greens: new Map(), all: [] }); }
 
-  /** 車両のモデル model を、E235系 (e235 = true) か E233系の経路に使う。model は、まだどこにも置いていない編成。新しく作った材質を返す。 */
-  add(model, e235 = false) {
+  /** 車両のモデル model を、その種類 (kind) の車両が走る経路に使う。model は、まだどこにも置いていない編成。新しく作った材質を返す。 */
+  add(model, kind = "e233") {
     const { world, paths, route } = this;
     model.updateMatrixWorld(true);
     const inverse = model.matrixWorld.clone().invert(), kawasaki = route.at(route.end), along = route.angle(route.end);
@@ -58,10 +59,10 @@ export class E233 {
     let green = null;
     for (const path of paths) {
       const look = LIVERIES[path.kind];
-      if (!look || Boolean(look.e235) !== e235) continue;
+      if (!look || (look.model ?? "e233") !== kind) continue;
       // 川崎駅にいちばん近い所での向き
       const near = path.pts.slice(1).reduce((best, q, i) => { const d = Math.hypot(q[1] - kawasaki.x, q[3] - kawasaki.z); return d < best.d ? { d, p: path.pts[i], q } : best; }, { d: Infinity });
-      const ahead = Math.sin(along) * (near.q[1] - near.p[1]) + Math.cos(along) * (near.q[3] - near.p[3]) > 0, to = look.to[ahead ? 0 : 1];
+      const ahead = look.east ? path.pts.at(-1)[1] > path.pts[0][1] : Math.sin(along) * (near.q[1] - near.p[1]) + Math.cos(along) * (near.q[3] - near.p[3]) > 0, to = look.to[ahead ? 0 : 1];
       this.sets.set(path, cars.map((list) => ({
         count: 0,
         meshes: [...list.map(([name, material, geometry]) => {

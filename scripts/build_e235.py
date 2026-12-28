@@ -443,6 +443,11 @@ def dots():
 
 def board(kind, to):
     """行先表示器。割り付けは app/trains.js の destination と同じ (1024 × 256)。"""
+    return letters([(kind, 100, 143, "#ffd400"), (to[0], 190, 500, "#ffffff"), (to[1], 190, 784, "#ffffff")])
+
+
+def letters(texts, wide=1024, high=256, back="#0a0a0a"):
+    """[文字, 大きさ, 中心の x, 色] を横に並べた絵の PNG。"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     fonts = Path("C:/Windows/Fonts")
@@ -450,7 +455,7 @@ def board(kind, to):
     if found is None:
         raise SystemExit("日本語の太字の書体が見つかりません")
     font = bpy.data.fonts.load(str(found))
-    for text, size, x, color in ((kind, 100, 143, "#ffd400"), (to[0], 190, 500, "#ffffff"), (to[1], 190, 784, "#ffffff")):
+    for text, size, x, color in texts:
         curve = bpy.data.curves.new(text, "FONT")
         curve.body, curve.font, curve.size = text, font, size
         o = bpy.data.objects.new(text, curve)
@@ -459,7 +464,7 @@ def board(kind, to):
         box = np.array(o.bound_box)
         o.scale = (size * len(text) * 0.94 / (box[:, 0].max() - box[:, 0].min()),) * 2 + (1,)
         middle = (box.min(0) + box.max(0)) / 2 * o.scale[0]
-        o.location = (x - middle[0], 128 - middle[1], 0)
+        o.location = (x - middle[0], high / 2 - middle[1], 0)
         m = bpy.data.materials.new(text)
         m.use_nodes = True
         m.node_tree.nodes.clear()
@@ -468,15 +473,15 @@ def board(kind, to):
         m.node_tree.links.new(glow.outputs[0], out.inputs[0])
         curve.materials.append(m)
     camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
-    camera.data.type, camera.data.ortho_scale, camera.data.clip_end = "ORTHO", 1024, 100
-    camera.location = (512, 128, 50)
+    camera.data.type, camera.data.ortho_scale, camera.data.clip_end = "ORTHO", max(wide, high), 100
+    camera.location = (wide / 2, high / 2, 50)
     scene.collection.objects.link(camera)
     scene.camera = camera
     scene.world = bpy.data.worlds.new("dark")
     scene.world.use_nodes = True
-    next(n for n in scene.world.node_tree.nodes if n.type == "BACKGROUND").inputs[0].default_value = linear("#0a0a0a")
+    next(n for n in scene.world.node_tree.nodes if n.type == "BACKGROUND").inputs[0].default_value = linear(back)
     scene.render.engine, scene.cycles.samples = "CYCLES", 16
-    scene.render.resolution_x, scene.render.resolution_y = 1024, 256
+    scene.render.resolution_x, scene.render.resolution_y = wide, high
     scene.view_settings.view_transform = "Standard"
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGB"
@@ -516,4 +521,5 @@ def main():
     print(f"{OUT.name}: {OUT.stat().st_size / 1e6:.2f} MB, triangles {before} -> {after}", flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

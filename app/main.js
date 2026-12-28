@@ -1,46 +1,46 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=52";
-import { markCars, TownLight } from "./bake.js?v=52";
-import { Buffers } from "./buffers.js?v=52";
-import { Cars } from "./cars.js?v=52";
-import { beside, Clearance } from "./clear.js?v=52";
-import { Crossings } from "./crossings.js?v=52";
-import { clockText, Desk, START } from "./desk.js?v=52";
-import { Forest } from "./forest.js?v=52";
-import { Ground } from "./ground.js?v=52";
-import { Grass } from "./grass.js?v=52";
-import { Lines } from "./lines.js?v=52";
-import { doorways, Gates } from "./gates.js?v=52";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=52";
-import { Mascon } from "./mascon.js?v=52";
-import { Lots } from "./lots.js?v=52";
-import { Overpasses } from "./overpasses.js?v=52";
-import { People } from "./people.js?v=52";
-import { surfaces } from "./photos.js?v=52";
-import { Post } from "./post.js?v=52";
-import { loadFleet } from "./fleet.js?v=52";
-import { Props } from "./props.js?v=52";
-import { Rails } from "./rails.js?v=52";
-import { RoadSigns } from "./roadsigns.js?v=52";
-import { Roam } from "./roam.js?v=52";
-import { loadRoute } from "./route.js?v=52";
-import { Halts, READINGS as MORE, Ride } from "./rides.js?v=52";
-import { dispose, MATERIALS, Town } from "./scenery.js?v=52";
-import { Signals } from "./signals.js?v=52";
-import { Signs } from "./signs.js?v=52";
-import { CHANNELS, Sound } from "./sound.js?v=52";
-import { Site } from "./site.js?v=52";
-import { buildStation } from "./stations.js?v=52";
-import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=52";
-import { Utility } from "./utility.js?v=52";
-import { Cabin, FLOOR } from "./cabin.js?v=52";
-import { Walker } from "./walker.js?v=52";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=53";
+import { markCars, TownLight } from "./bake.js?v=53";
+import { Buffers } from "./buffers.js?v=53";
+import { Cars } from "./cars.js?v=53";
+import { beside, Clearance } from "./clear.js?v=53";
+import { Crossings } from "./crossings.js?v=53";
+import { clockText, Desk, START } from "./desk.js?v=53";
+import { Forest } from "./forest.js?v=53";
+import { Ground } from "./ground.js?v=53";
+import { Grass } from "./grass.js?v=53";
+import { Lines } from "./lines.js?v=53";
+import { doorways, Gates } from "./gates.js?v=53";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=53";
+import { Mascon } from "./mascon.js?v=53";
+import { Lots } from "./lots.js?v=53";
+import { Overpasses } from "./overpasses.js?v=53";
+import { People } from "./people.js?v=53";
+import { surfaces } from "./photos.js?v=53";
+import { Post } from "./post.js?v=53";
+import { loadFleet } from "./fleet.js?v=53";
+import { Props } from "./props.js?v=53";
+import { Rails } from "./rails.js?v=53";
+import { RoadSigns } from "./roadsigns.js?v=53";
+import { Roam } from "./roam.js?v=53";
+import { loadRoute } from "./route.js?v=53";
+import { Halts, READINGS as MORE, Ride } from "./rides.js?v=53";
+import { dispose, MATERIALS, Town } from "./scenery.js?v=53";
+import { Signals } from "./signals.js?v=53";
+import { Signs } from "./signs.js?v=53";
+import { CHANNELS, Sound } from "./sound.js?v=53";
+import { Site } from "./site.js?v=53";
+import { buildStation } from "./stations.js?v=53";
+import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=53";
+import { Utility } from "./utility.js?v=53";
+import { Cabin, FLOOR } from "./cabin.js?v=53";
+import { Walker } from "./walker.js?v=53";
 
-import { Water } from "./water.js?v=52";
-import { City } from "./city.js?v=52";
-import { Yards } from "./yards.js?v=52";
+import { Water } from "./water.js?v=53";
+import { City } from "./city.js?v=53";
+import { Yards } from "./yards.js?v=53";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -71,7 +71,7 @@ const fleet = await cars.catch((error) => {
 const lines = new Lines(layout, route.stations.map(([name, middle]) => ({ name, middle, at: middle + 60 })));
 // 運転できる路線。route と lines は南武線のもので、街を並べる基準にも使う。ほかの路線は rides.js
 const nambu = { id: "nambu", name: "南武線", cars: 6, limit: 95, route, lines, edges: { 1: route.end - 0.9, [-1]: 20 }, ends: true }; // ends は、端の駅が終点か
-const rides = ["keihin", "yokosuka"].map((id) => new Ride(id, layout, terrain));
+const rides = ["keihin", "yokosuka", "odakyu"].map((id) => new Ride(id, layout, terrain));
 let line = nambu; // いま運転している路線
 /** 編成の長さの半分 (m)。 */
 const half = () => line.cars * 10;
@@ -100,7 +100,7 @@ const post = new Post(renderer, scene, camera);
 const world = new THREE.Group();
 scene.add(world);
 const water = new Water(rivers);
-const land = await build(0.1, 0.17, "地面と道路を並べています", roads.roads.length, new Ground(world, roads, water, clear, terrain, lines.stations.map(({ middle }) => route.at(middle))));
+const land = await build(0.1, 0.17, "地面と道路を並べています", roads.roads.length, new Ground(world, roads, water, clear, terrain, [nambu, ...rides].flatMap((r) => r.lines.stations.map(({ middle }) => r.route.at(middle)))));
 const lots = await stage(0.17, "地面と道路を並べています", () => new Lots(world, terrain, route, lines.stations)); // 取り壊しの跡地と運動場
 const overpasses = await stage(0.18, "地面と道路を並べています", () => new Overpasses(world, bridges, { route, lines, terrain, water, clear, land })); // 線路をまたぐ高架の道路
 /** (x, z) の地面から low〜high (m) の高さの物が、radius 以内を通る車両に当たるか。 */
@@ -120,7 +120,7 @@ const rails = await build(0.25, 0.47, "並走する線路を並べています",
 const others = await stage(0.47, "並走する線路を並べています", () => new Traffic(world, route, lines)); // 南武線のほかの列車
 const streetcars = await stage(0.48, "車と人を並べています", () => new Cars(world, streets, crossings, fleet, (x, z) => strikes(x, z, -0.6, 1.5, 1.2), terrain, overpasses));
 others.reset(0, way, stations);
-for (const ride of rides) ride.build(world, clear, rails);
+for (const ride of rides) ride.build(world, clear, rails, roads.roads);
 light.adopt(...rides.flatMap((ride) => ride.materials), ...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...grass.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials, ...lots.materials, ...overpasses.materials, ...yards.materials);
 const town = await stage(0.52, "車と人を並べています", () => new Town(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain, roofs, overpasses));
 const halts = new Halts(world, rides, town, buildStation, dispose); // 南武線でない路線の駅
@@ -362,14 +362,14 @@ async function dressTrains(gltf) {
 function equip(ride, root, original) {
   makeTrain(ride, root, { 1: destination(original, ride.kind, ride.bound[1]), [-1]: destination(original, ride.kind, ride.bound[-1]) });
 }
-/** 南武線と形の違う車両 (E235系) を読む。起動を待たせないように、走り出してから呼ぶ。読めなければ、帯の色を替えた E233系で走る。 */
+/** 南武線と形の違う車両（E235系と小田急 4000形）を読む。起動を待たせないように、走り出してから呼ぶ。読めなければ、帯の色を替えた E233系で走る。 */
 async function fetchTrain(ride) {
   try {
     const { scene: train } = await new GLTFLoader().loadAsync(ride.model);
     let original = null;
     tune(train);
     train.traverse((o) => { if (o.isMesh && o.material.name === "display") original = o.material; });
-    light.adopt(...rails.dress(train, route, true)); // すれ違う列車
+    light.adopt(...rails.dress(train, route, ride.fleet)); // すれ違う列車
     equip(ride, consist(train, ride.cars, (material) => material), original);
     renderer.setRenderTarget(post.color); // 初めて映ったときに止まらないように、描き方を先に用意する
     const ready = renderer.compileAsync(scene, camera);
@@ -1292,7 +1292,7 @@ function frame(now) {
   runAuto(dt);
   drive(dt);
   runDoors(dt);
-  const own = line === nambu, crossing = own ? way * town.nearestCrossing(way * position) : 1e6;
+  const own = line === nambu, crossing = own ? way * town.nearestCrossing(way * position) : way * line.nearestCrossing(way * position);
   const time = 36000 + clock, at = focus(), reach = sightNow();
   light.range(reach, view === "cab" ? 0.2 : view === "walk" ? 0.12 : THREE.MathUtils.clamp(roam.height * 0.01, 0.2, 20));
   others.update(position, time, dt, at.s);

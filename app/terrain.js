@@ -109,9 +109,10 @@ export class Terrain {
       }
       return out;
     };
-    const tracks = layout.tracks.map(path);
-    for (const n of Object.values(layout.rides).flatMap(({ up, down }) => [up, down])) even(tracks[n]);
-    const spot = ([x, y, z, ...rest]) => [x, this.lift(x, y, z), z, ...rest];
+    const level = new Set(layout.level); // 高さが、はじめから標高で書いてある線路（小田急線）
+    const tracks = layout.tracks.map((flat, n) => (level.has(n) ? flat : path(flat)));
+    for (const n of Object.values(layout.rides).flatMap(({ up, down }) => [up, down])) if (!level.has(n)) even(tracks[n]);
+    const spot = ([x, y, z, ...rest]) => [x, rest[2] === 1 ? y : this.lift(x, y, z), z, ...rest]; // 架線柱の6番目の値が 1 なら、高さは標高
     return {
       ...layout, tracks, tail: path(layout.tail), paths: layout.paths.map((p) => ({ ...p, pts: p.track === undefined ? path(p.pts) : tracks[p.track] })), // 運転できる線路を走る列車は、その線路の番号を持つ
       platforms: layout.platforms.map(([y, ...ring]) => {

@@ -1,8 +1,8 @@
-// 登戸駅の橋上駅舎と駅前広場、上をまたぐ小田急線のホーム。
+// 登戸駅の橋上駅舎と駅前広場、上をまたぐ小田急線のホームの大屋根。ホームそのものは rides.js の駅として作る。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=52";
-import { odakyuName } from "./marks.js?v=52";
+import { bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=53";
+import { odakyuName } from "./marks.js?v=53";
 
 const GROUND = -0.6, FLOOR = 6.4, FACE = -17.6; // FACE は広場に面した壁
 const CONCRETE = "#74736f", PANEL = "#dfe2e2", FIN = "#d3d8d8", WHITE = "#e9eceb", BRONZE = "#4b4441";
@@ -14,12 +14,12 @@ const along = (line, x) => {
   const [a, b] = [line[i - 1], line[i]];
   return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
 };
-// 小田急線の線路。北側から順に
+// 小田急線の線路。駅舎に近いほうから順に。lines.json の線路の位置を、この座標に直したもの
 const ODAKYU = [
-  [[-117, -88], [-82, -73], [-48, -64], [-18, -59], [11, -58], [47, -59], [90, -61]],
-  [[-120, -93], [-18, -75], [94, -67]],
-  [[-119, -99], [-18, -80], [94, -72]],
-  [[-117, -109], [-61, -98], [-16, -91], [31, -86], [94, -80]],
+  [[-101, -80.3], [-72, -69.9], [-43, -62.5], [-13, -58.8], [17, -58.3], [47, -58.6], [77, -59.9], [107, -61.6]],
+  [[-104, -89.6], [-74, -82.2], [-44, -78], [-14, -75.3], [15, -73], [45, -71.1], [75, -69.1], [105, -68.9]],
+  [[-101, -95.2], [-71, -87.4], [-42, -82.6], [-12, -79.4], [18, -76.8], [48, -74.5], [78, -73.7], [108, -72.5]],
+  [[-126, -111.1], [-96, -105.2], [-66, -99.6], [-37, -94.4], [-7, -89.9], [23, -86.7], [53, -84], [82, -80.5]],
 ];
 
 /** 縦に長いガラスが、張り出した縦の板で細かく区切られた壁。 */
@@ -223,22 +223,18 @@ export function* noborito(b, sign, plate, onRoad) {
   for (const [x, z] of [[-26, 12], [-26, -10], [-38, 24], [-55, 23], [-37, -22]]) if (!onRoad(x, z)) { b.box(x, GROUND, z, 0.16, 8.2, 0.16, "#5a4038"); b.box(x - 0.5, 7.5, z, 1.3, 0.14, 0.3, "#4a3a35"); }
 
   yield;
-  // ---- 小田急線のホーム。線路の間の床と、全体を覆う白い大屋根 ----
+  // ---- 小田急線のホームの全体を覆う、白い大屋根と両側の壁 ----
   const [north, a, c, south] = ODAKYU;
-  for (let x = -110; x < 90; x += 10) {
+  for (let x = -70; x < 90; x += 10) {
     const strip = (from, to, lift0, lift1, y0, y1, tint, options) => prism(b, [[x, along(from, x) + lift0], [x + 10, along(from, x + 10) + lift0], [x + 10, along(to, x + 10) + lift1], [x, along(to, x) + lift1]], y0, y1, tint, options);
-    if (x >= -80 && x < 60) strip(north, a, -1.65, 1.65, 9, 11.6, "#c4c2ba");
-    strip(c, south, -1.65, 1.65, 9, 11.6, "#c4c2ba");
-    if (x >= -70) {
-      strip(north, south, 3, -3, 17.4, 17.75, x % 20 ? "#e6eaea" : "#dfe4e4", { side: "#c5cbcb" });
-      for (const [line, off] of [[north, 2.7], [south, -2.7]]) {
-        const p = [x, along(line, x) + off], q = [x + 10, along(line, x + 10) + off], [s, e] = off > 0 ? [q, p] : [p, q];
-        for (const [f, t] of [[s, e], [e, s]]) panels(b, f, t, 9.4, 12.9, "#e3e6e5", 2.5, 1.2, "#bfc5c5");
-        glazing(b, s, e, 12.9, 16.6, 2.5);
-        bar(b, p, q, 0.3, 16.6, 17.4, WHITE);
-      }
-      for (const [f, t] of [[north, a], [c, south]]) if (f === c || (x >= -80 && x < 60)) b.box(x + 5, 11.6, (along(f, x + 5) + along(t, x + 5)) / 2, 0.4, 5.8, 0.4, "#8d9799");
+    strip(north, south, 3, -3, 17.4, 17.75, x % 20 ? "#e6eaea" : "#dfe4e4", { side: "#c5cbcb" });
+    for (const [line, off] of [[north, 2.7], [south, -2.7]]) {
+      const p = [x, along(line, x) + off], q = [x + 10, along(line, x + 10) + off], [s, e] = off > 0 ? [q, p] : [p, q];
+      for (const [f, t] of [[s, e], [e, s]]) panels(b, f, t, 9.4, 12.9, "#e3e6e5", 2.5, 1.2, "#bfc5c5");
+      glazing(b, s, e, 12.9, 16.6, 2.5);
+      bar(b, p, q, 0.3, 16.6, 17.4, WHITE);
     }
+    for (const [f, t] of [[north, a], [c, south]]) b.box(x + 5, 11.6, (along(f, x + 5) + along(t, x + 5)) / 2, 0.4, 5.8, 0.4, "#8d9799");
   }
 }
 

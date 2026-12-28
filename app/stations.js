@@ -1,15 +1,15 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=52";
-import { fujitsu, nakahara } from "./nakahara.js?v=52";
-import { noborito } from "./noborito.js?v=52";
-import { shukugawara } from "./shukugawara.js?v=52";
-import { kawasaki } from "./plaza.js?v=52";
-import { kashimada, shitte, yako } from "./houses.js?v=52";
-import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=52";
-import { BLOCK, EDGE } from "./blocks.js?v=52";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=52";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=52";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=53";
+import { fujitsu, nakahara } from "./nakahara.js?v=53";
+import { noborito } from "./noborito.js?v=53";
+import { shukugawara } from "./shukugawara.js?v=53";
+import { kawasaki } from "./plaza.js?v=53";
+import { kashimada, shitte, yako } from "./houses.js?v=53";
+import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=53";
+import { BLOCK, EDGE } from "./blocks.js?v=53";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=53";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=53";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -71,6 +71,17 @@ const vending = glowing(picture(256, 384, (g) => {
 }, false), 0.5);
 
 const departures = (number, line, way, first) => glowing(picture(...PIXELS, (g) => drawBoard(g, `${number}番線　${line}　${way}`, first, GOTHIC), false), 0.9);
+const STOP = 0.42; // 停止位置目標の対角の長さ (m)
+/** 停止位置目標。オレンジの縁のひし形に、白地と黒い両数。割合は、実物の写真から測った（白地は外形の 62%、数字の高さは 37%）。 */
+const stopMark = (cars) => Object.assign(glowing(picture(256, 256, (g) => {
+  for (const [half, tint] of [[126, "#e0701a"], [79, "#f6f4ee"]]) {
+    g.fillStyle = tint;
+    g.beginPath(); g.moveTo(128, 128 - half); g.lineTo(128 + half, 128); g.lineTo(128, 128 + half); g.lineTo(128 - half, 128); g.fill();
+  }
+  const text = String(cars), size = text.length > 1 ? 78 : 130; // 2桁は、白地に収まる大きさにする
+  g.fillStyle = "#17181a"; g.textAlign = "center"; g.font = `bold ${size}px Arial`;
+  g.fillText(text, 128, 128 + size * 0.358, 100);
+}, false), 0.6), { alphaTest: 0.5 });
 const plate = (text, { width = 512, height = 128, back = "#16344d", ink = "#fff", size = 70 } = {}) => glowing(picture(width, height, (g) => {
   g.fillStyle = back; g.fillRect(0, 0, width, height);
   g.fillStyle = ink; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `bold ${size}px ${GOTHIC}`;
@@ -422,9 +433,9 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       const over = (z) => edge(z) + inward * Math.min(1.9, wide(z) * 0.36);
       const list = way === "川崎方面" ? (station.name === "川崎" ? coming(lines.timetable, "立川") : coming(lines.ups, "川崎")) : coming(lines.timetable, "立川");
       const up = way === "川崎方面" && station.name !== "川崎"; // 川崎では、どの番線も立川方面へ折り返す
-      const { ways } = look ?? {}, to = ours ? 1 : -1;
-      const board = own(look ? departures(number, look.name, ways[to][0], lines.coming(station, to, minutes)) : departures(number, NAMBU.name, up ? way : station.i === 0 || station.name === "川崎" ? "立川方面" : "登戸・立川方面", list));
-      const sign = own(look ? numberSign(number, look, [[ways[to][0]], ways[to][1]]) : numberSign(number, NAMBU, toward(station.i, up)));
+      const { ways } = look ?? {}, beyond = spec[0] === "side", to = beyond ? spec[3] : ours ? 1 : -1; // beyond は、列車を走らせていない線路
+      const board = own(look ? departures(number, ways[to][2] ?? look.name, ways[to][0], beyond ? [] : lines.coming(station, to, minutes)) : departures(number, NAMBU.name, up ? way : station.i === 0 || station.name === "川崎" ? "立川方面" : "登戸・立川方面", list));
+      const sign = own(look ? numberSign(number, { ...look, name: ways[to][2] ?? look.name }, [[ways[to][0]], ways[to][1]]) : numberSign(number, NAMBU, toward(station.i, up)));
       const names = [own(stationSign(station.name, before, next, "right", look)), own(stationSign(station.name, next, before, "left", look))];
       const taken = [];
       for (const at of [-34, 26]) nearby(at, taken, (z) => {
@@ -451,11 +462,30 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         put(out < 0 ? names[0] : names[1], SIGN.width, SIGN.height, x + out * 0.065, y, z, out < 0 ? "x-" : "x+");
         put(out < 0 ? names[1] : names[0], SIGN.width, SIGN.height, x - out * 0.065, y, z, out < 0 ? "x+" : "x-");
       }
-      if (ours || spec[0] === "down") { // 停止位置目標
-        const z = ours ? cars * 10 + 0.4 : station.down - cars * 10 - 0.4, x = edge(z) + inward * 0.55;
-        b.box(x, TOP, z, 0.08, 1.7, 0.08, "#d8dbdb");
-        b.box(x, TOP + 1.4, z, 0.5, 0.5, 0.06, "#f0c400");
-        put(own(plate(String(cars), { width: 128, back: "#f0c400", ink: "#16181a", size: 100 })), 0.46, 0.46, x, TOP + 1.65, z + (ours ? -0.04 : 0.04), ours ? "z-" : "z+");
+      if (ours || spec[0] === "down") { // 停止位置目標。ホームの上に吊るし、線路の反対側にも低い杭で立てる
+        const z = ours ? cars * 10 + 0.4 : station.down - cars * 10 - 0.4, x = edge(z) + inward * 0.55, back = ours ? 0.03 : -0.03;
+        const face = own(stopMark(cars)), half = STOP / 2;
+        const show = (x, y, tint) => {
+          const [e, f, g, h] = [[x + half, y, z], [x, y + half, z], [x - half, y, z], [x, y - half, z]];
+          b.face("plain", ours ? [e, f, g, e, g, h] : [e, g, f, e, h, g], [0, 0, ours ? 1 : -1], null, tint); // 裏
+          put(face, STOP, STOP, x, y, z - back * 0.2, ours ? "z-" : "z+");
+        };
+        const y = TOP + 2.5;
+        show(x, y, "#c8661c");
+        if (!suspend([[x, z + back]], y + half * 0.6)) { // 屋根が無ければ、柱から腕を出して吊るす
+          const pole = x + inward * 1.1;
+          b.box(pole, TOP, z + back, 0.09, 3.4, 0.09, "#8a8f8e");
+          b.box((x + pole) / 2, TOP + 3.3, z + back, Math.abs(pole - x) + 0.08, 0.07, 0.07, "#8a8f8e");
+          b.box(x, y + half * 0.6, z + back, 0.07, 0.75, 0.05, "#a86a2c");
+        }
+        const s = middle + z, mine = ours ? 0 : lines.downAt(s), out = Math.sign(mine - edge(z)) || -inward;
+        const beside = [0, lines.downAt(s), ...lines.extras.map((e) => lines.extraAt(e, s))].filter((d) => d !== null && (d - mine) * out > 1).map((d) => (d - mine) * out);
+        const far = Math.min(level > 2 ? 1.78 : 1.95, ...beside.map((d) => d / 2)), at = mine + out * far, { left, right } = lines.bounds(s);
+        const inPlatform = station.platforms.some((q) => z > q.from - 0.5 && z < q.to + 0.5 && at < lines.edge(q.left, s) + 0.3 && at > lines.edge(q.right, s) - 0.3);
+        if (far > 1.7 && !inPlatform && at < left - 0.3 && at > right + 0.3) { // 隣の線路やホームとの間に、立てる余地のある所だけ
+          show(at, 0.42, "#a8501c");
+          b.box(at, -0.6, z + back, 0.085, 0.95, 0.04, "#6b4a35");
+        }
       }
     });
   });

@@ -2,12 +2,12 @@
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { Builder } from "./scenery.js?v=52";
-import { E233 } from "./e233.js?v=52";
-import { Journey } from "./motion.js?v=52";
-import { DEEP } from "./water.js?v=52";
-import { SIGHT } from "./light.js?v=52";
-import { Junctions } from "./turnouts.js?v=52";
+import { Builder } from "./scenery.js?v=53";
+import { E233 } from "./e233.js?v=53";
+import { Journey } from "./motion.js?v=53";
+import { DEEP } from "./water.js?v=53";
+import { SIGHT } from "./light.js?v=53";
+import { Junctions } from "./turnouts.js?v=53";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
@@ -55,6 +55,22 @@ function beds(tracks) {
     const reach = (g) => (g < FAR ? Math.max(HALF, g / 2 + 0.03) : HALF);
     return [reach(left), -reach(right)];
   };
+}
+
+/** 砂利のない高架の線路。コンクリートの路盤に、短いまくらぎを直に並べる。start は、まくらぎの間隔をそろえるための、折れ線の始まりの位置。 */
+function slabTrack(b, pts, start, under) {
+  const PITCH = 0.625;
+  along(b, pts, 1.3, -1.3, -0.25, 0.035 - under, "#a3a39d");
+  let run = start;
+  for (let i = 1; i < pts.length; i++) {
+    const [p, q] = [pts[i - 1], pts[i]], l = Math.hypot(q[0] - p[0], q[2] - p[2]), u = [(q[0] - p[0]) / l, (q[2] - p[2]) / l];
+    if (l < 0.01) continue;
+    for (let s = Math.ceil(run / PITCH) * PITCH; s < run + l; s += PITCH) {
+      const at = (d) => [p[0] + u[0] * (s - run) + u[1] * d, p[1] + ((q[1] - p[1]) * (s - run)) / l, p[2] + u[1] * (s - run) - u[0] * d];
+      along(b, [at(1), at(-1)], 0.12, -0.12, -0.23, 0.062 - under, "#c1c0b8");
+    }
+    run += l;
+  }
 }
 
 /** 折れ線から side だけ横へ離して壁を立てられる区間。隣の線路にかかる所は除く。 */
@@ -128,7 +144,7 @@ function gates(b, { pts, stops }, y, inside) {
 // ---------- 車両 ----------
 // [車体, 窓の下の帯, 上の帯, 1両の長さ, 扉の数]
 const LOOKS = {
-  blueband: ["#eceeee", "#3f78b5", "#3f78b5", 20, 4], greenband: ["#e6e9e8", "#3d9a70", "#3d9a70", 20, 4], amber: ["#e6e8e6", "#dd9b3a", "#dd9b3a", 20, 4],
+  blueband: ["#d5dada", "#4a76b8", "", 20, 4], greenband: ["#e6e9e8", "#3d9a70", "#3d9a70", 20, 4], amber: ["#e6e8e6", "#dd9b3a", "#dd9b3a", 20, 4],
   rose: ["#d9dddd", "#c2566a", "#c2566a", 20, 4], aqua: ["#e8ecee", "#58a9bd", "#58a9bd", 20, 4], express: ["#f2f3f2", "#4a6480", "", 25, 2],
   navy: ["#d5dada", "#35507c", "#d8cfae", 20, 4], sky: ["#d5dada", "#56aecb", "#56aecb", 20, 4], citrus: ["#d5dada", "#dd8f45", "#5d9a5c", 20, 4],
   crimson: ["#b8393b", "#e9e7e0", "", 18, 3], freight: ["#5a7290", "", "", 20, 0],
@@ -203,7 +219,7 @@ function shell(length, nose) {
 export class Rails {
   constructor(...parts) { this.steps = this.#build(...parts); }
   /** 作るのに時間がかかるので、区切りごとに中断できるようにする。steps を最後まで進めてから使う。 */
-  *#build(world, { tracks, paths, platforms, poles, portals }, clear, water, terrain, hasRoad) {
+  *#build(world, { tracks, paths, platforms, poles, portals, level }, clear, water, terrain, hasRoad) {
     const floor = (x, z) => GROUND + terrain.at(x, z);
     this.cells = new Map();
     const cell = (x, z) => {
@@ -211,6 +227,7 @@ export class Rails {
       if (!this.cells.has(key)) this.cells.set(key, { x: (Math.floor(x / CELL) + 0.5) * CELL, z: (Math.floor(z / CELL) + 0.5) * CELL, b: new Builder() });
       return this.cells.get(key).b;
     };
+    const slabs = new Set(level); // 高架に砂利のない線路（小田急線）。南武線の高架は、武蔵中原駅の写真のとおり砂利を敷く
     const junctions = new Junctions(tracks), bed = beds(junctions.tracks), layouts = [];
     yield;
     for (const n of tracks.keys()) { layouts.push(junctions.lay(n)); yield; }
@@ -220,7 +237,8 @@ export class Rails {
       for (let i = 0; i < all.length - 1; i += 6) {
         yield;
         const pts = all.slice(i, i + 7), b = cell(pts[0][0], pts[0][2]), high = Math.max(...pts.map((p) => p[1] - terrain.at(p[0], p[2])));
-        along(b, pts, 1.35, -1.35, -0.2 - under, 0, "#ffffff", { skin: "sleepers", size: 2.5, run: points[i].t });
+        if (high > 3 && slabs.has(n)) slabTrack(b, pts, points[i].t, under);
+        else along(b, pts, 1.35, -1.35, -0.2 - under, 0, "#ffffff", { skin: "sleepers", size: 2.5, run: points[i].t });
         for (const k of [0, 1]) {
           const [right, left] = [0, 1].map((e) => points.slice(i, i + 7).map(({ heads }) => heads[k]?.[e] ?? null));
           along(b, pts, left, right, -0.17, 0.155, "#5a4438");
@@ -349,10 +367,10 @@ export class Rails {
     this.dummy.rotation.order = "YXZ";
   }
 
-  /** 車両のモデル model を読み込んだら呼ぶ。route は、列車がどちらへ向かうかを知るために使う。e235 は、横須賀線の E235系のモデルか。 */
-  dress(model, route, e235) {
+  /** 車両のモデル model を読み込んだら呼ぶ。route は、列車がどちらへ向かうかを知るために使う。kind は、モデルの種類 (e233.js の LIVERIES の model)。 */
+  dress(model, route, kind) {
     this.e233 ??= new E233(this.world, this.paths, route);
-    return this.e233.add(model, e235);
+    return this.e233.add(model, kind);
   }
 
   /** (x, z) は自分の位置、sight は見える距離 (m)。own は、自分が走っているので列車を出さない経路。 */

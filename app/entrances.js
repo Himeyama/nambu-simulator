@@ -1,9 +1,9 @@
 // 駅の入口。地上の駅舎の開口と改札、橋上駅舎や高架駅の出入口、駅名の看板。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。形は駅前から見た姿をもとにし、寸法は推定。
 import * as THREE from "three";
-import { STEEL, flight } from "./plaza.js?v=52";
-import { wickets } from "./wickets.js?v=52";
-import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=52";
+import { STEEL, flight } from "./plaza.js?v=53";
+import { wickets } from "./wickets.js?v=53";
+import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=53";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08, CEIL = GROUND + 3.1;
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', GLASS = "#4c5d67", LIGHT = "#f3f1ea";
@@ -57,7 +57,7 @@ export function nameplate(hang, name, x, y, z, out, width = 6) {
 
 /**
  * 地上の駅舎。open は入口の開口の範囲、gate はホームへ上がる階段の範囲（どちらも駅の中心からの距離）。
- * end があれば、改札を抜けて進む向き（＋z）へ上がり、ホームの端に着く。wall なら、奥の壁の入口から盛土の上のホームへ向かう。
+ * way が flat なら、改札の奥に階段を作らない（跨線橋でホームへ渡る駅）。end があれば、改札を抜けて進む向き（＋z）へ上がり、ホームの端に着く。wall なら、奥の壁の入口から盛土の上のホームへ向かう。
  */
 export function groundHouse(b, hang, name, h) {
   const [a, c] = h.s, [d0, d1] = h.d, out = Math.sign(d0 + d1), front = out > 0 ? d1 : d0, D = d1 - d0, roof = GROUND + h.h, [o0, o1] = h.open;
@@ -118,7 +118,7 @@ export function groundHouse(b, hang, name, h) {
     if (h.way === "wall") portal(b, hang, { x: at(D - 0.2), z: m, out, y: FLOOR, w: g1 - g0, h: 2.5, depth: 0.5 });
     else {
       wickets(b, { along: "x", from: at(line - 1.4), dir: -out, across: [g0, g1], y: FLOOR, guide: m });
-      flight(b, [at(D - 3.1), m], [at(D - 0.1), m], g1 - g0 - 0.2, FLOOR, TOP);
+      if (h.way !== "flat") flight(b, [at(D - 3.1), m], [at(D - 0.1), m], g1 - g0 - 0.2, FLOOR, TOP);
     }
     // 改札の脇の壁
     const back = h.way === "wall" ? D - 0.15 : line;
