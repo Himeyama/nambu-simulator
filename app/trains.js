@@ -1,12 +1,12 @@
 // 南武線のほかの列車。すれ違う向きは時刻表どおりに走り、自分と同じ向きは、前を1本走る。
 import * as THREE from "three";
-import { doorways } from "./gates.js?v=47";
-import { Journey } from "./motion.js?v=47";
+import { doorways } from "./gates.js?v=48";
+import { Journey } from "./motion.js?v=48";
 
 const HALF = 60;
 const SHOWN = 950;
 const LEAD = 210; // 前の列車が、自分より先に出た秒数
-const WAITING = { station: "宿河原", d: [6.5, 9] }; // 回送列車を停めておく駅と、線路の横位置の範囲。上り線の多摩川側にある待機線
+const WAITING = { station: "宿河原", shift: -46, d: [10.5, 14] }; // 回送列車を停めておく駅と、駅の中心からのずれ (m)、線路の横位置の範囲。いちばん多摩川寄りの待機線
 const CLOSE = 1500; // 前の列車にこれより近づいたら、前の列車を先へ進ませる (m)
 const tilt = new THREE.Euler(0, 0, 0, "YXZ"), turn = new THREE.Quaternion(), front = new THREE.Vector3(), rear = new THREE.Vector3();
 
@@ -133,16 +133,16 @@ export class Traffic {
   }
   /** 待機線に、回送列車を1本停めておく。動かないので、踏切や信号には関わらない。 */
   #wait(model, original) {
-    const { middle } = this.lines.stations.find((t) => t.name === WAITING.station), [low, high] = WAITING.d;
-    const track = this.lines.sidings.find((e) => [-HALF, 0, HALF].every((x) => { const d = this.lines.extraAt(e, middle + x); return d > low && d < high; }));
+    const center = this.lines.stations.find((t) => t.name === WAITING.station).middle + WAITING.shift, [low, high] = WAITING.d;
+    const track = this.lines.sidings.find((e) => [-HALF, 0, HALF].every((x) => { const d = this.lines.extraAt(e, center + x); return d > low && d < high; }));
     if (!track) return;
     const f = new Formation(model);
-    f.place(this.route, middle, (s) => this.lines.extraAt(track, s));
+    f.place(this.route, center, (s) => this.lines.extraAt(track, s));
     f.face(1);
     f.open(1, 0);
     if (original) f.show(destination(original, "回送"));
     this.world.add(f.root);
-    this.waiting = { root: f.root, s: middle };
+    this.waiting = { root: f.root, s: center };
   }
 
   /** 自分は way の向きに、stations（進む順の停車駅）へ停まりながら走る。前の列車を、駅 index を LEAD 秒前に出たことにして走らせる。 */

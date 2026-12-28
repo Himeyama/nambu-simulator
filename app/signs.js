@@ -1,6 +1,6 @@
 // 線路の左に立つ制限速度の標識。上り線と下り線の、それぞれの向きに立てる。各駅を出た先と、駅間が長い所では約 900 m ごとに置く。
 import * as THREE from "three";
-import { beside } from "./clear.js?v=47";
+import { beside } from "./clear.js?v=48";
 
 const SIDE = 2.5; // 線路の中心からの横位置（左が正）
 const SIZE = 0.9; // 板の一辺 (m)
