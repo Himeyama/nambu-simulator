@@ -235,16 +235,19 @@ class Shape:
 
 
 # ---------- 前面 ----------
-LEAN = np.array([(0.9, 9.725), (1.02, 9.755), (1.15, 9.795), (1.3, 9.812), (1.6, 9.815), (2.0, 9.803), (2.6, 9.76), (3.2, 9.70), (3.45, 9.668), (3.7, 9.625)])
+# 真横から撮った写真（Commons の Series E235-1000 F-01+J-01 in Tsudanuma Station 04）で測った、横から見た前面の線 (高さ, z)。
+# ほぼ垂直で、裾の 0.3 m だけが内側へ絞られる
+LEAN = np.array([(0.9, 9.63), (0.965, 9.66), (1.25, 9.79), (1.3, 9.80), (3.7, 9.79)])
+SIDE = 9.41  # 側面の青が始まる所。前の縁まで約 0.39 m
 
 
 def nose(x, y):
-    """額縁の、いちばん前の面の z。上ほどわずかに後ろへ傾き、左右もゆるく丸い。"""
+    """額縁の、いちばん前の面の z。横から見るとほぼ垂直で、左右はごくゆるく丸い。"""
     y = np.asarray(y, float)
     fine = np.linspace(0.9, 3.7, 113)
     z = np.interp(fine, *LEAN.T)
-    z = np.convolve(np.pad(z, 6, "edge"), np.ones(13) / 13, "valid")
-    return np.interp(y, fine, z) - 0.055 * (np.asarray(x, float) / 1.4) ** 2
+    z = np.convolve(np.pad(z, 2, "edge"), np.ones(5) / 5, "valid")
+    return np.interp(y, fine, z) - 0.035 * (np.asarray(x, float) / 1.4) ** 2
 
 
 def outline(half, top, bottom, upper, lower, notch=0.0):
@@ -282,19 +285,20 @@ def face(shape):
         p = outline(*size, notch)
         return np.column_stack([p, nose(*p.T) - back])
 
-    # 額縁：側面から丸く回り込んで前を向き、内側へ落ち込む
-    sizes = np.array([(1.478, 3.655, 0.965, 0.36, 0.25), (1.36, 3.578, 1.06, 0.30, 0.23)])
+    # 額縁：側面から直角に折れて前を向き、内側へ落ち込む。角の丸みは 2 cm だけ
+    sizes = np.array([(1.478, 3.655, 0.965, 0.36, 0.25), (1.458, 3.637, 0.98, 0.345, 0.24)])
     first = outline(1.478, 3.655, 0.965, 0.36, 0.1, 0.1)  # 車体につながる所は、裾の角が立っている
-    rings = [np.column_stack([first, np.full(len(first), z)]) for z in (FACE, FACE + 0.12)]
+    rings = [np.column_stack([first, np.full(len(first), z)]) for z in (SIDE, SIDE + 0.12)]
     for t in np.linspace(0, np.pi / 2, 7):
-        rings.append(ring(sizes[0] + (sizes[1] - sizes[0]) * (1 - np.cos(t)), 0.12 * (1 - np.sin(t)), 0.1 * (1 - 0.45 * (1 - np.cos(t)))))
+        rings.append(ring(sizes[0] + (sizes[1] - sizes[0]) * (1 - np.cos(t)), 0.02 * (1 - np.sin(t)), 0.1 * (1 - 0.08 * (1 - np.cos(t)))))
     rim = (1.356, 3.574, 1.215, 0.285, 0.27)
     rings.append(ring(rim, 0))
     shape.grid("front_frame", rings, outward, loop=True)
     shape.grid("front_frame", [ring(rim, 0), ring(OPENING, 0.04)], lambda p: np.array([0, 0, 1.0]) + 0 * p, loop=True)
     shape.grid("front_frame", [ring(OPENING, 0.04), ring(OPENING, 0.047)], lambda p: np.array([0, 2.3, 9.7]) - p, loop=True)
+    shape.grid("stainless", [np.column_stack([first, np.full(len(first), z)]) for z in (FACE - 0.002, SIDE)], outward, loop=True)  # 青の手前は、車体の地の色
     small = outline(1.33, 3.5, 1.1, 0.3, 0.2)
-    shape.grid("front_frame", [rings[0], np.column_stack([small, np.full(len(small), FACE)])], lambda p: np.array([0, 0, -1.0]) + 0 * p, loop=True)
+    shape.grid("front_frame", [np.column_stack([first, np.full(len(first), FACE - 0.002)]), np.column_stack([small, np.full(len(small), FACE)])], lambda p: np.array([0, 0, -1.0]) + 0 * p, loop=True)
 
     hood = outline(1.32, 3.49, 1.3, 0.28, 0.2)  # 窓から額縁の裏の青が見えないように、内側を運転室の色で覆う
     shape.grid("cab", [np.column_stack([hood, np.full(len(hood), FACE - 0.01)]), ring(OPENING, 0.0465)], lambda p: np.array([0, 2.3, 9.5]) - p, loop=True)
@@ -368,7 +372,7 @@ def skirt(shape):
 def crew_window(shape):
     """乗務員室の2枚の側窓を、黒い縁でつないで1枚の大きな窓に見せる。"""
     skin = np.array([(1.97, 1.47), (2.5, 1.458), (2.91, 1.448), (3.09, 1.444)])
-    z0, z1, y0, y1, r = 8.545, 9.255, 2.462, 2.975, 0.05
+    z0, z1, y0, y1, r = 8.49, 9.29, 2.39, 3.03, 0.1
     outer = [(cz + r * np.cos(t), cy + r * np.sin(t)) for cz, cy, at in ((z1 - r, y1 - r, 0), (z0 + r, y1 - r, 1), (z0 + r, y0 + r, 2), (z1 - r, y0 + r, 3)) for t in (at + np.linspace(0, 1, 5)) * np.pi / 2]
     holes = [[(a, 2.507), (b, 2.507), (b, 2.932), (a, 2.932)] for a, b in ((8.588, 8.874), (8.926, 9.212))]
     loops = [outer, *holes]

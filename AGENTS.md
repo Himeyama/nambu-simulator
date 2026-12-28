@@ -20,10 +20,19 @@ uv run --no-project --with numpy --with scipy --with pillow --with shapely --wit
 uv run --no-project --with numpy python -I -X utf8 scripts/build_rides.py 整える前のlines.json app/data/lines.json
 ```
 
-横須賀線の E235系 `e235-yokosuka.glb` は、南武線の車両から作る。`e233-nambu-6cars.glb` を変えたら作り直す。
+横須賀線の E235系 `e235-yokosuka.glb` は、南武線の車両から作る。`e233-nambu-6cars.glb` を変えたら作り直し、`app/rides.js` の `?v=` を上げる。前面の形は、真横から撮った写真で測った値（`LEAN`）から決めている。
 
 ```powershell
 blender -b --factory-startup -P scripts/build_e235.py -- e233-nambu-6cars.glb e235-yokosuka.glb
+```
+
+## 自動車
+
+走る車と駐車中の車は、[mint.gg](https://mint.gg/free-3d-models/category/cars) の CC0 のモデル8点から作る。形と材質は `app/fleet.js` が読む。寸法・塗り分け・ナンバープレートは `scripts/pack_cars.py` の `CARS` にある。作り直したら、`app/fleet.js` の `VERSION` を上げる。
+
+```powershell
+blender -b --factory-startup -P scripts/slim_cars.py -- 元のGLBのフォルダー 軽くした車のフォルダー
+uv run --no-project --with numpy --with scipy --with pillow python -I -X utf8 scripts/pack_cars.py 軽くした車のフォルダー app
 ```
 
 ## 空と表面の写真

@@ -1,10 +1,10 @@
 // 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）と横須賀線（新川崎〜武蔵小杉）。
 // 線路は scripts/build_rides.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
-import { Gates } from "./gates.js?v=51";
-import { Lines } from "./lines.js?v=51";
-import { Route } from "./route.js?v=51";
-import { Signals } from "./signals.js?v=51";
-import { Signs } from "./signs.js?v=51";
+import { Gates } from "./gates.js?v=52";
+import { Lines } from "./lines.js?v=52";
+import { Route } from "./route.js?v=52";
+import { Signals } from "./signals.js?v=52";
+import { Signs } from "./signs.js?v=52";
 
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], fence = (n) => ["within", "down", n]; // fence は、線路に面していない側の、下り線からの横位置
@@ -42,7 +42,7 @@ const SPECS = {
     ],
   },
   yokosuka: {
-    name: "横須賀線", model: "e235-yokosuka.glb", cars: 11, limit: 110, code: "横須", paths: { 1: 12, [-1]: 13 },
+    name: "横須賀線", model: "e235-yokosuka.glb?v=2", cars: 11, limit: 110, code: "横須", paths: { 1: 12, [-1]: 13 },
     kind: "普通", bound: { 1: "千葉", [-1]: "逗子" }, bands: ["#1f4e9c", "#efe3bd", "#1f4e9c"],
     motors: [2, 3, 6, 7, 9, 10], pantographs: [3, 7, 10],
     look: {

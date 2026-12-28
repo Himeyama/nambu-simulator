@@ -1,10 +1,12 @@
 // 木と、駐車場に止めてある車。位置は航空写真から拾ったもの (scripts/find_trees_cars.py)、形はここで作る。
 import * as THREE from "three";
-import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
-import { detail } from "./surface.js?v=51";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { Rows, pickCar } from "./fleet.js?v=52";
+import { detail } from "./surface.js?v=52";
 
 const GROUND = -0.6;
 const SECTION = 200; // まとめて描く区画の大きさ (m)
+const PARKED = 560; // 駐車中の車を描く距離 (m)
 const CLOSE = 280; // これより遠い木は簡単な形にする
 
 function seeded(seed) {
@@ -97,57 +99,8 @@ const trunk = () => {
 };
 export const GREENS = ["#5f7a3c", "#4e6d36", "#6f8344", "#46643a", "#7a8648", "#577345"];
 
-// ---------- 車 ----------
-/** 断面を長さ方向につないだ箱。sections: [z, 下端, 上端, 下の半幅, 上の半幅] */
-function loft(sections) {
-  const position = [], quad = (a, b, c, d) => position.push(...a, ...b, ...c, ...a, ...c, ...d);
-  const ring = ([z, low, high, wide, narrow]) => [[-wide, low, z], [wide, low, z], [wide, low + (high - low) * 0.62, z], [narrow, high, z], [-narrow, high, z], [-wide, low + (high - low) * 0.62, z]];
-  const rings = sections.map(ring);
-  for (let i = 1; i < rings.length; i++) for (let k = 0; k < 6; k++) quad(rings[i - 1][k], rings[i - 1][(k + 1) % 6], rings[i][(k + 1) % 6], rings[i][k]);
-  const cap = (r, flip) => { for (let k = 1; k < 5; k++) position.push(...r[0], ...r[flip ? k : k + 1], ...r[flip ? k + 1 : k]); };
-  cap(rings[0], false);
-  cap(rings.at(-1), true);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  return toCreasedNormals(g, 0.6);
-}
-const block = (w, h, d, x, y, z, value) => tint(plainOf(new THREE.BoxGeometry(w, h, d).translate(x, y, z)), value);
-
-// [長さ, 幅, 高さ, ボンネットの長さ, 窓下の高さ, 後ろの傾き]
-const TYPES = [
-  [3.4, 1.48, 1.72, 0.62, 0.98, 0.12], // 軽ワゴン
-  [4.05, 1.7, 1.5, 0.95, 0.95, 0.4], // 小型車
-  [4.7, 1.76, 1.68, 1.05, 1.0, 0.25], // ミニバン・セダン
-  [5.6, 1.86, 2.3, 0.45, 1.15, 0], // 小型トラック
-];
-function car([length, width, height, hood, belt, rake], type) {
-  const half = length / 2, w = width / 2, paint = [], trim = [];
-  const front = half - hood, back = type === 3 ? half - 1.75 : -half + 0.1;
-  paint.push(loft([
-    [-half, 0.42, belt - 0.12, w * 0.9, w * 0.84], [-half + 0.12, 0.24, belt, w, w * 0.94], [front, 0.24, belt, w, w * 0.94],
-    [half - 0.22, 0.24, belt - 0.16, w * 0.98, w * 0.86], [half, 0.36, belt - 0.32, w * 0.86, w * 0.78],
-  ]));
-  // 窓まわりは暗いガラス、屋根は車体色
-  const roof = height - 0.07, top = w * 0.8;
-  trim.push(tint(loft([[back, belt - 0.05, belt, w * 0.93, w * 0.93], [back + rake + 0.02, belt - 0.05, roof, w * 0.93, top], [front - (type === 3 ? 0.35 : 0.72), belt - 0.05, roof, w * 0.93, top], [front, belt - 0.05, belt, w * 0.93, w * 0.93]]), "#10161a"));
-  paint.push(loft([[back + rake, roof - 0.02, roof + 0.02, top, top * 0.95], [back + rake + 0.2, roof - 0.02, height, top, top * 0.9], [front - 0.85, roof - 0.02, height, top, top * 0.9], [front - (type === 3 ? 0.36 : 0.7), roof - 0.02, roof + 0.02, top, top * 0.95]]));
-  if (type === 3) trim.push(block(width * 1.02, height - 0.75, length - 1.95, 0, 0.75 + (height - 0.6) / 2, -0.95, "#d9dcdc"));
-  for (const x of [-1, 1]) {
-    for (const z of [half - 0.72, -half + 0.7]) {
-      trim.push(tint(plainOf(new THREE.CylinderGeometry(0.31, 0.31, 0.2, 14).rotateZ(Math.PI / 2).translate(x * (w - 0.08), 0.31, z)), "#17181a"));
-      trim.push(tint(plainOf(new THREE.CylinderGeometry(0.19, 0.19, 0.03, 10).rotateZ(Math.PI / 2).translate(x * (w + 0.025), 0.31, z)), "#a9adb0"));
-    }
-    trim.push(block(0.34, 0.14, 0.05, x * w * 0.62, belt - 0.36, half - 0.03, "#e9eef0"));
-    trim.push(block(0.16, 0.3, 0.05, x * w * 0.76, belt - 0.24, -half - 0.005, "#a01712"));
-    trim.push(block(0.2, 0.13, 0.12, x * (w + 0.08), belt + 0.08, front - 0.25, "#1d2023"));
-  }
-  trim.push(block(0.36, 0.17, 0.03, 0, 0.52, half + 0.005, "#e8e9e2"), block(0.36, 0.17, 0.03, 0, 0.62, -half - 0.012, "#e8e9e2"), block(width * 0.94, 0.1, 0.06, 0, 0.36, half - 0.01, "#202327"));
-  const strip = (g) => { g.deleteAttribute("uv"); return g; };
-  return { paint: mergeGeometries(paint.map(strip)), trim: mergeGeometries(trim.map(strip)) };
-}
-
 export class Props {
-  constructor(world, { trees, cars }, terrain) {
+  constructor(world, { trees, cars }, terrain, fleet) {
     this.sections = new Map();
     const bark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
     const leaf = detail(new THREE.MeshStandardMaterial({ map: leafTexture(), vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85 }), "leaf", {
@@ -160,13 +113,9 @@ export class Props {
       shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
     };
     const far = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-    const paint = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.25 });
-    const trim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28 });
-    this.materials = [bark, leaf, far, paint, trim];
-    Object.assign(this, { paint, trim }); // 走る車（cars.js）と共通の材質
+    this.materials = [bark, leaf, far, fleet.material];
     this.shapes = {
       trunk: trunk(), leaves: [foliage(1, 110), foliage(2, 110), foliage(3, 110)], lump: lump(1),
-      cars: TYPES.map(car),
     };
 
     const rng = seeded(9), dummy = new THREE.Object3D(), color = new THREE.Color();
@@ -182,9 +131,9 @@ export class Props {
     const section = (key) => {
       if (!this.sections.has(key)) {
         const [i, j] = key.split(",").map(Number);
-        const holder = { x: (i + 0.5) * SECTION, z: (j + 0.5) * SECTION, near: new THREE.Group(), far: new THREE.Group(), both: new THREE.Group() };
+        const holder = { x: (i + 0.5) * SECTION, z: (j + 0.5) * SECTION, near: new THREE.Group(), far: new THREE.Group() };
         this.sections.set(key, holder);
-        world.add(holder.near, holder.far, holder.both);
+        world.add(holder.near, holder.far);
       }
       return this.sections.get(key);
     };
@@ -220,34 +169,38 @@ export class Props {
       });
       put(holder.far, this.shapes.lump, far, kinds.flat());
     }
-    for (const [key, list] of group(cars)) {
-      const holder = section(key), kinds = [[], [], [], []];
-      for (const [x, z, turn, type, rgb] of list) {
-        dummy.position.set(x / 10, GROUND + terrain.at(x / 10, z / 10), z / 10);
-        dummy.rotation.set(0, turn / 1000, 0);
-        dummy.scale.setScalar(1);
-        dummy.updateMatrix();
-        // 写真の色はかすんでいるので、白・黒・銀へはっきり寄せる
-        color.set(rgb);
-        const light = (color.r + color.g + color.b) / 3;
-        color.lerp(new THREE.Color(light, light, light), 0.35).multiplyScalar(light > 0.3 ? 1.35 : light < 0.08 ? 0.45 : 0.9);
-        kinds[type].push({ matrix: dummy.matrix.clone(), color: color.clone() });
-      }
-      kinds.forEach((places, k) => {
-        if (!places.length) return;
-        put(holder.both, this.shapes.cars[k].paint, paint, places);
-        put(holder.both, this.shapes.cars[k].trim, trim, places.map(({ matrix }) => ({ matrix })), false);
-      });
-    }
+    // 駐車中の車。まわりの分だけを並べる
+    this.rows = new Rows(world, fleet, [24, 160, 420]);
+    this.parked = cars.map(([x, z, turn, type, rgb]) => {
+      const { kind, work } = pickCar(fleet, type, rng(), false);
+      dummy.position.set(x / 10, GROUND + terrain.at(x / 10, z / 10), z / 10);
+      dummy.rotation.set(0, turn / 1000, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      // 写真の色はかすんでいるので、白・黒・銀へはっきり寄せる
+      color.set(rgb);
+      const light = (color.r + color.g + color.b) / 3;
+      color.lerp(new THREE.Color(light, light, light), 0.35).multiplyScalar(light > 0.3 ? 1.35 : light < 0.08 ? 0.45 : 0.9);
+      if (work) color.setScalar(light > 0.12 ? 0.86 : 0.5);
+      return { x: x / 10, z: z / 10, kind, matrix: dummy.matrix.clone(), color: new THREE.Color(...color.toArray().map((v) => Math.min(v, 0.78))) };
+    });
   }
 
-  /** 線路上の点 (x, z) からの距離で、細かい形と簡単な形を切り替える。 */
-  update({ x, z }, reach) {
+  /** 点 (x, z) からの距離で、木の細かい形と簡単な形を切り替える。here は見ている所で、車はここからの距離で並べる。 */
+  update({ x, z }, reach, here) {
+    if (!this.last || Math.hypot(this.last.x - here.x, this.last.z - here.z) > 8) {
+      this.last = { x: here.x, z: here.z };
+      this.rows.clear();
+      for (const car of this.parked) {
+        const away = Math.hypot(car.x - here.x, car.z - here.z);
+        if (away < PARKED) this.rows.add(car.kind, car.matrix, car.color, away);
+      }
+      this.rows.done();
+    }
     for (const s of this.sections.values()) {
       const d = Math.hypot(s.x - x, s.z - z);
       s.near.visible = d < CLOSE;
       s.far.visible = d >= CLOSE && d < reach;
-      s.both.visible = d < 520;
     }
   }
 }

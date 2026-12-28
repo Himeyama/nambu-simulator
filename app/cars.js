@@ -2,13 +2,13 @@
 // 左側通行で、前の車との間を空け、赤信号と閉まった踏切の手前で止まる。自分の電車の近くだけを動かす。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { Rows, pickCar } from "./fleet.js?v=52";
 
 const GROUND = -0.6;
 const NEAR = 430, FAR = 520; // この距離に入った道に車を置き、離れたら片づける (m)
 const MOST = 260; // 同時に走る台数の上限
 const LIGHTS = 620; // 信号機を描く距離
 const SOON = 12; // 踏切の停止位置が道の始まりからこれより近いと、入ってからでは止まりきれない (m)
-const LENGTHS = [3.4, 4.05, 4.7, 5.6];
 // 主な道が青・黄・全赤、交わる道が青・黄・全赤の秒数
 const CYCLE = [26, 3, 3, 18, 3, 3], WALK = [34, 3, 3, 12, 0, 3];
 const PAINTS = ["#e9ebeb", "#e9ebeb", "#d9dcdd", "#17191b", "#17191b", "#8f9598", "#8f9598", "#5b6166", "#27406b", "#8c2a28", "#6d5a48", "#4a6a5c"];
@@ -28,8 +28,8 @@ function unseen(sight, x, z, margin) {
 }
 
 export class Cars {
-  /** shapes は、駐車中の車と共通の形と材質（props.js）。 */
-  constructor(world, { nodes, edges, signals }, crossings, { shapes, paint, trim }, onRail, terrain, overpasses) {
+  /** fleet は、駐車中の車と共通の形と材質（fleet.js）。 */
+  constructor(world, { nodes, edges, signals }, crossings, fleet, onRail, terrain, overpasses) {
     this.terrain = terrain;
     this.overpasses = overpasses;
     this.crossings = crossings;
@@ -91,15 +91,8 @@ export class Cars {
     this.clock = 0;
     this.rng = random(31);
 
-    this.meshes = shapes.map(({ paint: p, trim: t }) => [[p, paint], [t, trim]].map(([geometry, material]) => {
-      const mesh = new THREE.InstancedMesh(geometry, material, MOST);
-      mesh.count = 0;
-      mesh.castShadow = material === paint; // 影は車体の分だけで足りる
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      world.add(mesh);
-      return mesh;
-    }));
+    this.fleet = fleet;
+    this.rows = new Rows(world, fleet, [20, 90, MOST]);
     this.dummy = new THREE.Object3D();
     this.dummy.rotation.order = "YXZ"; // 坂では、進む向きに傾ける
     this.color = new THREE.Color();
@@ -243,8 +236,8 @@ export class Cars {
   put(id, s) {
     const lane = this.lanes[id];
     if (lane.gates.some((g) => s > g.stop - 6 && s < g.exit + 4)) return; // 踏切の中には出さない
-    const type = lane.kind === 2 && this.rng() < 0.2 ? 3 : Math.floor(this.rng() * 3);
-    const car = { lane: id, s, v: lane.speed * 0.6, type, half: LENGTHS[type] / 2, pace: 0.85 + this.rng() * 0.3, color: new THREE.Color(PAINTS[Math.floor(this.rng() * PAINTS.length)]), next: -1, stuck: 0 };
+    const type = lane.kind === 2 && this.rng() < 0.2 ? 3 : Math.floor(this.rng() * 3), { kind, length, work, taxi } = pickCar(this.fleet, type, this.rng(), true);
+    const car = { lane: id, s, v: lane.speed * 0.6, kind, half: length / 2, pace: 0.85 + this.rng() * 0.3, color: new THREE.Color(PAINTS[Math.floor(this.rng() * (work ? 3 : taxi ? 5 : PAINTS.length))]), next: -1, stuck: 0 };
     this.choose(car);
     lane.cars.push(car);
     this.cars.push(car);
@@ -359,8 +352,8 @@ export class Cars {
     return [0, 1].map((i) => u * u * u * p[i] + 3 * u * u * t * (p[i] + dp[i] * l) + 3 * u * t * t * (q[i] - dq[i] * l) + t * t * t * q[i]);
   }
 
-  /** sight は運転台から見える範囲。その外の車は、動かすだけで描かない。 */
-  update({ x, z }, dt, sight = null) {
+  /** sight は運転台から見える範囲。その外の車は、動かすだけで描かない。here は見ている所。 */
+  update({ x, z }, dt, sight = null, here = { x, z }) {
     this.clock += dt;
     this.showLights({ x, z }, sight);
     // 近づいた道に車を置き、離れた道を片づける
@@ -396,27 +389,22 @@ export class Cars {
         if (lane.fast && this.cars.length < MOST && (!last || last.s > 60) && this.rng() < 0.05) this.put(i, 7);
       }
     }
-    const { dummy } = this, count = [0, 0, 0, 0];
+    const { dummy, rows } = this;
+    rows.clear();
     for (const car of this.cars) {
       const lane = this.lanes[car.lane];
       if (car.was !== undefined && car.was !== car.lane) car.prev = this.lanes[car.was];
       car.was = car.lane;
       const f = this.point(car, car.s + car.half * 0.6);
       if (unseen(sight, f[0], f[1], 20)) continue;
-      const r = this.point(car, car.s - car.half * 0.6), i = count[car.type]++;
+      const r = this.point(car, car.s - car.half * 0.6);
       const level = (p) => (lane.deck === null ? null : this.overpasses.height(lane.deck, ...p)) ?? this.terrain.at(...p) + GROUND, nose = level(f), tail = level(r);
       dummy.position.set((f[0] + r[0]) / 2, (nose + tail) / 2, (f[1] + r[1]) / 2);
       dummy.rotation.set(-Math.atan2(nose - tail, car.half * 1.2), Math.hypot(f[0] - r[0], f[1] - r[1]) > 0.3 ? Math.atan2(f[0] - r[0], f[1] - r[1]) : lane.start, 0);
       dummy.scale.setScalar(1);
       dummy.updateMatrix();
-      const [body, trim] = this.meshes[car.type];
-      body.setMatrixAt(i, dummy.matrix);
-      body.setColorAt(i, car.color);
-      trim.setMatrixAt(i, dummy.matrix);
+      rows.add(car.kind, dummy.matrix, car.color, Math.hypot(dummy.position.x - here.x, dummy.position.z - here.z));
     }
-    this.meshes.forEach(([body, trim], k) => {
-      for (const mesh of [body, trim]) { mesh.count = count[k]; mesh.visible = count[k] > 0; mesh.instanceMatrix.needsUpdate = true; }
-      if (body.instanceColor) body.instanceColor.needsUpdate = true;
-    });
+    rows.done();
   }
 }
