@@ -1,6 +1,6 @@
 // 建物の1階。上の階とは別の絵を1部屋ずつ貼り、玄関・入口・店の構えを、車道に面した壁だけに付ける。
 // 店の名前やロゴは入れず、看板は業種だけにする。奥行きの付け方は facades.js と同じ。
-import { cooler, pipe, put, sash, vent, wallFace } from "./facades.js?v=49";
+import { bar, cooler, pipe, put, sash, vent, wallFace } from "./facades.js?v=50";
 
 const paint = { paint: true }, glass = { glass: true };
 const FRAME = "#dfe0dc", SHOP = "#5a666c";
@@ -88,9 +88,10 @@ const CELLS = {
     sash(g, 88, 42, 26, 42, { depth: 1.0, bar: 1.8 });
     put(g, "#f4f3ef", 0.02, 0, 0, 128, 9, paint);
     put(g, "#d5d8d4", 0.12, 0, 9, 3.4, 119);
-    for (let x = 1; x < 128; x += 4.27) put(g, "#4a4f51", 0.3, x, 70, 1.1, 40);
-    put(g, "#4a4f51", 0.28, 0, 68, 128, 2.4);
+    for (let x = 1; x < 128; x += 4.27) bar(g, x, 70, 1.1, 24);
+    bar(g, 0, 68, 128, 2.4);
     put(g, "#ffffff", 0.2, 0, 108, 128, 20, paint);
+    put(g, "#2c3f20", 0.13, 0, 93, 128, 26);
     for (let k = 0; k < 260; k++) { // 植え込み
       const x = (k * 47.3) % 128, y = 92 + ((k * 29.7) % 28), shade = ["#3c5429", "#4d6a34", "#5f7c3f", "#334a24"][k % 4];
       put(g, shade, 0.02 + ((k * 13) % 7) * 0.02, x, y, 3.4, 2.6);
@@ -157,11 +158,14 @@ const CELLS = {
   },
   shedBack: (g) => { wallFace(g); pipe(g, 6); base(g); },
 };
+const CAVES = { houseDoor: [14, 70, 28, 115, 115, 0.55, 0], apartmentDoor: [8, 120, 14, 116, 116, 1.02, 0], apartmentYard: [3.4, 128, 9, 91, 119, 1, 0], officeDoor: [6, 122, 18, 119, 119, 0.78, 0] };
+/** 1階の絵の、奥まった箱（facades.js の CAVES と同じ形）。 */
+export const FRONT_CAVES = Object.keys(CELLS).map((name) => CAVES[name]);
 const PLACE = Object.fromEntries(Object.keys(CELLS).map((name, i) => [name, [i % 4, i >> 2]]));
 
 /** 1階の絵を1枚にまとめて描く。 */
 export function FRONTS(g) {
-  const size = g.canvas.width / 4, both = [g, g.aux];
+  const size = g.canvas.width / 4, both = [g, g.aux, g.front];
   for (const [name, draw] of Object.entries(CELLS)) {
     for (const c of both) {
       c.save();

@@ -2,14 +2,14 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONTS, frontage } from "./fronts.js?v=49";
-import { WALLS, wallTexture } from "./facades.js?v=49";
-import { SIGHT, SUN } from "./light.js?v=49";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=49";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=49";
-import { Turnouts } from "./turnouts.js?v=49";
-import { Skyline } from "./skyline.js?v=49";
-import { DEEP } from "./water.js?v=49";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=50";
+import { WALLS, wallTexture } from "./facades.js?v=50";
+import { SIGHT, SUN } from "./light.js?v=50";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=50";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=50";
+import { Turnouts } from "./turnouts.js?v=50";
+import { Skyline } from "./skyline.js?v=50";
+import { DEEP } from "./water.js?v=50";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -35,7 +35,7 @@ const rect = (g, color, ...r) => { g.fillStyle = color; g.fillRect(...r); };
 
 export const MATERIALS = { plain: plain(), ballast: ballast(), steel: steel(), sleepers: sleepers() };
 for (const [name, draw] of Object.entries(WALLS)) MATERIALS[name] = wall(...wallTexture(draw, 1, name), name);
-MATERIALS.front = wall(...wallTexture(FRONTS, 4), "front", 4); // 1階だけの絵。fronts.js で作る
+MATERIALS.front = wall(...wallTexture(FRONTS, 4), "front", 4, FRONT_CAVES); // 1階だけの絵。fronts.js で作る
 
 for (const [name, draw] of Object.entries(SKINS)) MATERIALS[name] = wall(...wallTexture(draw), name);
 

@@ -3,8 +3,8 @@
 // 点字ブロックの幅 0.3 m を基準に実物の写真（新子安駅・武蔵小杉駅）から測った値。"wall" の箱の奥行きだけは推定。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { MATERIALS } from "./scenery.js?v=49";
-import { BLOCK, EDGE, extrude } from "./blocks.js?v=49";
+import { MATERIALS } from "./scenery.js?v=50";
+import { BLOCK, EDGE, extrude } from "./blocks.js?v=50";
 
 const TOP = 1.1;
 // 車両の中心から見たドアの位置 (m)。車両モデルの扉に合わせてある。両端の車両は、運転台寄りの扉だけ中央に近い
@@ -18,7 +18,7 @@ export const blockAt = (station) => TYPES[station.doors]?.block ?? 0.8;
 /** 中心が middle の、cars 両の列車の扉の位置。 */
 export const centers = (middle, cars = 6) => Array.from({ length: cars }, (_, car) => (car === 0 ? TAIL : car === cars - 1 ? LEAD : DOORS).map((d) => middle - (cars - 1) * 10 + car * 20 + d)).flat();
 /** その面に止まる列車の中心（駅の中心から）。 */
-const stopOf = (station, spec) => (spec[0] === "down" ? station.down : 0);
+export const stopOf = (station, spec) => (spec[0] === "down" ? station.down : 0);
 
 // ---------- 札 ----------
 const WHITE = "#dcdedd", YELLOW = "#e8c60e", ALLOY = "#b4b9ba", RUBBER = "#1d1f21";

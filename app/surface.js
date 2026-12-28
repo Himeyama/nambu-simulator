@@ -1,7 +1,7 @@
 // 材質の質感。のっぺりした面に、汚れ・むら・窓ごとの違い・谷間の暗さを足す。
 import * as THREE from "three";
-import { CARVE, RECESS } from "./facades.js?v=49";
-import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=49";
+import { CARVE, CAVES, holes, RECESS } from "./facades.js?v=50";
+import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=50";
 
 /** 午後の、西南西からの日差しの向き（x = 東、z = 南）。街の陰影も、この向きで焼いてある。 */
 export const SUN_AT = [-0.74, 0.56, 0.44].map((v) => v / Math.hypot(-0.74, 0.56, 0.44));
@@ -135,7 +135,7 @@ export const SUNNY = `vec3(${SUN_AT.map((v) => v.toFixed(4)).join(", ")})`;
 
 /**
  * 壁を塗る GLSL。先に、uv（絵の座標）・at（面に沿った m）・scale（uv 1 つ分の m）・n と t（面の向きと横の向き）・
- * cells（縦横に並べた絵の数）・tint（建物の色）・skin（写真の番号）・house（建物ごとの乱数）を用意しておく。
+ * cells（縦横に並べた絵の数）・hole と cave（奥まった箱。facades.js の CAVES）・tint（建物の色）・skin（写真の番号）・house（建物ごとの乱数）を用意しておく。
  */
 export const FACADE = `
   float distance_ = vViewPosition.z, close_ = smoothstep(130.0, 60.0, distance_), mid_ = smoothstep(420.0, 220.0, distance_);
@@ -145,14 +145,25 @@ export const FACADE = `
   vec3 ray = normalize(normalize(-vViewPosition) * normalMatrix); // 視点から見た向きを、街の向きへ戻す
   float into = max(0.14, -dot(ray, n));
   float fence = 1.0 - colorAt_(uv).a; // 手前の手すり
-  if (close_ > 0.0) uv = carve_(uv, vec2(dot(ray, t), ray.y) / scale / into * close_, low, high);
+  float reach = cave.x > 0.0 ? 0.16 : 0.42, hit = 1.0;
+  vec2 slope = vec2(dot(ray, t), ray.y) / scale / into * close_;
+  if (close_ > 0.0) uv = carve_(uv, slope, reach, low, high, hit);
+  else if (cave.x > 0.0) hit = step(depthAt_(uv), reach);
+  bool inner = cave.x > 0.0 && hit < 0.5, flat_ = cave.x > 0.0 && !inner && cells.x < 1.5; // flat_ は、ベランダの仕切りや手すり壁の前面。奥との境で影を求めると、縁に点線が出る
+  if (inner) uv = enter_(uv, slope, reach, cells, hole, cave);
   vec4 info = infoAt_(uv);
   float deep = (1.0 - info.r) * 1.2, glass = 1.0 - info.g;
   vec3 coat = colorAt_(uv).rgb;
   nook_ = mix(1.0, info.a, 0.85);
+  if (inner) {
+    deep = into_;
+    nook_ = mix(1.0, side_ == 3 ? 0.42 : 0.52, smoothstep(0.0, 1.1, into_));
+    if (side_ > 0) { info.b = side_ == 3 ? 1.0 : 0.0; glass = 0.0; coat = side_ == 1 ? vec3(0.62, 0.65, 0.61) : side_ == 2 ? vec3(0.36, 0.36, 0.34) : vec3(0.68, 0.68, 0.64); }
+  }
   vec3 toSun = ${SUNNY};
   float ahead = dot(toSun, n);
-  if (mid_ > 0.0 && ahead > 0.0) sunny_ = mix(1.0, sunlit_(uv, deep, vec2(dot(toSun, t), toSun.y) / scale / max(ahead, 0.1), low, high), mid_);
+  if (inner) sunny_ = ahead > 0.0 ? mix(1.0, inlit_(uv, vec2(dot(toSun, t), toSun.y) / scale / max(ahead, 0.1), cells, hole), mid_) : 0.0;
+  else if (mid_ > 0.0 && ahead > 0.0 && !flat_) sunny_ = mix(1.0, sunlit_(uv, deep, vec2(dot(toSun, t), toSun.y) / scale / max(ahead, 0.1), low, high), mid_);
 
   // 窓ごとに、カーテンやブラインド、部屋の暗さが違う
   vec2 room = floor(uv), inside = fract(uv * cells);
@@ -174,7 +185,8 @@ export const FACADE = `
   face *= mix(0.72, 0.92, patch_) * mix(vec3(1.0), vec3(0.43, 0.39, 0.34), dirt * (0.55 + 0.7 * other));
   glassy_ = glass;
   tilt_ = mix(slope_(at, skin) * 0.8 * info.b, (vec2(hash(room + 5.1), hash(room + 9.7)) - 0.5) * 0.045 + (vec2(noise(at * 0.9), noise(at * 0.9 + 31.0)) - 0.5) * 0.03, glass); // ガラスは、わずかに傾いて波打つ
-  if (close_ > 0.0) { // 絵の段差の、面取りした縁
+  if (inner && side_ > 0) tilt_ = side_ == 2 || (side_ == 4 && turned_ == 0.0) ? vec2(0.0, 30.0) : side_ == 3 ? vec2(0.0, -30.0) : vec2(30.0 * turned_, 0.0); // 床・天井・仕切りの向き
+  else if (close_ > 0.0 && !flat_) { // 絵の段差の、面取りした縁
     vec2 e = 1.5 / 512.0 / cells, wide = 2.0 * e * scale;
     vec2 edge = vec2(infoAt_(clamp(uv + vec2(e.x, 0.0), low, high)).r - infoAt_(clamp(uv - vec2(e.x, 0.0), low, high)).r, infoAt_(clamp(uv + vec2(0.0, e.y), low, high)).r - infoAt_(clamp(uv - vec2(0.0, e.y), low, high)).r) * 1.2 / wide;
     tilt_ -= clamp(edge, -0.9, 0.9) * close_;
@@ -189,12 +201,16 @@ export const LEAN = "vec3 lean_(vec3 v) { return length(v) * normalize(normalMat
 /** 壁に貼る写真。建物ごとに、2つのうちどちらかになる。 */
 const COATS = { house: ["siding", "stucco"], houseSide: ["siding", "stucco"], shed: ["tin", "siding"], front: ["stucco", "tile"], office: ["tile", "concrete"], frame: ["concrete", "tile"], slit: ["tile", "stucco"], ...Object.fromEntries(["apartment", "rail", "screen", "gallery", "gable"].map((name) => [name, ["tile", "stucco"]])) };
 
-/** 壁。map は1部屋分の絵、info は奥行きなど（facades.js）。name は壁の種類、cells は絵を縦横に並べた数。 */
-export const wall = (map, info, name, cells = 1) => detail(new THREE.MeshStandardMaterial({ map, roughnessMap: info, vertexColors: true, roughness: 0.92 }), "wall", {
-  uniforms: { ...PHOTOS, coat_: { value: map }, info_: { value: info }, cells_: { value: cells }, coats_: { value: new THREE.Vector2(...(COATS[name] ?? ["concrete", "stucco"]).map((skin) => SKIN[skin])) } },
+/** 絵の番号ごとの、奥まった箱。どの壁も同じシェーダーを使うので、数を 16 にそろえる。 */
+const boxes = (caves) => { const { hole, cave } = holes(Array.from({ length: 16 }, (_, i) => caves[i])); return { holes_: { value: hole }, caves_: { value: cave } }; };
+/** 壁。map は1部屋分の絵、info は奥行きなど（facades.js）。name は壁の種類、cells は絵を縦横に並べた数、caves は奥まった箱の一覧。 */
+export const wall = (map, info, name, cells = 1, caves = [CAVES[name]]) => detail(new THREE.MeshStandardMaterial({ map, roughnessMap: info, vertexColors: true, roughness: 0.92 }), "wall", {
+  uniforms: { ...PHOTOS, coat_: { value: map }, info_: { value: info }, cells_: { value: cells }, ...boxes(caves), coats_: { value: new THREE.Vector2(...(COATS[name] ?? ["concrete", "stucco"]).map((skin) => SKIN[skin])) } },
   pars: `${FACE}
     uniform sampler2D coat_, info_;${CARVE("coat_", "info_", "uv")}${ROOM}${LEAN}
     uniform vec2 coats_;
+    uniform vec4 holes_[16];
+    uniform vec3 caves_[16];
     uniform float cells_;`,
   paint: `
     vec3 n = normalize(facing_), t = aside_(), tint = vColor.rgb;
@@ -203,6 +219,10 @@ export const wall = (map, info, name, cells = 1) => detail(new THREE.MeshStandar
     gy_ = dFdy(uv);
     vec2 scale = clamp(vec2(length(vec2(dFdx(at.x), dFdy(at.x))), length(vec2(dFdx(at.y), dFdy(at.y)))) / max(vec2(length(vec2(gx_.x, gy_.x)), length(vec2(gx_.y, gy_.y))), 1e-7), 0.5, 60.0); // 絵1枚分の長さ (m)
     float house = hash(floor(tint.rg * 91.0) + 3.7), skin = house < 0.5 ? coats_.x : coats_.y;
+    ivec2 which = ivec2(fract(uv) * cells); // 1階の絵は、上の段から順に並ぶ
+    int cell = cells_ < 1.5 ? 0 : (3 - which.y) * 4 + which.x;
+    vec4 hole = holes_[cell];
+    vec3 cave = caves_[cell];
     ${FACADE}`,
   bump: "normal = normalize(normal + lean_(aside_() * tilt_.x + vec3(0.0, tilt_.y, 0.0))); roughnessFactor = mix(0.9, 0.06, glassy_);",
   shade: `${MIRROR}${RECESS}`,

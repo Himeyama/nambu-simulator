@@ -1,15 +1,15 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=49";
-import { fujitsu, nakahara } from "./nakahara.js?v=49";
-import { noborito } from "./noborito.js?v=49";
-import { shukugawara } from "./shukugawara.js?v=49";
-import { kawasaki } from "./plaza.js?v=49";
-import { kashimada, shitte, yako } from "./houses.js?v=49";
-import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=49";
-import { EDGE } from "./blocks.js?v=49";
-import { blockAt, fixedDoors } from "./gates.js?v=49";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=49";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=50";
+import { fujitsu, nakahara } from "./nakahara.js?v=50";
+import { noborito } from "./noborito.js?v=50";
+import { shukugawara } from "./shukugawara.js?v=50";
+import { kawasaki } from "./plaza.js?v=50";
+import { kashimada, shitte, yako } from "./houses.js?v=50";
+import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=50";
+import { BLOCK, EDGE } from "./blocks.js?v=50";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=50";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=50";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -339,6 +339,59 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       }
       const exit = own(exitSign((half * 2) / 0.4, way < 0));
       put(exit, half * 2, 0.4, cx(foot), TOP + (way > 0 ? 2.96 : 2.81), foot - dir * 0.07, dir > 0 ? "z-" : "z+");
+    }
+
+    // 誘導ブロック。階段と改札から、いちばん近い扉の前まで線状ブロックでつなぐ。始まりと曲がる所は点状
+    {
+      const lane = (z) => spine(z) + (isTrack(p.left) ? 0.55 : -0.55), snap = (z) => Math.round(z / BLOCK) * BLOCK; // 柱やベンチの脇を通す
+      const pave = (x0, x1, z0, z1, skin, h = 0.012) => { if (x1 - x0 > 0.05 && z1 - z0 > 0.05) b.ribbon(TOP, h, z0, z1, () => x1, () => x0, "#ffffff", { skin, size: BLOCK, side: "#b98f14" }); };
+      /** z を横切ると、柱・ベンチ・自動販売機に当たるか。 */
+      const blocked = (z) => {
+        for (const [from, to] of p.roofs) if (z > from && z < to && Math.abs(((z - from) % 7.5) - 2.5) < 0.4) return true;
+        const seat = (z - p.from - 14 + 230) % 23, drink = z - (p.from + p.to) / 2 - 17;
+        return seat < 1.5 || seat > 21.5 || Math.abs(seat - 5) < 0.45 || (drink > -0.8 && drink < 2) || onStairs(z, 0.6) || z < p.from + 1 || z > p.to - 1;
+      };
+      /** 横位置 x、距離 z から dir の向きへ進み、線路に面する側ごとに、扉の前へ曲がる。 */
+      const lead = (x, z, dir) => {
+        let far = z;
+        for (const [track, edge, inward, spec] of faces) {
+          if (!track) continue;
+          const ahead = (at) => (at - z) * dir, free = (at) => ahead(at) > 0.7 && ahead(at) < 14 && !blocked(at);
+          const door = centers(spec[0] === "within" ? 0 : stopOf(station, spec), cars).filter(free).sort((s, t) => ahead(s) - ahead(t))[0] ?? [1.2, 1.8, 2.4, 3, 3.6].map((t) => z + dir * t).find(free);
+          if (door === undefined) continue;
+          const from = snap(door - BLOCK / 2), band = edge(door) + inward * (blockAt(station) + EDGE);
+          pave(x - BLOCK / 2, x + BLOCK / 2, from, from + BLOCK, "tactile", 0.016);
+          if (inward < 0) pave(x + BLOCK / 2, band, from, from + BLOCK, "guideX");
+          else pave(band, x - BLOCK / 2, from, from + BLOCK, "guideX");
+          far = dir > 0 ? Math.max(far, from) : Math.min(far, from + BLOCK);
+        }
+        pave(x - BLOCK / 2, x + BLOCK / 2, Math.min(z, far), Math.max(z, far), "guideZ");
+      };
+      for (const [foot, head] of stairs) {
+        const dir = Math.sign(foot - head), w = Math.min(3, island ? wide(foot) - 5 : wide(foot) - 3.1), half = Math.max(0.7, w / 2), start = snap(foot + dir * 0.3), end = start + dir * BLOCK;
+        const m = island ? (l(foot) + r(foot)) / 2 : isTrack(p.left) ? r(foot) + half + 0.25 : l(foot) - half - 0.25, x = lane(foot);
+        pave(Math.min(m - half, x - BLOCK / 2), Math.max(m + half, x + BLOCK / 2), Math.min(start, end), Math.max(start, end), "tactile", 0.016);
+        lead(x, end, dir);
+      }
+      for (const h of station.houses ?? []) {
+        if (island || Math.sign(h.d[0]) !== Math.sign(l(0) + r(0))) continue;
+        if (h.way === "end") { // 端の改札から上がる所
+          const start = snap(p.from + 0.6), x = lane(start);
+          pave(x - 0.9, x + 0.9, start, start + BLOCK, "tactile", 0.016);
+          lead(x, start + BLOCK, 1);
+          continue;
+        }
+        const [a, c] = h.gate ?? h.s, z = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8].map((d) => (a + c) / 2 + d).find((at) => !blocked(at));
+        if (z === undefined) continue;
+        const from = snap(z - BLOCK / 2), x = lane(z), out = isTrack(p.left) ? r(z) + 0.1 : l(z) - 0.1, step = isTrack(p.left) ? BLOCK : -BLOCK;
+        pave(Math.min(out, out + step), Math.max(out, out + step), from - BLOCK * 2, from + BLOCK * 3, "tactile", 0.016);
+        if (step > 0) pave(out + step, x - BLOCK / 2, from, from + BLOCK, "guideX");
+        else pave(x + BLOCK / 2, out + step, from, from + BLOCK, "guideX");
+        pave(x - BLOCK / 2, x + BLOCK / 2, from, from + BLOCK, "tactile", 0.016);
+        const near = (dir) => Math.min(...faces.filter(([track]) => track).flatMap(([, , , spec]) => centers(stopOf(station, spec), cars)).map((at) => (at - from) * dir).filter((d) => d > 0.7), 99);
+        const dir = near(1) <= near(-1) ? 1 : -1;
+        lead(x, dir > 0 ? from + BLOCK : from, dir);
+      }
     }
 
     // ベンチ・自動販売機・非常ボタン・時計・発車標・番線・駅名標

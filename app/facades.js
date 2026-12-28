@@ -14,7 +14,7 @@ export function put(g, color, depth, x, y, w, h, { glass = false, paint = false 
   g.aux.fillRect(x, y, w, h);
 }
 /** 手すりの格子など、手前に浮いた細い物。奥まで伸びて見えないように、別の層（色の絵の透明度）に描く。色は建物ごとに決まる。 */
-const bar = (g, x, y, w, h) => { g.front.fillStyle = "#fff"; g.front.fillRect(x, y, w, h); };
+export const bar = (g, x, y, w, h) => { g.front.fillStyle = "#fff"; g.front.fillRect(x, y, w, h); };
 const paint = { paint: true }, glass = { glass: true };
 const ALLOY = "#a3a8a9", DARK = "#4a4f51", GLASS = "#47555d";
 
@@ -28,7 +28,7 @@ export function sash(g, x, y, w, h, { depth = 0.1, panes = 2, frame = ALLOY, bar
     put(g, GLASS, back, at + bar * 0.4, y + bar * 1.7, wide - bar * 1.7, h - bar * 3.6, glass);
     if (across) put(g, frame, back - 0.02, at, y + h * across, wide, bar * 0.8);
   }
-  if (sill) put(g, "#c9ccca", 0, x - 2, y + h, w + 4, 2.4);
+  if (sill) put(g, "#c9ccca", Math.max(0, depth - 0.1), x - 2, y + h, w + 4, 2.4);
 }
 /** 換気口のふた。 */
 export function vent(g, x, y) {
@@ -63,10 +63,9 @@ const terrace = (g) => (back) => {
   sash(g, 16, 24, 62, 104, { depth: back, bar: 2, sill: false });
   sash(g, 88, 46, 26, 40, { depth: back, bar: 1.8 });
   put(g, "#e1e2de", back - 0.25, 84, 16, 30, 9); // 換気の箱
-  put(g, "#8c9092", back - 0.5, 0, 34, 128, 1); // 物干しのさお
   cooler(g, 86, 98, back - 0.35);
 };
-const divider = (g, y = 9) => { put(g, "#d5d8d4", 0.12, 0, y, 3.4, 119); put(g, "#8f9492", 0.1, 3.4, y, 0.9, 119); };
+const divider = (g, y = 9) => { put(g, "#d5d8d4", 0.06, 0, y, 4.3, 124 - y); };
 
 export const WALLS = {
   /** 腰壁のあるベランダ。 */
@@ -92,7 +91,7 @@ export const WALLS = {
     loggia(g, 1.05, terrace(g));
     divider(g);
     for (let x = 0; x < 128; x += 32) {
-      put(g, "#9fb0b2", 0.05, x + 1.5, 80, 30, 40);
+      put(g, "#9fb0b2", 0.05, x + 1, 77, 31, 47);
       put(g, "#7c8385", 0.02, x, 76, 1.6, 48);
     }
     put(g, "#8d9395", 0, 0, 75, 128, 3);
@@ -196,9 +195,25 @@ export const WALLS = {
   },
 };
 
+/**
+ * 奥まったベランダや玄関。[左, 右, 上, 手前の壁の上端, 床, 奥の壁までの奥行き (m), 室外機があるか]。左右と上下は絵の座標。外廊下は、部屋の境に仕切りが無いので、左右を大きく取る。
+ * 凹凸を少しずつ探る方法では、深い所の床や仕切りが段々に崩れるので、箱とみなして、視線の当たる所を直に求める。
+ */
+export const CAVES = {
+  apartment: [4.3, 128, 10.4, 79, 124, 1.05, 0],
+  rail: [4.3, 128, 10.4, 124, 124, 1.05, 1],
+  screen: [4.3, 128, 10.4, 75, 124, 1.05, 0],
+  gallery: [-6400, 6400, 10.4, 80, 124, 1.15, 0],
+};
+/** 箱を、シェーダーに渡す形にする。[左, 床の側の端, 右, 上] と [奥行き, 床, 室外機]。v は下が 0。 */
+export const holes = (list) => ({
+  hole: list.map((c) => (c ? new THREE.Vector4(c[0] / 128, 1 - c[3] / 128, c[1] / 128, 1 - c[2] / 128) : new THREE.Vector4())),
+  cave: list.map((c) => (c ? new THREE.Vector3(c[5], 1 - c[4] / 128, c[6]) : new THREE.Vector3())),
+});
+
 /** 描いた絵から、色の絵と、奥行き・つや・塗り・すき間の暗さの絵を作る。cells は、縦横に並べた絵の数。 */
 function pictures(draw, cells) {
-  const size = SIZE * cells, [g, aux, front] = (cells === 1 ? [0, 1, 2] : [0, 1]).map(() => {
+  const size = SIZE * cells, [g, aux, front] = [0, 1, 2].map(() => {
     const context = Object.assign(document.createElement("canvas"), { width: size, height: size }).getContext("2d", { willReadFrequently: true });
     if (cells === 1) context.scale(size / 128, size / 128);
     return context;
@@ -207,12 +222,12 @@ function pictures(draw, cells) {
   g.fillRect(0, 0, size, size);
   Object.assign(g, { aux, front });
   draw(g);
-  const from = g.getImageData(0, 0, size, size).data, mark = aux.getImageData(0, 0, size, size).data, thin = front?.getImageData(0, 0, size, size).data, n = size * size;
+  const from = g.getImageData(0, 0, size, size).data, mark = aux.getImageData(0, 0, size, size).data, thin = front.getImageData(0, 0, size, size).data, n = size * size;
   const color = new Uint8Array(n * 4), info = new Uint8Array(n * 4), high = new Float32Array(n);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const s = (y * size + x) * 4, o = (size - 1 - y) * size + x, d = o * 4; // 行 0 を下にして、v の向きにそろえる
     for (let k = 0; k < 3; k++) color[d + k] = from[s + k];
-    color[d + 3] = 255 - (thin?.[s + 3] ?? 0);
+    color[d + 3] = 255 - thin[s + 3];
     if (mark[s + 3] > 127) for (let k = 0; k < 3; k++) info[d + k] = mark[s + k];
     else { // 奥行きを決めずに描いた絵は、暗い所をガラス、ほかは暗いほど深い溝とみなす
       const dark = from[s] < 0x68;
@@ -256,6 +271,7 @@ export function wallTexture(draw, cells = 1, name = null) {
 }
 /** 外側の街の壁に使う絵を、番号で選べるように重ねる。LAYER は絵の番号。 */
 export const LAYER = Object.fromEntries(FAR.map((name, i) => [name, i]));
+export const FAR_HOLES = holes(FAR.map((name) => CAVES[name]));
 export function stacked() {
   return [0, 1].map((part) => {
     const data = new Uint8Array(SIZE * SIZE * 4 * FAR.length);
@@ -271,19 +287,54 @@ export const CARVE = (map, info, place) => `
   vec4 colorAt_(vec2 uv) { return textureGrad(${map}, ${place}, gx_, gy_); }
   vec4 infoAt_(vec2 uv) { return textureGrad(${info}, ${place}, gx_, gy_); }
   float depthAt_(vec2 uv) { return (1.0 - infoAt_(uv).r) * ${DEEP.toFixed(1)}; }
-  /** 視線をたどり、奥まった面に当たる所の uv。slope は、1 m 奥へ進む間に動く uv。low〜high は、隣の絵へはみ出さない範囲。 */
-  vec2 carve_(vec2 uv, vec2 slope, vec2 low, vec2 high) {
-    vec2 at = uv;
-    float over = 0.0;
-    for (int i = 1; i <= 18; i++) {
-      float k = float(i) / 18.0, d = k * k * ${DEEP.toFixed(1)};
-      vec2 next = clamp(uv + slope * d, low, high);
-      float gap = d - depthAt_(next);
-      if (gap >= 0.0) return mix(at, next, over / max(over + gap, 1e-4));
-      over = -gap;
-      at = next;
+  float into_ = 0.0; // 奥まった箱の中なら、壁の面からの奥行き (m)
+  int side_ = 0; // 箱のどの面か。0 = 奥の壁、1 = 仕切り、2 = 床、3 = 天井、4 = 室外機の上や横
+  float turned_ = 0.0; // 仕切りの向き
+  /** 浅い凹凸を細かくたどり、視線の当たる所の uv を返す。slope は、1 m 奥へ進む間に動く uv。low〜high は、隣の絵へはみ出さない範囲。reach より奥なら hit を 0 にする。 */
+  vec2 carve_(vec2 uv, vec2 slope, float reach, vec2 low, vec2 high, out float hit) {
+    float from = 0.0;
+    hit = 1.0;
+    for (int i = 1; i <= 14; i++) {
+      float d = reach * float(i) / 14.0;
+      if (depthAt_(clamp(uv + slope * d, low, high)) <= d) {
+        for (int k = 0; k < 5; k++) { float m = (from + d) * 0.5; if (depthAt_(clamp(uv + slope * m, low, high)) <= m) d = m; else from = m; }
+        return clamp(uv + slope * d, low, high);
+      }
+      from = d;
     }
-    return at;
+    hit = 0.0;
+    return clamp(uv + slope * reach, low, high);
+  }
+  /** 箱の中で、視線の当たる所の uv。start は、奥行き reach での uv。面の種類と奥行きを side_ と into_ に残す。 */
+  vec2 enter_(vec2 start, vec2 slope, float reach, vec2 cells, vec4 hole, vec3 cave) {
+    vec2 base = floor(start * cells), p = start * cells - base, rate = slope * cells;
+    if (cells.x < 1.5 && p.x < hole.x * 0.5) { base.x -= 1.0; p.x += 1.0; } // 部屋の境では、絵の補間のために、仕切りを越えた所もまだ手前の部屋に見える
+    p = clamp(p, hole.xy + 1e-4, hole.zw - 1e-4);
+    float back = cave.x - reach;
+    float tx = abs(rate.x) < 1e-5 ? 1e5 : ((rate.x > 0.0 ? hole.z : hole.x) - p.x) / rate.x;
+    float ty = abs(rate.y) < 1e-5 ? 1e5 : ((rate.y > 0.0 ? hole.w : cave.y) - p.y) / rate.y;
+    float t = min(back, min(tx, ty));
+    side_ = t == back ? 0 : t == tx ? 1 : rate.y < 0.0 ? 2 : 3;
+    turned_ = -sign(rate.x);
+    if (cave.z > 0.5) { // 室外機
+      vec3 box = vec3(0.672, 0.922, 0.234);
+      float front = 0.7 - reach;
+      vec2 q = p + rate * front;
+      if (front < t && q.x > box.x && q.x < box.y && q.y < box.z) { t = front; side_ = 0; }
+      else {
+        float over = rate.y < 0.0 ? (box.z - p.y) / rate.y : -1.0, by = abs(rate.x) < 1e-5 ? -1.0 : ((rate.x > 0.0 ? box.x : box.y) - p.x) / rate.x;
+        float ox = p.x + rate.x * over, oy = p.y + rate.y * by;
+        if (over > front && over < t && ox > box.x && ox < box.y) { t = over; side_ = 4; turned_ = 0.0; }
+        else if (by > front && by < t && oy < box.z) { t = by; side_ = 4; }
+      }
+    }
+    into_ = reach + t;
+    return (base + clamp(p + rate * t, hole.xy + 0.006, hole.zw - 0.006)) / cells;
+  }
+  /** 箱の中の点に、口から日が差すか。 */
+  float inlit_(vec2 uv, vec2 toward, vec2 cells, vec4 hole) {
+    vec2 q = fract(uv * cells) + toward * cells * into_, a = smoothstep(hole.xy - 0.006, hole.xy + 0.006, q) * smoothstep(hole.zw + 0.006, hole.zw - 0.006, q);
+    return a.x * a.y * colorAt_(uv + toward * into_).a;
   }
   /** 奥行き depth の点に、日が当たるか。toward は、1 m 手前へ戻る間に太陽の側へ動く uv。 */
   float sunlit_(vec2 uv, float depth, vec2 toward, vec2 low, vec2 high) {

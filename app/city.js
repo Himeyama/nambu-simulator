@@ -2,9 +2,9 @@
 // データは scripts/build_city.py で作る。読み込みは走り出してから始めるので、起動の時間は変わらない。
 // 建物は大きい順に並んでいて、遠い区画では、画面で見えない小さい建物を省く。
 import * as THREE from "three";
-import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=49";
-import { CARVE, LAYER, RECESS, stacked } from "./facades.js?v=49";
-import { FACADE, LEAN, MIRROR, NOISE, ROOM, RUNS } from "./surface.js?v=49";
+import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=50";
+import { CARVE, FAR_HOLES, LAYER, RECESS, stacked } from "./facades.js?v=50";
+import { FACADE, LEAN, MIRROR, NOISE, ROOM, RUNS } from "./surface.js?v=50";
 
 const GROUND = -0.6, KERB = 0.25;
 const MOST = 8; // 同時に読む区画の数
@@ -25,7 +25,7 @@ const material = () => {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true });
   const [coat, info] = stacked();
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, PHOTOS, { coats_: { value: coat }, infos_: { value: info }, palette_: { value: PALETTE } });
+    Object.assign(shader.uniforms, PHOTOS, { coats_: { value: coat }, infos_: { value: info }, holes_: { value: FAR_HOLES.hole }, caves_: { value: FAR_HOLES.cave }, palette_: { value: PALETTE } });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float up; attribute vec2 near; attribute vec4 look; varying vec3 vSpot; varying vec4 vLook; varying vec3 vPart;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = position * 0.1; vLook = look; vPart = vec3(near.x, up, near.y) * 0.1;");
@@ -33,6 +33,8 @@ const material = () => {
       .replace("#include <common>", `#include <common>\nuniform vec3 palette_[${PALETTE.length}]; varying vec3 vSpot; varying vec4 vLook; varying vec3 vPart;${NOISE}${PHOTO}
 uniform sampler2DArray coats_, infos_;
 uniform mat3 normalMatrix;
+uniform vec4 holes_[${FAR_HOLES.hole.length}];
+uniform vec3 caves_[${FAR_HOLES.cave.length}];
 vec3 aside_;${CARVE("coats_", "infos_", "vec3(uv, layer_)")}${RUNS}${ROOM}${LEAN}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         {
@@ -56,7 +58,8 @@ vec3 aside_;${CARVE("coats_", "infos_", "vec3(uv, layer_)")}${RUNS}${ROOM}${LEAN
             else if (kind < 2.5) { layer_ = pick < 0.4 ? ${LAYER.office}.0 : pick < 0.7 ? ${LAYER.frame}.0 : ${LAYER.slit}.0; skin = luck < 0.5 ? ${SKIN.tile}.0 : ${SKIN.concrete}.0; }
             else if (kind < 3.5) { layer_ = ${LAYER.shed}.0; skin = ${SKIN.tin}.0; }
             else { layer_ = ${LAYER.office}.0; skin = ${SKIN.stucco}.0; }
-            vec3 tint = wall;
+            vec3 tint = wall, cave = caves_[int(layer_)];
+            vec4 hole = holes_[int(layer_)];
             ${FACADE}
             wall = diffuseColor.rgb;
           }
