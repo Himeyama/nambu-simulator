@@ -49,11 +49,17 @@ export class Sound {
     this.limiter = ctx.createDynamicsCompressor();
     this.out.connect(this.limiter).connect(ctx.destination);
     this.bus = {};
+    this.away = {};
     for (const name of Object.keys(CHANNELS)) {
       this.bus[name] = ctx.createGain();
       this.bus[name].gain.value = this.levels[name];
-      this.bus[name].connect(this.out);
+      this.away[name] = ctx.createGain(); // 歩いているときの、音の出る所からの遠さ
+      this.bus[name].connect(this.away[name]).connect(this.out);
     }
+    this.own = ctx.createGain(); // 自分の電車の走る音
+    this.own.connect(this.bus.run);
+    const aside = (out) => { const pan = ctx.createStereoPanner(); pan.connect(out); return pan; };
+    this.pans = { passing: aside(this.bus.run), street: aside(this.bus.run), crossing: aside(this.bus.crossing) }; // 音のする向き
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -62,7 +68,8 @@ export class Sound {
     // 走行音（低いうなり）と風の音
     this.roll = this.hiss("lowpass", 180);
     this.wind = this.hiss("bandpass", 900);
-    this.passing = this.hiss("lowpass", 700); // すれ違う列車
+    this.passing = this.hiss("lowpass", 700, this.pans.passing); // すれ違う列車
+    this.street = this.hiss("bandpass", 480, this.pans.street); // 街を走る車
     // 床下機器の音
     this.hum = this.voice("triangle", 100, 300);
     this.hum.gain.gain.value = 0.02;
@@ -72,12 +79,16 @@ export class Sound {
     this.carrier = this.voice("square", 525, 800); // 低い音だけを残し、高い倍音は通さない
     this.squeal = this.voice("sine", 2300, 6000);
 
+    // スクーターのエンジン。電車から離れても聞こえるように、別に出す
+    this.engine = this.voice("sawtooth", 45, 420, this.bus.run);
+    this.exhaust = this.voice("square", 22, 260, this.bus.run);
+
     this.melodies = {};
     this.bellAt = 0;
     document.addEventListener("visibilitychange", () => this.sync());
   }
 
-  hiss(type, frequency) {
+  hiss(type, frequency, out = this.own) {
     const source = this.ctx.createBufferSource();
     const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
@@ -86,12 +97,12 @@ export class Sound {
     filter.type = type;
     filter.frequency.value = frequency;
     gain.gain.value = 0;
-    source.connect(filter).connect(gain).connect(this.bus.run);
+    source.connect(filter).connect(gain).connect(out);
     source.start();
     return { filter, gain };
   }
 
-  voice(type, frequency, cutoff) {
+  voice(type, frequency, cutoff, out = this.own) {
     const osc = this.ctx.createOscillator();
     const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
@@ -100,7 +111,7 @@ export class Sound {
     filter.type = "lowpass";
     filter.frequency.value = cutoff;
     gain.gain.value = 0;
-    osc.connect(filter).connect(gain).connect(this.bus.run);
+    osc.connect(filter).connect(gain).connect(out);
     osc.start();
     return { osc, gain };
   }
@@ -132,12 +143,26 @@ export class Sound {
     osc.stop(at + length);
   }
 
-  /** 毎フレーム呼ぶ。crossing は最寄りの踏切までの距離 (m)。 */
-  update({ speed, force, position, moved, dt, crossing, passing = 0 }) {
+  /**
+   * 毎フレーム呼ぶ。crossing は最寄りの踏切までの距離 (m)。scooter は、乗っているスクーターの速さ (m/s)。
+   * ears は、電車を降りて歩いているときの、人の周りの聞こえ方。near は種類ごとの大きさ、street は車の音の大きさ、pans は音のする向き（右が 1）。
+   */
+  update({ speed, force, position, moved, dt, crossing, passing = 0, ears = null, scooter = null }) {
+    this.speech = ears ? ears.near.speech : 1;
     if (!this.on || this.ctx?.state !== "running") return;
     const now = this.ctx.currentTime;
     const ease = (param, value, time = 0.06) => param.setTargetAtTime(value, now, time);
     const pace = Math.min(1, speed / 100);
+    for (const name of Object.keys(CHANNELS)) ease(this.away[name].gain, ears && name !== "run" && name !== "crossing" ? ears.near[name] : 1, 0.15);
+    ease(this.own.gain, ears ? ears.near.run : 1, 0.15);
+    ease(this.street.gain.gain, ears ? ears.street * 0.5 : 0, 0.2);
+    for (const [name, pan] of Object.entries(this.pans)) ease(pan.pan, ears?.pans[name] ?? 0, 0.1);
+
+    const revs = 48 + Math.abs(scooter ?? 0) * 7.5;
+    ease(this.engine.osc.frequency, revs, 0.12);
+    ease(this.exhaust.osc.frequency, revs / 2, 0.12);
+    ease(this.engine.gain.gain, scooter === null ? 0 : 0.045 + Math.min(1, Math.abs(scooter) / 14) * 0.05, 0.1);
+    ease(this.exhaust.gain.gain, scooter === null ? 0 : 0.05, 0.1);
 
     ease(this.roll.gain.gain, 0.5 * pace ** 0.8);
     ease(this.roll.filter.frequency, 120 + speed * 3.2);
@@ -166,16 +191,16 @@ export class Sound {
       if (Math.floor(to) === Math.floor(from)) continue;
       const at = now + 0.02 + ((Math.floor(to) - from) / (to - from)) * dt;
       const loud = (0.25 + 0.75 * pace) * Math.min(1, speed / 6) / (1 + axle / 9);
-      this.burst(this.bus.run, at, 1.1 * loud, 0.11, "bandpass", 150, 1.2);
-      this.burst(this.bus.run, at, 0.22 * loud, 0.05, "bandpass", 1150, 2);
-      this.ring(this.bus.run, at, 74, 0.4 * loud, 0.1);
+      this.burst(this.own, at, 1.1 * loud, 0.11, "bandpass", 150, 1.2);
+      this.burst(this.own, at, 0.22 * loud, 0.05, "bandpass", 1150, 2);
+      this.ring(this.own, at, 74, 0.4 * loud, 0.1);
     }
 
     // 踏切。近づくと高く、過ぎると低く聞こえる
     if (Math.abs(crossing) < 160) {
       this.bellAt = Math.max(this.bellAt, now);
       while (this.bellAt < now + 0.1) {
-        const shift = 340 / (340 - Math.sign(crossing) * (speed / 3.6));
+        const shift = 340 / (340 - Math.sign(crossing) * (ears ? 0 : speed / 3.6));
         const loud = 0.24 / (1 + (crossing / 24) ** 2);
         this.gong(this.bellAt, shift, loud, Math.abs(crossing));
         this.bellAt += BELL_PACE;
@@ -189,7 +214,7 @@ export class Sound {
     const far = this.ctx.createBiquadFilter();
     far.type = "lowpass";
     far.frequency.value = 900 + 6500 / (1 + distance / 35);
-    far.connect(this.bus.crossing);
+    far.connect(this.pans.crossing);
     // 直接の音と、まわりの建物からはね返る小さな音
     for (const [wait, level] of [[0, 1], [0.085, 0.16], [0.15, 0.08]]) {
       for (const [frequency, gain, length] of GONG) this.ring(far, at + wait, frequency * shift, loud * gain * level, length);
@@ -289,12 +314,13 @@ export class Sound {
   /** 車内や駅の案内を、ブラウザの読み上げ機能で話す。 */
   speak(text, urgent = false) {
     if (!this.on || !("speechSynthesis" in window)) return;
+    if ((this.speech ?? 1) < 0.06) return; // 歩いていて、案内の聞こえない所にいる
     if (urgent) speechSynthesis.cancel(); // 急ぎの案内は割り込む
     const speech = new SpeechSynthesisUtterance(text);
     speech.lang = "ja-JP";
     speech.voice = speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-") === "ja-JP") ?? null;
     speech.rate = 0.98;
-    speech.volume = Math.min(1, this.levels.speech);
+    speech.volume = Math.min(1, this.levels.speech * (this.speech ?? 1));
     speechSynthesis.speak(speech);
   }
 

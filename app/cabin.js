@@ -18,7 +18,8 @@ export class Cabin {
   /** cars は [{ node }]、open() は開いているドアの側（列車の向きで見た 1 か -1）。閉まっていれば 0。 */
   constructor(world, cars, open) { Object.assign(this, { world, cars, open }); }
   get ready() { return this.cars.length > 0; }
-  plan(car) { return car === 0 || car === this.cars.length - 1 ? LEAD : PLAIN; }
+  /** 車両 car の寸法。count は編成の両数。 */
+  plan(car, count = this.cars.length) { return car === 0 || car === count - 1 ? LEAD : PLAIN; }
 
   /** 車両 car の座標から、地図の座標への変換。 */
   #matrix(car) {

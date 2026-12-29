@@ -145,6 +145,65 @@ export class TownLight {
   }
 }
 
+// ---------- 車内 ----------
+// scripts/bake_cabin.py の cabin.webp。点と向きごとの、天井の灯りと、窓から入る空の明るさ
+const CABIN = { x: 32, y: 24, z: 208, low: [-1.5, 1.08, -9.8], size: [3, 2.16, 19.6] };
+const cabin = { value: null };
+const CABIN_LIGHT = (() => {
+  const { x, y, z, low, size } = CABIN, vec = (v) => `vec3(${v.map((n) => n.toFixed(3)).join(", ")})`;
+  return `
+        uniform mediump sampler3D cabin_;
+        /** x = 天井の灯り、y = 窓からの空 */
+        vec2 cabinFace_(vec3 at, float face, float kind) {
+          vec2 v = texture(cabin_, vec3(at.x, (face + clamp(at.y, ${(0.5 / y).toFixed(5)}, ${(1 - 0.5 / y).toFixed(5)})) / 6.0, (step(0.5, kind) + clamp(at.z, ${(0.5 / z).toFixed(5)}, ${(1 - 0.5 / z).toFixed(5)})) / 2.0)).rg;
+          return v * v;
+        }
+        vec2 cabinLight_(vec3 spot, vec3 way, float kind) {
+          vec3 n = normalize(way), part = n * n, at = (spot + n * 0.07 - ${vec(low)}) / ${vec(size)};
+          return cabinFace_(at, n.x > 0.0 ? 0.0 : 1.0, kind) * part.x + cabinFace_(at, n.y > 0.0 ? 2.0 : 3.0, kind) * part.y + cabinFace_(at, n.z > 0.0 ? 4.0 : 5.0, kind) * part.z;
+        }`;
+})();
+const CEILING = "vec3(1.0, 0.985, 0.95)"; // 車内灯の色
+function needCabin() {
+  if (cabin.value) return;
+  const { x, y, z } = CABIN, map = (cabin.value = new THREE.Data3DTexture(new Uint8Array(x * y * 6 * z * 2 * 2).fill(150), x, y * 6, z * 2));
+  Object.assign(map, { format: THREE.RGFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true });
+  loadCabin().catch((error) => { console.error(error); });
+}
+async function loadCabin() {
+  const { x: nx, y: ny, z: nz } = CABIN, data = await pixels(new URL("textures/cabin.webp?v=1", import.meta.url)), list = cabin.value.image.data;
+  // 向きごとの塊を縦（y）に、車両の種類を奥（z）に積む
+  for (let car = 0; car < 2; car++) for (let face = 0; face < 6; face++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) for (let z = 0; z < nz; z++) {
+    const row = ((face * ny + y) * nx + x) * nz * 4, to = (((car * nz + z) * ny * 6 + face * ny + y) * nx + x) * 2;
+    for (let k = 0; k < 2; k++) list[to + k] = data[(row + (car * 2 + k) * nz + z) * 4];
+  }
+  cabin.value.needsUpdate = true;
+}
+/** 車内の材質に、焼いた明るさを重ねる。届くまでは、一様に明るい。 */
+export function cabinLight(material) {
+  needCabin();
+  material.defines = { ...material.defines, INDOOR: "" }; // 外の陰は、車内には重ねない
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.cabin_ = cabin;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec4 spot; varying vec3 vIn; varying vec3 vWay; varying float vKind;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvIn = position; vWay = normal; vKind = spot.w;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+        varying vec3 vIn; varying vec3 vWay; varying float vKind;${CABIN_LIGHT}`)
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>
+        {
+          vec2 lit_ = cabinLight_(vIn, vWay, vKind);
+          reflectedLight.indirectDiffuse *= min(1.0, lit_.y * 1.6);
+          reflectedLight.indirectDiffuse += material.diffuseColor * (0.1 + lit_.x * 1.5) * ${CEILING};
+          reflectedLight.indirectSpecular *= 0.25 + 0.5 * lit_.y;
+          // 天井の2本の灯り
+          totalEmissiveRadiance += ${CEILING} * 1.7 * step(3.1, vIn.y) * step(vWay.y, -0.7) * step(0.9, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
+        }`);
+  };
+  material.customProgramCacheKey = () => "cabin";
+}
+
 // ---------- 車両 ----------
 const BODY = new Set(["stainless", "band_yellow", "band_orange", "band_brown", "front_lower", "front_pillar", "underfloor", "equipment", "roof", "bogie", "wheel", "pantograph"]);
 const train = { value: null };
@@ -174,15 +233,17 @@ export function wear(material, more = { vertex: "", begin: "", pars: "", rough: 
     train.value.anisotropy = 8;
   }
   const metal = material.name === "stainless";
+  if (metal) needCabin();
   material.onBeforeCompile = (shader) => {
     shader.uniforms.train_ = train;
+    if (metal) shader.uniforms.cabin_ = cabin;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nattribute vec4 spot; varying vec4 vSpot; varying vec3 vFace;${more.vertex}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\nvSpot = spot; vFace = normal;${more.begin}`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
         uniform sampler2D train_;
-        varying vec4 vSpot; varying vec3 vFace;${more.pars}
+        varying vec4 vSpot; varying vec3 vFace;${more.pars}${metal ? CABIN_LIGHT : ""}
         /** 赤 = すき間の明るさ、緑 = 汚れ、青 = 磨きのむら */
         vec3 worn_() {
           vec3 n = normalize(vFace), a = abs(n);
@@ -204,7 +265,13 @@ export function wear(material, more = { vertex: "", begin: "", pars: "", rough: 
         reflectedLight.indirectSpecular *= look_.r * look_.r;
         reflectedLight.directDiffuse *= mix(0.55, 1.0, look_.r);
         reflectedLight.directSpecular *= look_.r;
-      }`);
+      }${metal ? `
+      if (vSpot.x * vFace.x < 0.0 && abs(vFace.x) > 0.7 && abs(vSpot.x) > 1.2 && vSpot.y > 1.1 && vSpot.y < 3.2) { // ドアの内側。車内の灯りが照らす
+        vec2 lit_ = cabinLight_(vSpot.xyz, vFace, vSpot.w);
+        reflectedLight.indirectDiffuse = vec3(0.6, 0.6, 0.58) * (0.1 + lit_.x * 1.5) * ${CEILING};
+        reflectedLight.indirectSpecular *= 0.2;
+        reflectedLight.directSpecular *= 0.2;
+      }` : ""}`);
   };
   material.customProgramCacheKey = () => (metal ? "steel" : "worn");
   return material;

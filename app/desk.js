@@ -1,4 +1,6 @@
 // 運転台の計器画面（左）、懐中時計（中央）、運転情報画面（右）を描いて動かす。
+import { NUMERALS } from "./numerals.js?v=58";
+
 const $ = (selector) => document.querySelector(selector);
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
 
@@ -105,18 +107,22 @@ function gauges(limit) {
 }
 
 // ---------- 中央：懐中時計 ----------
+/** 銀色のケースと、飾り数字の文字盤。寸法は写真から測った値で、分の目盛りの外側が半径 200。 */
 function watch() {
-  let out = `<circle cx="50" cy="62" r="47" fill="#c9cf2c"/><path d="M44 2h12v12h-12z" fill="#d8c878"/><circle cx="50" cy="62" r="41" fill="#a5a89a"/><circle cx="50" cy="62" r="38" fill="#fdfdf6"/>`;
+  const steel = (id, stops, line = 'x2="1" y2="1"') => `<linearGradient id="${id}" ${line}>${stops.map(([at, color]) => `<stop offset="${at}" stop-color="${color}"/>`).join("")}</linearGradient>`;
+  let out = `<defs>${steel("case", [[0, "#f4f7f9"], [0.22, "#aab4bb"], [0.4, "#fff"], [0.62, "#8f9aa3"], [0.8, "#e9eef1"], [1, "#59636b"]])}${steel("rim", [[0, "#6d7880"], [0.3, "#eef2f4"], [0.55, "#a7b2ba"], [0.75, "#fff"], [1, "#c3ccd2"]])}${steel("stem", [[0, "#5d676e"], [0.25, "#f6f8f9"], [0.5, "#aeb8be"], [0.75, "#fff"], [1, "#4d565c"]], 'x2="1"')}</defs>`;
+  out += `<circle cy="-372" r="95" fill="none" stroke="#59636b" stroke-width="19"/><circle cy="-372" r="95" fill="none" stroke="url(#case)" stroke-width="14"/>`; // ひもを通す輪
+  out += `<path d="M-25 -262V-312H25V-262Z" fill="url(#stem)"/><rect x="-32" y="-372" width="64" height="60" rx="9" fill="url(#stem)"/><path d="${[-22, -11, 0, 11, 22].map((x) => `M${x} -367V-317`).join("")}" stroke="#4d565c" stroke-width="3"/>`; // りゅうず
+  out += `<circle r="255" fill="#4b545b"/><circle r="252" fill="url(#case)"/><circle r="236" fill="url(#rim)"/><circle r="217" fill="#87929a"/><circle r="213" fill="#fdfdfc"/>`;
   for (let i = 0; i < 60; i++) {
-    const [x1, y1] = polar(50, 62, i * 6, 37), [x2, y2] = polar(50, 62, i * 6, i % 5 ? 35 : 33);
-    out += `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="#222" stroke-width="${i % 5 ? 0.5 : 1.2}"/>`;
+    const [x1, y1] = polar(0, 0, i * 6, 200), [x2, y2] = polar(0, 0, i * 6, 190);
+    out += `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="#1c2526" stroke-width="${i % 5 ? 2.2 : 6.5}"/>`;
   }
-  for (let i = 1; i <= 12; i++) {
-    const [x, y] = polar(50, 62, i * 30, 27);
-    out += `<text x="${x}" y="${y + 3.4}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#161616">${i}</text>`;
-  }
-  out += `<g fill="none" stroke="#111" stroke-linecap="round"><path id="hour" d="M50 65V43" stroke-width="3"/><path id="minute" d="M50 66V32" stroke-width="2"/><path id="second" d="M50 70V29" stroke-width="0.8" stroke="#c22"/></g><circle cx="50" cy="62" r="2.4" fill="#111"/>`;
-  return `<svg viewBox="0 0 100 112" role="img" aria-label="時計">${out}</svg>`;
+  out += `<path d="${NUMERALS}" fill="#1c2526" fill-rule="evenodd"/><g fill="#141c1d">`;
+  out += `<path id="hour" d="M-5 0L-6 -58C-7 -72 -19 -76 -18 -92C-17 -108 -5 -120 0 -154C5 -120 17 -108 18 -92C19 -76 7 -72 6 -58L5 0Z"/>`;
+  out += `<path id="minute" d="M-5 0L-4 -72C-5 -88 -11 -98 -10 -114C-9 -132 -3 -150 0 -192C3 -150 9 -132 10 -114C11 -98 5 -88 4 -72L5 0Z"/>`;
+  out += `<g id="second"><path d="M-3.5 77L-1 -178H1L3.5 77Z"/><circle cy="86" r="9.5" fill="none" stroke="#141c1d" stroke-width="5"/></g><circle r="17"/></g><circle r="5" fill="#8d989f"/>`;
+  return `<svg viewBox="-260 -482 520 742" role="img" aria-label="時計">${out}</svg>`;
 }
 
 // ---------- 右：運転情報画面 ----------
@@ -271,12 +277,13 @@ export class Desk {
       terminal: next >= stations.length - 1, pattern: ats.near || ats.braking,
     };
     for (const [id, on] of Object.entries(lamps)) $(`#lamp-${id}`).classList.toggle("on", Boolean(on));
+    $("#pilot").classList.toggle("on", !doorsOpen); // 知らせ灯は、ドアが全部閉まると点く
 
     // 時計
     const time = START + seconds;
-    turn("#hour", time / 120, 50, 62);
-    turn("#minute", (time / 10) % 360, 50, 62);
-    turn("#second", Math.floor(time % 60) * 6, 50, 62);
+    turn("#hour", time / 120, 0, 0);
+    turn("#minute", (time / 10) % 360, 0, 0);
+    turn("#second", Math.floor(time % 60) * 6, 0, 0);
     text("#clock", clockText(time));
     text("#lcd-speed", `${Math.round(speed)}km/h`);
     text("#kilo", `${(Math.max(0, position - stations[0].at) / 1000).toFixed(1)}km`);

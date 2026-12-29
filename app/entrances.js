@@ -1,9 +1,10 @@
 // 駅の入口。地上の駅舎の開口と改札、橋上駅舎や高架駅の出入口、駅名の看板。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。形は駅前から見た姿をもとにし、寸法は推定。
 import * as THREE from "three";
-import { STEEL, flight } from "./plaza.js?v=57";
-import { wickets } from "./wickets.js?v=57";
-import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=57";
+import { STEEL, flight } from "./plaza.js?v=58";
+import { wickets } from "./wickets.js?v=58";
+import { WIDTH, sellers } from "./sellers.js?v=58";
+import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=58";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08, CEIL = GROUND + 3.1;
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', GLASS = "#4c5d67", LIGHT = "#f3f1ea";
@@ -57,7 +58,7 @@ export function nameplate(hang, name, x, y, z, out, width = 6) {
 
 /**
  * 地上の駅舎。open は入口の開口の範囲、gate はホームへ上がる階段の範囲（どちらも駅の中心からの距離）。
- * way が flat なら、改札の奥に階段を作らない（跨線橋でホームへ渡る駅）。end があれば、改札を抜けて進む向き（＋z）へ上がり、ホームの端に着く。wall なら、奥の壁の入口から盛土の上のホームへ向かう。
+ * way が flat なら、改札の奥に階段を作らない（跨線橋でホームへ渡る駅）。h.jr が false なら、券売機は JR のものにしない。end があれば、改札を抜けて進む向き（＋z）へ上がり、ホームの端に着く。wall なら、奥の壁の入口から盛土の上のホームへ向かう。
  */
 export function groundHouse(b, hang, name, h) {
   const [a, c] = h.s, [d0, d1] = h.d, out = Math.sign(d0 + d1), front = out > 0 ? d1 : d0, D = d1 - d0, roof = GROUND + h.h, [o0, o1] = h.open;
@@ -77,8 +78,19 @@ export function groundHouse(b, hang, name, h) {
     }
   }
   // 天井から上
-  box(0, D, CEIL, roof, a, c, band);
-  box(0.1, D - 0.1, CEIL - 0.03, CEIL, o0, o1, LIGHT);
+  // ホームへ上がる階段の上は、頭がつかえないように、屋根のすぐ下まで開ける
+  const up = h.way === "flat" || h.way === "wall" ? null : h.way === "end" ? [D - Math.min(4, D / 2), Math.max(a, h.gate[0] - 0.4), c] : [D - 3.4, ...h.gate], HIGH = Math.max(CEIL, roof - 0.3);
+  if (up) {
+    box(0, up[0], CEIL, roof, a, c, band);
+    box(up[0], D, CEIL, roof, a, up[1], band);
+    if (c - up[2] > 0.05) box(up[0], D, CEIL, roof, up[2], c, band);
+    box(up[0], D, HIGH, roof, up[1], up[2], band);
+    box(0.1, up[0], CEIL - 0.03, CEIL, o0, o1, LIGHT);
+    box(up[0], D - 0.1, HIGH - 0.03, HIGH, up[1], up[2], LIGHT);
+  } else {
+    box(0, D, CEIL, roof, a, c, band);
+    box(0.1, D - 0.1, CEIL - 0.03, CEIL, o0, o1, LIGHT);
+  }
   for (let z = o0 + 1.5; z < o1 - 0.6; z += 3) box(D * 0.2, D * 0.2 + 2, CEIL - 0.11, CEIL - 0.04, z - 0.07, z + 0.07, "#ffffff", "tube");
   if (h.gable) {
     const x = (d0 + d1) / 2, w = D + 1.4;
@@ -109,7 +121,7 @@ export function groundHouse(b, hang, name, h) {
     box(0, D - inner, GROUND, CEIL, o1 - 0.15, o1, wall);
     flight(b, [at(D - inner / 2), g0], [at(D - inner / 2), g1], inner - 0.3, FLOOR, TOP);
     box(D - inner, D, GROUND, TOP, g1, Math.max(g1 + 0.3, o1), "#c9c7c0");
-    box(D - 0.15, D, GROUND, CEIL, o0, o1, wall);
+    box(D - 0.15, D, GROUND, HIGH, o0, Math.max(o1, c), wall);
     mat(b, Math.min(at(-deep), at(D - inner / 2)), Math.max(at(-deep), at(D - inner / 2)), line - 2.2, line - 1.9, FLOOR + 0.012, "guideX", 0.3);
     mat(b, at(D - inner / 2) - 0.15, at(D - inner / 2) + 0.15, line - 1.9, line - 1, FLOOR + 0.014, "tactile", 0.3);
     sell = [D - 0.15, o0 + 0.4, line - 1.2];
@@ -129,8 +141,12 @@ export function groundHouse(b, hang, name, h) {
     else sell = [back, o0 + 0.4, g0 - 0.3];
   }
   // 券売機と運賃表
-  const [t, z0, z1] = sell, count = Math.min(3, Math.floor((z1 - z0) / 1.45));
-  if (count > 0) {
+  const [t, z0, z1] = sell, jr = h.jr !== false, pitch = jr ? 0.92 : 1.45, count = Math.min(3, Math.floor((z1 - z0) / (jr ? WIDTH + 0.12 : pitch)));
+  if (count > 0 && jr) {
+    const m = (z0 + z1) / 2, wide = Math.min(z1 - z0, count * 1.3);
+    sellers(b, { x: at(t), out, y: FLOOR, z: m, count, pitch: Math.min(pitch, (z1 - z0 - 0.1) / count) });
+    if (count > 1) hang(routeMap(name), wide, wide * 0.17, at(t - 0.04), FLOOR + 2.4, m, [out, 0]);
+  } else if (count > 0) {
     const face = machine(), m = (z0 + z1) / 2;
     box(t - 0.1, t, FLOOR + 0.5, FLOOR + 2.25, m - count * 0.75, m + count * 0.75, "#2f8a57");
     for (let i = 0; i < count; i++) hang(face, 1.25, 1.55, at(t - 0.13), FLOOR + 1.38, m + (i - (count - 1) / 2) * 1.45, [out, 0]);

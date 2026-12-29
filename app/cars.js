@@ -2,7 +2,7 @@
 // 左側通行で、前の車との間を空け、赤信号と閉まった踏切の手前で止まる。自分の電車の近くだけを動かす。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { Rows, pickCar } from "./fleet.js?v=57";
+import { Rows, pickCar } from "./fleet.js?v=58";
 
 const GROUND = -0.6;
 const NEAR = 430, FAR = 520; // この距離に入った道に車を置き、離れたら片づける (m)
@@ -247,6 +247,7 @@ export class Cars {
   choose(car) {
     const lane = this.lanes[car.lane], options = this.nodes[lane.to].out.filter((id) => this.lanes[id] !== lane.twin && !this.lanes[id].dead);
     if (!options.length) { car.next = -1; return; }
+    if (lane.fast) return void (car.next = options.find((id) => this.lanes[id].offset === lane.offset) ?? options[0]); // 自動車専用の道の継ぎ目では、車線を変えない
     const weights = options.map((id) => {
       const o = this.lanes[id], turn = Math.cos(o.start - lane.end);
       return Math.max(0.02, (turn + 1.05) ** 3) * (o.kind === 2 ? 4 : lane.kind === 2 ? 0.35 : 1);
@@ -330,6 +331,19 @@ export class Cars {
     this.cars = this.cars.filter((c) => !c.gone);
   }
 
+  /** (x, z) で聞こえる車の音。大きさ loud (0〜1) と、いちばん大きく聞こえる車の位置 at。 */
+  noise(x, z) {
+    let sum = 0, most = 0, at = null;
+    for (const car of this.cars) {
+      const lane = this.lanes[car.lane];
+      if (Math.hypot(lane.box[0] - x, lane.box[1] - z) > lane.box[2] + 90) continue;
+      const p = this.spot(lane, car.s), y = lane.deck === null ? 0 : 14, one = Math.min(1.4, 0.1 + car.v / 12) / (1 + (Math.hypot(p[0] - x, p[1] - z, y) / 7) ** 2);
+      sum += one;
+      if (one > most) { most = one; at = p; }
+    }
+    return { loud: Math.min(1, sum), at };
+  }
+
   /** 車線の上の点。端では隣の道へなめらかにつなぐ。 */
   spot(lane, s) {
     const { at, line } = lane;
@@ -379,14 +393,15 @@ export class Cars {
     // 走り去った分を、離れた所の道に足す
     if ((this.refill = (this.refill ?? 0) - dt) < 0) {
       this.refill = 0.25;
+      const follows = (lane) => lane.fast && [...this.live].some((i) => this.lanes[i].fast && this.lanes[i].to === lane.from); // 手前の区間から車が来る道か
       const ids = [...this.live], id = ids[Math.floor(this.rng() * ids.length)], lane = this.lanes[id];
-      if (lane && this.cars.length < this.goal && lane.length > 25 && !lane.dead && (lane.kind === 2 || this.rng() < 0.2) && Math.hypot(lane.box[0] - x, lane.box[1] - z) > 260) {
+      if (lane && this.cars.length < this.goal && lane.length > 25 && !lane.dead && !follows(lane) && (lane.kind === 2 || this.rng() < 0.2) && Math.hypot(lane.box[0] - x, lane.box[1] - z) > 260) {
         const last = lane.cars.at(-1);
         if (!last || last.s > 22) this.put(id, 7);
       }
       for (const i of ids) { // 自動車専用の道は速く走り去るので、間を空けて足し続ける
         const lane = this.lanes[i], last = lane.cars.at(-1);
-        if (lane.fast && this.cars.length < MOST && (!last || last.s > 60) && this.rng() < 0.05) this.put(i, 7);
+        if (lane.fast && !follows(lane) && this.cars.length < MOST && (!last || last.s > 60) && this.rng() < 0.05) this.put(i, 7);
       }
     }
     const { dummy, rows } = this;

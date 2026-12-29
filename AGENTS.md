@@ -55,13 +55,21 @@ N700S `n700s.glb` は、公表値と写真で測った値から形を作る。�
 blender -b --factory-startup -P scripts/build_n700s.py -- e233-nambu-6cars.glb n700s.glb
 ```
 
+## 東名高速道路
+
+`app/data/overpasses.json` の東名（E1）は、`build_tomei.py` で東京インターから川崎市の西の端までつなぐ。`motorway.json` の取り方は、スクリプトの先頭にある。
+
+```powershell
+uv run --no-project --with numpy --with scipy python -I -X utf8 scripts/build_tomei.py motorway.json app/data
+```
+
 ## 線路の分岐
 
-分岐は、線路の位置関係から `app/turnouts.js` が求める。南武線の側線の端は `app/lines.js` が、ほかの路線の端・二重の線路・渡り線の高さは `Junctions` が、描く前に整える。
+分岐は、線路の位置関係から `app/turnouts.js` が求める。南武線の側線の端は `app/lines.js` が、ほかの路線の端・二重の線路・渡り線の高さは `Junctions` が、描く前に整える。線路の曲がりは `app/curve.js` で滑らかにする。
 
 ## 架線と発車メロディー
 
-- 架線は `app/catenary.js`。鋼管柱・可動ブラケット・ハンガ・ばね式と滑車式のバランサは、博物館の展示の写真に合わせてある。近くだけ細かい形で描く。柱を立てる所は `app/scenery.js`（南武線）と `app/rails.js`（ほかの路線）が決める。
+- 架線は `app/catenary.js`。鋼管柱・可動ブラケット・ハンガ・ばね式と滑車式のバランサは、博物館の展示の写真に合わせてある。近くだけ細かい形で描く。柱を立てる所は `app/scenery.js`（南武線）と `app/rails.js`（ほかの路線）が決める。駅の階段の中には立てない（`app/lines.js` の `onStairs`・`stairTop`、`app/main.js` の `offStairs`）。
 - 発車メロディーは `app/sound.js` の `MELODIES`。小田原線は `null` で、鳴らさずにドアを閉める。
 
 ## 自動車
@@ -88,11 +96,34 @@ uv run --no-project --with numpy --with scipy --with pillow python -I -X utf8 sc
 寸法はどれもメートルで、公表値と、写真から測った値から決めてある。
 
 - 点字ブロック（JIS T 9251）と溝ぶたは `app/blocks.js`。突起は、高さから作った法線の絵で見せる。
-- ホームドアは `app/gates.js`。スマートホームドア（`bar`）と従来型（`wall`）があり、寸法は `TYPES` にある。
+- ホームドアは `app/gates.js`。スマートホームドア（`bar`）と従来型（`wall`）があり、寸法は `TYPES` にある。京浜東北線の `panel`、小田原線の `sky` もここにある。
 - 停止位置目標（オレンジの縁のひし形）は `app/stations.js` の `stopMark`。割合は写真から測ってある。
 - 駅名標は、原則として上から吊るす（`app/stations.js` の `plates`）。38 m おきを目安に近くの天井の下へ寄せ、天井がどこにも無い所だけホームに立てる。ほかのファイルで作る床の下に吊るすときは、駅のデータの `floors` に下面の高さを書く。
+- 小田原線の駅名標と番線の数字は `app/numerals.js` と `app/stations.js`。時計・券売機・自販機・ホームドア・スクーターには、会社の標章を入れない。
+- 券売機は `app/sellers.js`、自動販売機は `app/drinks.js`。
 - 改札機は `app/wickets.js`。各駅は、並べる場所を渡すだけにする。
 - 道路標識は `app/roadsigns.js`。絵と板の輪郭は `app/sign-shapes.js` にあり、手元のサーバーで `/scripts/trace_signs.html` を開いて、標準図（Wikimedia Commons）から測り直せる。立てる場所は道路のデータから決めていて、実際の標識の位置ではない。
+
+## 車内
+
+- ドアの上の画面（南武線・京浜東北線）は `app/doorheads.js`。
+- 車内の明かりは `bake_cabin.py` で計算し、`app/textures/cabin.webp` に焼いてある。全路線で同じものを使う。車内の形を変えたら焼き直し、`app/bake.js` の `cabin.webp?v=` を上げる。
+
+```powershell
+blender -b --factory-startup -P scripts/bake_cabin.py -- e233-nambu-6cars.glb app/textures
+```
+
+- つり革の輪は `round_rings.py` で滑らかにしてある。直した車両に走らせても変わらない。
+
+```powershell
+uv run --no-project --with numpy --with scipy python -I -X utf8 scripts/round_rings.py e233-nambu-6cars.glb e235-yokosuka.glb odakyu-4000.glb
+```
+
+## 街歩きとスクーター
+
+- 歩くのは `app/walker.js`。改札は、ボタンを押さずに歩いて通れる。水面には入れず、道路の橋の上だけ川を渡れる。沿線から離れた外側の街には道路のデータが無く、そこの川は渡れない。
+- 右下の地図は `app/minimap.js`。音は、歩いている人の位置で聞こえる大きさを決める（`app/sound.js`）。
+- スクーターは `app/scooter.js`。形は、真横から撮った写真の画素の座標から作り、公表値の軸距で縮尺を合わせてある。
 
 ## 陰影の焼き直し
 
@@ -123,7 +154,7 @@ blender -b --factory-startup -P scripts/bake_train.py -- e233-nambu-6cars.glb ap
 配信元の Cloudflare は、js・css・データを長くキャッシュする。`no-cache` を付けても効かないので、URL の `?v=` を変えて新しいファイルを読ませる。
 
 - js か css を1つでも変えたら、`app/*.js` のすべての import と `index.html` の `?v=` を、同じ新しい番号にそろえる。
-- `app/data/` を変えたら `app/route.js` の、`app/data/city/` を変えたら `app/city.js` の、`app/logos/` を変えたら `app/plaza.js` の、`app/textures/` を変えたら `app/surface.js`（`train.jpg` は `app/bake.js`）の、`app/light/` を変えたら `app/bake.js` の、`models/` を変えたら `app/avatar.js` の `?v=` を上げる。`models/ningen-web.vrm` は、元の `models/ningen.vrm` から `scripts/slim_avatar.py` で作る。
+- `app/data/` を変えたら `app/route.js` の、`app/data/city/` を変えたら `app/city.js` の、`app/logos/` を変えたら `app/plaza.js` の、`app/textures/` を変えたら `app/surface.js`（`train.jpg` と `cabin.webp` は `app/bake.js`）の、`app/light/` を変えたら `app/bake.js` の、`models/` を変えたら `app/avatar.js` の `?v=` を、直下の `.glb` を変えたら `app/main.js`・`app/rides.js` の `?v=` を上げる。`models/ningen-web.vrm` は、元の `models/ningen.vrm` から `scripts/slim_avatar.py` で作る。
 
 ### 2. S3 へ上げる
 

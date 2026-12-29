@@ -84,6 +84,13 @@ class Avatar {
       this.#reach(side, wrist, palm.setFromUnitVectors(ALONG[side], flat.normalize()), k);
     }
   }
+  /** 両手で、左右の点 to.left と to.right にあるハンドルを握る。手のひらは下へ向ける。 */
+  #hold(to, k) {
+    for (const side of ["left", "right"]) {
+      flat.set(side === "left" ? -0.12 : 0.12, -0.12, 1).normalize();
+      this.#reach(side, wrist.copy(to[side]).addScaledVector(flat, -0.075).setY(to[side].y + 0.035), palm.setFromUnitVectors(ALONG[side], flat), k);
+    }
+  }
   /** side の手首を、体の座標の点 to へ伸ばし、手を hand の向きにする。ひじは外側の下へ曲げる。 */
   #reach(side, to, hand, k) {
     const [a, b] = this.arm;
@@ -101,9 +108,9 @@ class Avatar {
   }
 
   /** speed は進む速さ (m/s)、grounded は足が地面に付いているか、rise は上向きの速さ (m/s)。
-   * seat は座る面の高さ (m)、hand は右手で握る点。どちらも体の座標で、なければ null。
+   * seat は座る面の高さ (m)、hand は右手で握る点、grips は両手で握るハンドルの左右の点。どれも体の座標で、なければ null。
    */
-  update(dt, speed, grounded, rise, seat = null, hand = null, aboard = false) {
+  update(dt, speed, grounded, rise, seat = null, hand = null, aboard = false, grips = null) {
     this.time += dt;
     this.pace = lerp(this.pace, speed, 1 - Math.exp(-dt * 10));
     for (const m of this.lit) m.emissiveIntensity = aboard ? 0.32 : 0.1; // 車内の明かり
@@ -134,7 +141,8 @@ class Avatar {
     for (const [name, x, y, z] of THUMB) this.#bend(name, k, x * this.grip, y * this.grip, z * this.grip);
     if (hand) this.held = hand;
     for (const side of ["left", "right"]) this.bones[`${side}Hand`].node.quaternion.copy(this.bones[`${side}Hand`].local);
-    if (sit > 0.01) this.#rest(sit);
+    if (grips) this.#hold(grips, 1);
+    else if (sit > 0.01) this.#rest(sit);
     if (this.grip > 0.01) this.#grab(this.held, this.grip);
   }
 }

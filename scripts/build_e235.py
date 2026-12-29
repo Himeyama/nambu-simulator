@@ -201,6 +201,10 @@ class Shape:
         n = n / np.where(length > 1e-12, length, 1)
         flip = (n * toward(p)).sum(2).mean() < 0
         n = -n if flip else n
+        lost = length[..., 0] <= 1e-12  # 点が重なって向きの決まらない所。長さ 0 のままだと、描いたときに黒く抜ける
+        if lost.any():
+            around = np.broadcast_to(toward(p), p.shape)
+            n[lost] = (around / np.linalg.norm(around, axis=2, keepdims=True))[lost]
         rows, cols = p.shape[:2]
         i, j = (g.ravel() for g in np.mgrid[: rows - 1, : cols - 1])
         a, b, c, d = i * cols + j, i * cols + j + 1, (i + 1) * cols + j + 1, (i + 1) * cols + j

@@ -77,8 +77,13 @@ button:focus-visible, #lever:focus-visible { outline: 2px solid var(--yellow); o
 /* 駅に降りて歩くとき */
 #stroll { display: none; position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; padding: 8px 10px 8px 16px; background: #101416d9; border-radius: 8px; font-size: 13px; }
 .walk #stroll { display: flex; }
+#minimap { display: none; position: fixed; inset: auto; right: 14px; bottom: 14px; border: 2px solid #101416d9; border-radius: 10px; box-shadow: 0 2px 10px #0008; pointer-events: none; }
+.walk #minimap { display: block; }
+@media (max-width: 1180px) { #minimap { bottom: 132px; } }
 .walk #desk { display: none; }
 #stroll p { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; }
+.scooting #stroll .feet, body:not(.scooting) #stroll .wheels, body:not(.walk) #scooter { display: none; }
+#pace { min-width: 62px; font-variant-numeric: tabular-nums; }
 #stroll p kbd { margin: 0 3px 0 0; }
 #stroll button { padding: 8px 12px; background: #343b3f; border-radius: 6px; }
 #stroll button:hover { background: #434c51; }
@@ -150,6 +155,8 @@ kbd { font: inherit; font-size: 11px; padding: 1px 5px; margin-left: 3px; border
 #middle { flex: 0 0 116px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 14px 8px 6px; background: #14171a; box-shadow: inset 0 0 0 1px #272d32; }
 #middle #emergency { width: 74px; height: 74px; border-radius: 50%; font-size: 18px; font-weight: bold; color: #f3c9c4; background: radial-gradient(circle at 40% 32%, #ef4a4a, #b5151d 62%, #7c0c12); box-shadow: 0 0 0 5px #0a0b0c, 0 4px 8px #000; }
 #middle #emergency:active { transform: scale(0.95); }
+#pilot { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 38% 30%, #a98a3a, #6b5012 55%, #3a2a06); box-shadow: 0 0 0 3px #aeb6bb, 0 0 0 4px #0a0b0c; }
+#pilot.on { background: radial-gradient(circle at 42% 36%, #fffbd8, #ffd92e 45%, #f2a900); box-shadow: 0 0 0 3px #d8dde0, 0 0 0 4px #0a0b0c, 0 0 16px 5px #ffc81e99; }
 #watch { width: 100px; }
 #brief { display: none; }
 
@@ -178,5 +185,6 @@ kbd { font: inherit; font-size: 11px; padding: 1px 5px; margin-left: 3px; border
   .monitor { flex-basis: 290px; padding: 6px; }
   #middle { padding: 8px 6px 2px; flex-basis: 90px; }
   #middle #emergency { width: 60px; height: 60px; font-size: 15px; }
-  #watch { width: 78px; }
+  #pilot { width: 18px; height: 18px; }
+  #watch { width: 70px; }
 }

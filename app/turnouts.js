@@ -262,7 +262,7 @@ export class Junctions {
       this.shifts.push({ n, from: 0, to: length, list });
     }
     for (const { n, from, to } of this.shifts) {
-      const { t } = this.tracks[n], marks = [...t.filter((v) => v < from || v > to), ...Array.from({ length: Math.ceil((to - from) / 5) + 1 }, (_, i) => Math.min(to, from + i * 5))].sort((a, b) => a - b);
+      const { t } = this.tracks[n], marks = [...t, ...Array.from({ length: Math.ceil((to - from) / 5) + 1 }, (_, i) => Math.min(to, from + i * 5)).filter((v) => !t.some((w) => Math.abs(w - v) < 0.3))].sort((a, b) => a - b); // もとの点は、曲線の形なので残す
       this.tracks[n] = this.#measure(marks.map((v) => { const { p } = this.at(n, v); return [p[0], p[1] + this.#shift(n, v), p[2]]; }));
     }
   }

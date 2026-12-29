@@ -1,5 +1,7 @@
 // 地形。国土地理院の標高 (DEM5A) から作った 10 m 間隔の格子で、どこでも地面の高さが分かる。
 // データは scripts/build_terrain.py で作る。高さは標高 (m) で、地面そのものはこれより GROUND だけ低い所に描く。
+import { curve, follower, neighbors } from "./curve.js?v=58";
+
 const COARSE = 5; // なだらかな高さを求める格子の粗さ（元の格子の何倍か）
 const ELEVATED = 4; // これより高い高架橋は、地面の細かい起伏に合わせない (m)
 
@@ -16,6 +18,8 @@ function even(flat) {
     });
   }
 }
+
+const split2 = (flat) => Array.from({ length: flat.length / 2 }, (_, i) => flat.slice(i * 2, i * 2 + 2));
 
 export class Terrain {
   constructor(head, bytes) {
@@ -97,28 +101,26 @@ export class Terrain {
 
   /** ほかの路線の線路・駅・柱などの高さを、平らな地面からの高さから標高に直す。 */
   raise(layout) {
-    const LONG = 20; // 線路の点の間隔。長い直線も地形に沿うように区切る (m)
-    const path = (flat) => {
-      const out = [];
-      for (let i = 0; i < flat.length; i += 3) {
-        const q = flat.slice(i, i + 3), p = i ? flat.slice(i - 3, i) : q, n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / LONG));
-        for (let k = i ? 1 : n; k <= n; k++) {
-          const [x, y, z] = p.map((v, j) => v + ((q[j] - v) * k) / n);
-          out.push(x, this.lift(x, y, z), z);
-        }
-      }
-      return out;
-    };
+    const LONG = 20, ROUGH = 0.05, FINE = 0.007; // 線路の点の間隔 (m) と、点ごとの曲がり (rad)。長い直線も地形に沿うように区切る
+    const split = (flat) => Array.from({ length: flat.length / 3 }, (_, i) => flat.slice(i * 3, i * 3 + 3)), join = (pts) => pts.flatMap((p) => p.slice(0, 3));
     const level = new Set(layout.level); // 高さが、はじめから標高で書いてある線路（小田原線）
-    const tracks = layout.tracks.map((flat, n) => (level.has(n) ? flat : path(flat)));
-    for (const n of Object.values(layout.rides).flatMap(({ up, down }) => [up, down])) if (!level.has(n)) even(tracks[n]);
-    const spot = ([x, y, z, ...rest]) => [x, rest[2] === 1 ? y : this.lift(x, y, z), z, ...rest]; // 架線柱の6番目の値が 1 なら、高さは標高
+    const ridden = new Set(Object.values(layout.rides).flatMap(({ up, down }) => [up, down]));
+    /** 折れ線を曲線にし、高さを地形に合わせる。 */
+    const rough = (pts, [before, after] = []) => curve(pts, { long: LONG, bend: ROUGH, before, after }), lifted = (pts) => pts.map(([x, y, z, ...rest]) => [x, this.lift(x, y, z), z, ...rest]);
+    const smooth = (list, ends = list.map(() => [])) => list.map((pts, n) => curve(pts, { long: Infinity, bend: FINE, before: ends[n][0], after: ends[n][1] }));
+    const raw = [...layout.tracks, layout.tail].map(split), ends = neighbors(raw);
+    const curves = raw.map((pts, n) => (level.has(n) || ridden.has(n) ? pts.map((p) => [...p, p[0], p[2]]) : rough(pts, ends[n]))), move = follower(curves);
+    const high = curves.map((pts, n) => (level.has(n) ? pts : lifted(pts)));
+    for (const n of ridden) if (!level.has(n)) { const flat = join(high[n]); even(flat); high[n] = split(flat); }
+    const tracks = smooth(high.map((pts) => pts.map((p) => p.slice(0, 3))), neighbors(high)).map(join), tail = tracks.pop();
+    const path = (flat) => join(smooth([lifted(rough(split(flat))).map((p) => p.slice(0, 3))])[0]);
+    const spot = ([x, y, z, ...rest]) => { const [mx, mz] = move(x, z); return [mx, rest[2] === 1 ? y : this.lift(x, y, z), mz, ...rest]; }; // 架線柱の6番目の値が 1 なら、高さは標高
     return {
-      ...layout, tracks, tail: path(layout.tail), paths: layout.paths.map((p) => ({ ...p, pts: p.track === undefined ? path(p.pts) : tracks[p.track] })), // 運転できる線路を走る列車は、その線路の番号を持つ
+      ...layout, tracks, tail, paths: layout.paths.map((p) => ({ ...p, pts: p.track === undefined ? path(p.pts) : tracks[p.track] })), // 運転できる線路を走る列車は、その線路の番号を持つ
       platforms: layout.platforms.map(([y, ...ring]) => {
         let x = 0, z = 0;
         for (let i = 0; i < ring.length; i += 2) { x += (ring[i] * 2) / ring.length; z += (ring[i + 1] * 2) / ring.length; }
-        return [this.lift(x, y, z), ...ring];
+        return [this.lift(x, y, z), ...split2(ring).flatMap(([a, c]) => move(a, c))];
       }),
       poles: layout.poles.map(spot), portals: layout.portals.map(spot), stops: layout.stops.map(spot),
     };

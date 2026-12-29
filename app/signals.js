@@ -2,7 +2,7 @@
 // 1区間に1本しか入れない。前の区間に列車がいれば赤、その手前は黄、さらに手前は緑になる。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { beside } from "./clear.js?v=57";
+import { beside } from "./clear.js?v=58";
 
 const HALF = 60, BLOCK = 620, SHOWN = 1000;
 const COLORS = { green: "#19e08a", yellow: "#ffb01c", red: "#ff2a1c" };

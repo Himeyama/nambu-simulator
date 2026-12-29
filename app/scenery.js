@@ -2,15 +2,15 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=57";
-import { WALLS, wallTexture } from "./facades.js?v=57";
-import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=57";
-import { SIGHT, SUN } from "./light.js?v=57";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=57";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=57";
-import { Turnouts } from "./turnouts.js?v=57";
-import { Skyline } from "./skyline.js?v=57";
-import { DEEP } from "./water.js?v=57";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=58";
+import { WALLS, wallTexture } from "./facades.js?v=58";
+import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=58";
+import { SIGHT, SUN } from "./light.js?v=58";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=58";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=58";
+import { Turnouts } from "./turnouts.js?v=58";
+import { Skyline } from "./skyline.js?v=58";
+import { DEEP } from "./water.js?v=58";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -467,7 +467,12 @@ export function pave(track, c, high, low) {
     return side > 0 ? Math.max(bottom(z), Math.min(x, cut)) : Math.min(top(z), Math.max(x, cut));
   }, side > 0 ? top(z) : bottom(z));
   const span = c.spans.flat(), far = [0, 1].map((k) => Math.abs(edges[k].lean) * 3.9);
-  track.ribbon(-0.14, 0.12, c.at + Math.min(...span) - far[0], c.at + Math.max(...span) + far[1], (z) => reach(z, 1), (z) => reach(z, -1), "#46494c", { step: 0.5 });
+  // 斜めの道の外側では幅が 0 になる。そこまで敷くと、側面だけの板が道の外へ伸びて見えるので、幅のある所だけに敷く
+  const wide = (z) => reach(z, 1) - reach(z, -1) > 0.05;
+  let from = c.at + Math.min(...span) - far[0], to = c.at + Math.max(...span) + far[1];
+  while (from < to && !wide(from)) from += 0.05;
+  while (from < to && !wide(to)) to -= 0.05;
+  if (from < to) track.ribbon(-0.14, 0.12, from, to, (z) => reach(z, 1), (z) => reach(z, -1), "#46494c", { step: 0.5 });
 }
 
 function buildChunk(town, index) {
@@ -501,7 +506,8 @@ function buildChunk(town, index) {
     };
     for (const [s0, s1, shaped] of turnouts.cut(line, start + from, start + to)) for (const side of [-1, 1]) {
       if (!shaped) {
-        rail(s0 - start, s1 - start, () => side * 0.565 + 0.033, () => side * 0.565 - 0.033);
+        const bent = Array.from({ length: Math.ceil((s1 - s0) / 5) + 1 }, (_, i) => Math.min(s1, s0 + i * 5)).some((s) => Math.abs(Math.sin(route.angle(s + 2.5) - route.angle(s - 2.5))) > 0.004 || Math.abs(at(s - start + 2.5) + at(s - start - 2.5) - 2 * at(s - start)) > 0.01);
+        rail(s0 - start, s1 - start, () => side * 0.565 + 0.033, () => side * 0.565 - 0.033, bent ? 1.25 : 5); // 曲がる所は細かく区切り、折れて見えないようにする
         continue;
       }
       // 分岐の中は細かく区切り、レールの無い所を空ける
@@ -568,7 +574,7 @@ function buildChunk(town, index) {
     }
     const here = yardGantry(town, index);
     if (!here) return;
-    for (const x of here.posts) mast(yard, x, GROUND, 2, 7);
+    for (const x of here.posts) mast(yard, x, GROUND - 0.3, 2, 7);
     beam(yard, here, 2);
   }
 
@@ -626,7 +632,14 @@ function buildChunk(town, index) {
   // 架線柱
   const gate = gantry(town, index);
   if (gate) {
-    for (const x of gate.posts) mast(track, x, GROUND, 2, 7);
+    const { deck } = route.at(start + 2);
+    for (const x of gate.posts) {
+      const p = clear.at(start + 2, x), wet = deck <= 0.3 && water.at(p.x, p.z);
+      mast(track, x, deck > 0.3 || wet ? GROUND : Math.min(0, town.terrain.at(p.x, p.z) - p.h) + GROUND - 0.3, 2, 7); // 斜面では、低い地面まで伸ばす
+      if (!wet) continue;
+      const edge = x > 0 ? high(2) + 2.2 : low(2) - 2.2, tip = x + Math.sign(x) * 0.28; // 川の上では、橋げたから張り出した受けに載せる
+      track.box((edge + tip) / 2, GROUND - 0.4, 2, Math.abs(tip - edge), 0.4, 0.5, "#6f7f7c");
+    }
     beam(track, gate, 2);
   }
 
@@ -686,6 +699,64 @@ export const NAMES = {
   川崎: ["01", "かわさき", "Kawasaki", "川崎", "가와사키"],
 };
 export const SIGN = { width: 3.4, height: 0.92 };
+
+/** 小田原線の駅名標。割合と色は、登戸駅と向ヶ丘遊園駅の写真に合わせてある。登戸だけは、地が水色で帯が赤い。引数は stationSign と同じ。 */
+export function odakyuSign(name, left, right, forward, { mark, names }) {
+  const W = 1360, H = 474, EDGE = 22, canvas = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = canvas.getContext("2d");
+  const gothic = '"BIZ UDPGothic", "Yu Gothic", sans-serif', latin = '"Segoe UI", "Helvetica Neue", Arial, sans-serif', special = name === "登戸";
+  const [blue, ink, title, band] = special ? ["#1583c6", "#1583c6", "#ffffff", "#e3331f"] : ["#1b7fc4", "#1d2023", "#1d2023", "#1b7fc4"];
+  const write = (text, x, y, font, fill, align = "left", width = 900) => { Object.assign(g, { font, fillStyle: fill, textAlign: align }); g.fillText(text, x, y, width); };
+  const wide = (text, font) => { g.font = font; return g.measureText(text).width; };
+  /** 角の丸い枠の駅番号。(x, y) は中心。 */
+  const badge = (number, x, y, size, halo) => {
+    const ring = (r, fill) => { g.fillStyle = fill; g.beginPath(); g.roundRect(x - r, y - r, r * 2, r * 2, r * 0.8); g.fill(); };
+    if (halo) { ring(size * 0.54, "#ffffff"); ring(size * 0.515, "#00a0dc"); ring(size * 0.46, "#ffffff"); } else { ring(size / 2, blue); ring(size * 0.42, "#ffffff"); }
+    write(mark, x, y - size * 0.06, `bold ${size * 0.3}px ${latin}`, blue, "center");
+    write(number, x, y + size * 0.31, `bold ${size * 0.42}px ${latin}`, blue, "center");
+  };
+  const metal = g.createLinearGradient(0, 0, 0, H);
+  for (const [at, tint] of [[0, "#c9d1d6"], [0.5, "#a9b3ba"], [1, "#8f9aa2"]]) metal.addColorStop(at, tint);
+  g.fillStyle = metal;
+  g.fillRect(0, 0, W, H);
+  rect(g, "#f6f7f5", EDGE, EDGE, W - EDGE * 2, H - EDGE * 2);
+  const TOP = 268, BOTTOM = 338;
+  if (special) rect(g, "#00a0dc", EDGE, EDGE, W - EDGE * 2, TOP - EDGE);
+
+  const [number, kana, roman, chinese, korean, old] = names[name], big = `bold 108px ${gothic}`, small = `bold 66px ${latin}`, shown = name.length === 2 ? name.split("").join("\u2002") : name;
+  const half = Math.min(560, wide(shown, big)) / 2, reach = Math.max(half, Math.min(560, wide(roman, small)) / 2), middle = W / 2;
+  write(shown, middle, 150, big, title, "center", 560);
+  write(roman, middle, 232, small, title, "center", 560);
+  badge(number, middle - reach - 104, 146, 144, special);
+  [[chinese, '"Microsoft YaHei"'], [old, '"Microsoft JhengHei"'], [korean, '"Malgun Gothic"']].filter(([text]) => text).forEach(([text, face], i, all) => write(text, middle + half + 32, (all.length > 2 ? 80 : 92) + i * 40, `bold 30px ${face}, ${gothic}`, title));
+
+  // 帯。進む側に矢印、反対の端に四角
+  rect(g, band, EDGE, TOP, W - EDGE * 2, BOTTOM - TOP);
+  if (!special) { rect(g, "#1d2c4a", EDGE, BOTTOM, W - EDGE * 2, 7); rect(g, "#f6f7f5", middle - 25, TOP + 9, 50, BOTTOM - TOP - 9); }
+  const way = forward === "left" ? -1 : 1, y = (TOP + BOTTOM) / 2, end = middle + way * (middle - EDGE);
+  rect(g, special ? "#f9c9b4" : "#0f4aa3", middle - way * (middle - EDGE - 38) - 25, TOP + 9, 50, BOTTOM - TOP - 18);
+  if (way < 0 ? left : right) {
+    Object.assign(g, { strokeStyle: "#ffffff", lineWidth: 11, lineJoin: "miter" });
+    g.beginPath();
+    g.moveTo(end - way * 88, y); g.lineTo(end - way * 32, y);
+    g.moveTo(end - way * 56, y - 24); g.lineTo(end - way * 30, y); g.lineTo(end - way * 56, y + 24);
+    g.stroke();
+  }
+
+  const LINE = 406, reading = `bold 62px ${gothic}`;
+  write(kana, middle, LINE + 4, reading, ink, "center", 580);
+  const room = middle - EDGE - 14 - Math.min(580, wide(kana, reading)) / 2 - 26;
+  for (const [other, side] of [[left, -1], [right, 1]]) {
+    if (!other) continue;
+    const ahead = side === way, mainFont = `bold 42px ${gothic}`, subFont = `bold 31px ${latin}`, [a, c] = [wide(other, mainFont), wide(names[other][2], subFont)], fit = Math.min(1, (room - 12 - (ahead ? 84 : 0)) / (a + c)), edge = middle + side * (middle - EDGE - 14), start = edge - side * (ahead ? 84 : 0), align = side < 0 ? "left" : "right";
+    if (ahead) badge(names[other][0], edge - side * 38, 392, 76);
+    write(other, start, LINE, mainFont, ink, align, a * fit);
+    write(names[other][2], start - side * (a * fit + 12), LINE, subFont, ink, align, c * fit);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return new THREE.MeshBasicMaterial({ map });
+}
 
 /** 駅名標。left と right は両隣の駅、forward は電車の進む側（"left" か "right"）。look は、南武線でない路線の記号 mark・色 color・駅の名前 names・帯の色 band。 */
 export function stationSign(name, left, right, forward, { mark = "JN", color: line = "#e6e02a", names = NAMES, band = "#3fa35c" } = {}) {

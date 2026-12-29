@@ -1,9 +1,9 @@
 // 空・太陽・環境光。空と同じ光を車体やガラスへ映り込ませる。
 import * as THREE from "three";
 import { CSM } from "three/addons/csm/CSM.js";
-import { wear, wears } from "./bake.js?v=57";
-import { NOISE, SUN_AT } from "./surface.js?v=57";
-import { FINEST, skyPhoto } from "./photos.js?v=57";
+import { cabinLight, wear, wears } from "./bake.js?v=58";
+import { NOISE, SUN_AT } from "./surface.js?v=58";
+import { FINEST, skyPhoto } from "./photos.js?v=58";
 
 export const SUN = new THREE.Vector3(...SUN_AT);
 const HAZE = new THREE.Color("#b9cfe0");
@@ -265,9 +265,5 @@ export function tuneTrain(material, scene) {
   if (color) material.color.set(color);
   if (wears(material)) wear(material, material.name === "stainless" ? STEEL : undefined);
   if (material.name === "green") blend(material);
-  if (material.name !== "interior") return;
-  material.defines = { ...material.defines, INDOOR: "" }; // 外の陰は、車内には重ねない
-  material.onBeforeCompile = (shader) => { // 天井の明かりが、車内をいつも照らしている
-    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.28;");
-  };
+  if (material.name === "interior") cabinLight(material);
 }

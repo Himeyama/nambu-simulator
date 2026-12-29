@@ -1,9 +1,9 @@
 // 線路をまたぐ、高架の大きな道路。東名高速・第三京浜・厚木街道・府中街道バイパス。
 // 形は data/overpasses.json（scripts の外で OpenStreetMap から作った、路面の中心線と標高）による。車は cars.js が走らせる。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=57";
-import { MATERIALS, Builder } from "./scenery.js?v=57";
-import { DEEP } from "./water.js?v=57";
+import { SIGHT } from "./light.js?v=58";
+import { MATERIALS, Builder } from "./scenery.js?v=58";
+import { DEEP } from "./water.js?v=58";
 
 const GROUND = -0.6;
 const CELL = 24; // 路面を探す区画の大きさ (m)
@@ -53,17 +53,23 @@ export class Overpasses {
         this.cells.get(key).push(piece);
       }
     }
-    const kinds = new Map();
-    for (const c of this.chains) {
-      const key = `deck-${c.width}-${c.lanes}-${c.oneway}`;
-      if (!kinds.has(key)) {
-        MATERIALS[key] = lanes(c);
-        this.materials.push(MATERIALS[key]);
-        kinds.set(key, key);
+    /** 道を描く形にする。far は、外側の街へ続く道のほうか。 */
+    this.raise = (far) => {
+      for (const c of this.chains) {
+        const key = `deck-${c.width}-${c.lanes}-${c.oneway}`;
+        if (Boolean(c.far) !== far) continue;
+        if (!MATERIALS[key]) this.materials.push((MATERIALS[key] = lanes(c)));
+        this.#build(c, key, water, clear, land);
       }
-      this.#build(c, key, water, clear, land);
-    }
+    };
+    this.raise(false);
     for (const gate of gates) this.#gate(gate);
+    this.#finish(world);
+    /** 外側の地形が届いてから呼ぶ。足元の高さが決まるので、続きの道を描ける。 */
+    this.extend = () => { const near = this.blocks; this.blocks = new Map(); this.raise(true); this.#finish(world); for (const [key, block] of near) this.blocks.set(`near ${key}`, block); };
+  }
+
+  #finish(world) {
     for (const block of this.blocks.values()) {
       block.group = block.b.build();
       block.b = null;

@@ -1,15 +1,17 @@
 // 駅に降りて街を歩くモード。WASD で歩き、Shift で走り、スペースで跳ぶ。マウスで見回す。
 // 位置は地図の座標（街を入れるグループ world の中の座標）で持つ。向き yaw は 0 が +z、左へ回ると増える。
 import * as THREE from "three";
-import { loadAvatar } from "./avatar.js?v=57";
-import { FLOOR, RING, SEAT } from "./cabin.js?v=57";
-import { Solid } from "./solid.js?v=57";
+import { loadAvatar } from "./avatar.js?v=58";
+import { FLOOR, RING, SEAT } from "./cabin.js?v=58";
+import { BASE, GRIPS, SADDLE, Scooter } from "./scooter.js?v=58";
+import { Solid } from "./solid.js?v=58";
 
 const GRAVITY = 9.80665; // 地球の標準重力 (m/s²)
 const LEAP = 2.97; // 踏み切る速さ (m/s)。人の垂直跳びと同じ、約 45 cm の高さになる
 const WALK = 1.6, RUN = 5.5; // m/s
 const RADIUS = 0.27, TALL = 1.62; // 体の半径と背の高さ (m)
 const STEP = 0.42; // 跳ばずに上がれる段の高さ (m)
+const ROLL = 0.24; // スクーターで越えられる段の高さ (m)
 const EYES = 1.4; // カメラが見る高さ (m)
 const { clamp, lerp } = THREE.MathUtils;
 const MOVES = { KeyW: [1, 0], KeyS: [-1, 0], KeyA: [0, -1], KeyD: [0, 1] };
@@ -24,12 +26,14 @@ export class Walker {
     this.hand = new THREE.Vector3();
     this.spin = new THREE.Quaternion();
     Object.assign(this, { world, camera, canvas, ground, wet, trains, gates, adopt, on: false, avatar: null, keys: new Set(), yaw: 0, pitch: 0.18, far: 4.2, near: 4.2, face: 0 });
-    this.solid = new Solid(world, (o) => o === this.avatar?.root || skip(o));
+    this.solid = new Solid(world, (o) => o === this.avatar?.root || o === this.scooter?.root || skip(o));
     this.at = new THREE.Vector3(); // 足元
     this.velocity = new THREE.Vector3();
     this.body = new THREE.Vector3();
     this.look = new THREE.Vector3();
     this.grounded = true;
+    this.riding = false; // スクーターに乗っているか
+    this.pace = this.bend = this.lean = this.tilt = 0; // スクーターの速さ (m/s)・ハンドルの向き・傾き・坂の傾き
     this.shown = 0; // 描く足元の高さ。階段でがたつかないように、少し遅れて付いてくる
     canvas.addEventListener("pointerdown", (e) => { if (this.on) { canvas.setPointerCapture(e.pointerId); this.drag = [e.clientX, e.clientY]; } });
     canvas.addEventListener("pointermove", (e) => {
@@ -52,6 +56,7 @@ export class Walker {
 
   /** (x, z) の、高さ y に近い床に立たせる。 */
   place(x, y, z, yaw) {
+    this.mount(false);
     this.ride = null;
     this.solid.build(x, z);
     this.at.set(x, Math.max(this.solid.floor(x, z, y + 0.6), this.ground(x, z)), z);
@@ -62,8 +67,23 @@ export class Walker {
     this.near = this.far;
     this.grounded = true;
   }
+  /** スクーターに乗る。false なら降りる。 */
+  mount(on) {
+    if (on && !this.scooter) {
+      this.scooter = new Scooter();
+      this.adopt(...this.scooter.materials);
+      this.world.add(this.scooter.root);
+    }
+    if (this.riding === on) return;
+    this.riding = on;
+    this.pace = this.bend = this.lean = this.tilt = 0;
+    this.velocity.set(0, 0, 0);
+    this.scooter.root.visible = on;
+    this.avatar.root.rotation.set(0, this.face, 0, on ? "YXZ" : "XYZ");
+    if (on) { this.yaw = this.face; this.far = Math.max(this.far, 4.8); }
+  }
   start() { this.on = this.avatar.root.visible = true; this.keys.clear(); }
-  stop() { this.on = false; this.ride = null; if (this.avatar) this.avatar.root.visible = false; this.keys.clear(); this.drag = null; }
+  stop() { this.mount(false); this.on = false; this.ride = null; if (this.avatar) this.avatar.root.visible = false; this.keys.clear(); this.drag = null; }
 
   /** キーを使ったら true。 */
   key(code, down) {
@@ -90,8 +110,9 @@ export class Walker {
     const { at, body, solid } = this;
     for (let round = 0; round < 3; round++) {
       let moved = 0;
-      for (const h of [STEP + RADIUS + 0.02, (STEP + TALL) / 2 + 0.05, TALL - RADIUS]) {
-        moved += solid.push(body.set(at.x, at.y + h, at.z), RADIUS);
+      const reach = this.riding ? 0.36 : RADIUS;
+      for (const h of [(this.riding ? ROLL : STEP) + reach + 0.02, (STEP + TALL) / 2 + 0.05, TALL - RADIUS]) {
+        moved += solid.push(body.set(at.x, at.y + h, at.z), reach);
         at.x = body.x;
         at.z = body.z;
       }
@@ -106,7 +127,7 @@ export class Walker {
       else { at.x += Math.sign(along || 1) * b * sin; at.z += Math.sign(along || 1) * b * cos; }
     };
     for (const t of this.trains(at.x, at.z)) if (at.y < t.y + 3.7 && at.y > t.y - 3) {
-      if (t.car !== undefined && at.y > t.y + 0.7 && this.#entering(t.car)) continue;
+      if (!this.riding && t.car !== undefined && at.y > t.y + 0.7 && this.#entering(t.car)) continue;
       box(t, 1.47, 9.95);
     }
     for (const g of this.gates(at.x, at.z)) if (at.y < g.y + 1.1 && at.y > g.y - 1.2) box(g, 0.04, g.half);
@@ -208,11 +229,15 @@ export class Walker {
     const long = Math.hypot(ahead, right) || 1, top = held("ShiftLeft", "ShiftRight") ? RUN : WALK, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     const wx = ((ahead * sin - right * cos) / long) * top, wz = ((ahead * cos + right * sin) / long) * top;
     if (this.ride) return this.#riding(dt, this.#travel(dt, wx, wz, Boolean(ahead || right)), ahead || right ? Math.atan2(wx, wz) : null);
-    const grip = 1 - Math.exp(-dt * (this.grounded ? 11 : 1.5)); // 空中では、ほとんど向きを変えられない
-    velocity.x += (wx - velocity.x) * grip;
-    velocity.z += (wz - velocity.z) * grip;
+    const step = this.riding ? ROLL : STEP, began = [at.x, at.z];
+    if (this.riding) this.#steer(dt, ahead, right, held("ShiftLeft", "ShiftRight"), keys.has("Space"));
+    else {
+      const grip = 1 - Math.exp(-dt * (this.grounded ? 11 : 1.5)); // 空中では、ほとんど向きを変えられない
+      velocity.x += (wx - velocity.x) * grip;
+      velocity.z += (wz - velocity.z) * grip;
+    }
 
-    if (this.grounded && keys.has("Space")) { velocity.y = LEAP; this.grounded = false; }
+    if (!this.riding && this.grounded && keys.has("Space")) { velocity.y = LEAP; this.grounded = false; }
     const speed = Math.hypot(velocity.x, velocity.z), fast = Math.max(speed, Math.abs(velocity.y)), parts = clamp(Math.ceil((fast * dt) / 0.12), 1, 40), t = dt / parts;
     for (let i = 0; i < parts; i++) {
       const [x, z] = [at.x, at.z];
@@ -229,8 +254,8 @@ export class Walker {
       }
       if (this.wet(at.x, at.z, at.y)) { at.x = x; at.z = z; }
       if (this.grounded) {
-        const y = this.#ground(at.x, at.z, at.y + STEP);
-        if (at.y - y > STEP) { this.grounded = false; velocity.y = 0; } // 足場が無くなったら落ちる
+        const y = this.#ground(at.x, at.z, at.y + step);
+        if (at.y - y > step) { this.grounded = false; velocity.y = 0; } // 足場が無くなったら落ちる
         else at.y = y;
         continue;
       }
@@ -245,6 +270,8 @@ export class Walker {
     if (!this.grounded) this.shown = at.y;
     else this.shown = Math.abs(this.shown - at.y) > 1 ? at.y : lerp(this.shown, at.y, 1 - Math.exp(-dt * 16));
 
+    if (this.riding) return this.#roll(dt, (at.x - began[0]) * Math.sin(this.face) + (at.z - began[1]) * Math.cos(this.face));
+
     // 姿
     const { root } = this.avatar, moving = Math.hypot(velocity.x, velocity.z);
     if (long && (ahead || right)) {
@@ -254,6 +281,41 @@ export class Walker {
     root.position.set(at.x, this.shown, at.z);
     root.rotation.y = this.face;
     this.avatar.update(dt, moving, this.grounded, velocity.y);
+    this.#film(dt);
+  }
+
+  /** スクーターの速さと向き。ahead は進む・止まる、right は右左。 */
+  #steer(dt, ahead, right, fast, brake) {
+    const top = fast ? 60 / 3.6 : 30 / 3.6, { velocity } = this;
+    const toward = (to, rate) => { this.pace += clamp(to - this.pace, -rate * dt, rate * dt); };
+    this.braking = brake || (ahead < 0 && this.pace > 0.1);
+    if (this.braking) toward(0, 6);
+    else if (ahead > 0) toward(top, this.pace > top ? 2 : 2.8);
+    else if (ahead < 0) toward(-1.2, 1.5); // 足で押して下がる
+    else toward(0, 1.1);
+    // 速いほど、ハンドルを切る角度を小さくする。横にかかる力を、体を倒して支えられる 4 m/s² までにする
+    const v = Math.abs(this.pace), most = Math.min(0.62, Math.atan((4 * BASE) / Math.max(0.1, v * v)));
+    this.bend = lerp(this.bend, clamp(-right, -1, 1) * most, 1 - Math.exp(-dt * 6));
+    const spin = (this.pace * Math.tan(this.bend)) / BASE;
+    if (this.grounded) this.face += spin * dt;
+    this.lean = lerp(this.lean, Math.atan((spin * this.pace) / GRAVITY), 1 - Math.exp(-dt * 8));
+    velocity.x = Math.sin(this.face) * this.pace;
+    velocity.z = Math.cos(this.face) * this.pace;
+    // 見回していなければ、カメラが進む向きの後ろへ回る
+    if (!this.drag) this.yaw += Math.atan2(Math.sin(this.face - this.yaw), Math.cos(this.face - this.yaw)) * (1 - Math.exp(-dt * 2.6 * clamp(v / 3, 0, 1)));
+  }
+  /** スクーターと、乗っている人の姿。went は、壁に止められた分を引いた、実際に進んだ距離。 */
+  #roll(dt, went) {
+    const { at, scooter, face } = this, { root } = this.avatar, sin = Math.sin(face), cos = Math.cos(face);
+    if (dt > 0 && this.grounded && Math.abs(went) < Math.abs(this.pace) * dt * 0.7) this.pace = went / dt; // 壁に当たった
+    const height = (d) => { const y = this.#ground(at.x + sin * d, at.z + cos * d, at.y + 0.5); return Math.abs(y - at.y) < 0.6 ? y : at.y; };
+    this.tilt = lerp(this.tilt, this.grounded ? -Math.atan2(height(0.7) - height(-0.5), 1.2) : this.tilt, 1 - Math.exp(-dt * 9));
+    for (const o of [scooter.root, root]) {
+      o.position.set(at.x, this.shown, at.z);
+      o.rotation.set(this.tilt, face, -this.lean, "YXZ");
+    }
+    scooter.update(went, this.bend, this.braking);
+    this.avatar.update(dt, 0, true, 0, SADDLE, null, false, GRIPS);
     this.#film(dt);
   }
 
@@ -295,7 +357,7 @@ export class Walker {
   /** 後ろからのカメラ。壁の向こうに入るときは、手前へ寄せる。 */
   #film(dt) {
     const { camera, look, yaw, pitch, world } = this;
-    look.set(this.at.x, this.shown + EYES - this.avatar.sit * 0.35, this.at.z);
+    look.set(this.at.x, this.shown + EYES - (this.riding ? 0.1 : this.avatar.sit * 0.35), this.at.z);
     const dx = -Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = -Math.cos(yaw) * Math.cos(pitch);
     const room = Math.max(this.ride ? 0.02 : 0.35, this.#clear(look, dx, dy, dz, this.far + 0.3) - (this.ride ? 0.12 : 0.3));
     this.near = room < this.near ? room : lerp(this.near, room, 1 - Math.exp(-dt * 6));

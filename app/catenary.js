@@ -3,7 +3,7 @@
 // 柱とビームは街や線路の形に混ぜ、架線と金具は、近くの分だけをまとめて描く。高さはレール面から。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { tint } from "./utility.js?v=57";
+import { tint } from "./utility.js?v=58";
 
 const SPAN = 50, FIRST = 2; // 南武線の架線柱の間隔と、最初の柱の距離程 (m)
 const CONTACT = 5.02, MESSENGER = 5.9; // トロリ線と、支える所でのちょう架線の高さ
@@ -55,9 +55,14 @@ function arrange(ds, posts, left, right) {
 
 /** 南武線の index 番目の架線柱。立てられなければ null。posts は柱の横位置、arms は線路ごとの支え方。 */
 export function gantry({ route, lines, clear, crossings, overpasses }, index) {
-  const s = index * SPAN + FIRST, { left, right } = lines.bounds(s), here = route.at(Math.max(0, index * SPAN));
-  if (s < 0 || s >= route.end + 2.5 || lines.covered(s) || [left, 0, right].some((x) => crossed(crossings, s, x)) || overpasses.over(here.x, here.z, 7)) return null;
-  const posts = [left, right].filter((x) => { const p = clear.at(s, x); return !clear.hit(p.x, p.z, p.h - 0.6, p.h + 7, 1.6); });
+  const s = index * SPAN + FIRST, bounds = lines.bounds(s), here = route.at(Math.max(0, index * SPAN));
+  let { left, right } = bounds;
+  if (s < 0 || s >= route.end + 2.5 || lines.covered(s) || lines.stairTop(s) || [left, 0, right].some((x) => crossed(crossings, s, x)) || overpasses.over(here.x, here.z, 7)) return null;
+  const free = (x) => { const p = clear.at(s, x); return !clear.hit(p.x, p.z, p.h - 0.6, p.h + 7, 1.6); };
+  // すぐ外を別の線路が通る所では、立てられる所まで内側へ寄せる。ホームの階段の中には立てない
+  const place = (x, way) => [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2, ...(lines.onStairs(s, x) ? [1.5, 1.8, 2.1, 2.4, 2.7, 3, -0.3, -0.6, -0.9, -1.2] : [])].map((d) => x + way * d).find((v) => free(v) && !lines.onStairs(s, v)), l = place(left, -1), r = place(right, 1), posts = [l, r].filter((x) => x !== undefined);
+  left = l ?? left;
+  right = r ?? right;
   const ds = [0, lines.downAt(s), ...lines.sidings.map((e) => (e.low ? null : lines.extraAt(e, s))).filter((v) => v !== null)];
   return { left, right, posts, arms: arrange(ds, posts, left, right) };
 }

@@ -1,7 +1,7 @@
 // ラゾーナ川崎プラザ。2階の高さの丸い広場を、三日月形の棟と、大屋根の載った長い棟が囲む。その両端に赤い箱、裏に立体駐車場。
 // 座標は plaza.js と同じ（x = 線路からの横位置、左が正、z = 駅の中心からの距離）。輪郭は航空写真から、高さと色は現地の見た目からの推定。
 import * as THREE from "three";
-import { STEEL, bar, gap, glazing, inside, lerp, logo, prism, write } from "./plaza.js?v=57";
+import { STEEL, bar, gap, glazing, inside, lerp, logo, prism, signboard, write } from "./plaza.js?v=58";
 
 const GROUND = -0.6, FLOOR = 6.42, FOOT = GROUND - 1.5; // FLOOR は広場（2階）の床。FOOT は、敷地の低い所でも壁の下が浮かない深さ
 const F3 = 11.6, F4 = 16.8; // 3階と4階の床
@@ -124,9 +124,9 @@ export function* lazona(b, hang, onRoad) {
     prism(b, ring(r0, r1, a + 4, a + 8), y0, y1, "#ddd8c9");
   }
   const shop = (material, a, w, h, y, r = OUTER + 0.7) => { const [x, z] = on(r, a), t = (a * Math.PI) / 180; sign(material, w, h, x, y, z, [Math.cos(t), Math.sin(t)]); };
-  shop(board("GU", "#12357f", "#ffffff", 190), 222, 3.4, 3.6, F3 + 2.3);
-  shop(board("ZARA", "#f4f4f0", "#33363a", 130), 233, 3.4, 2.2, F3 + 2.3);
-  shop(board("H&M", "#f4f4f0", "#c3282f", 150), 255, 3.4, 2.4, F3 + 2.3);
+  shop(signboard("gu.svg", 340, 360, "#12298a", 0.02), 222, 3.4, 3.6, F3 + 2.3);
+  shop(signboard("zara.svg", 512, 332, "#f4f4f0"), 233, 3.4, 2.2, F3 + 2.3);
+  shop(signboard("hm.svg", 512, 361, "#f4f4f0"), 255, 3.4, 2.4, F3 + 2.3);
   yield;
 
   // 駅に向いた端：低いテラスと、広場へ抜ける通路の口

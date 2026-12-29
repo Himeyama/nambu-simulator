@@ -1,12 +1,12 @@
 // 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田原線（登戸〜新百合ヶ丘）。
 // 線路は scripts/build_rides.py と build_odakyu.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
-import { Gates } from "./gates.js?v=57";
-import { Crossings } from "./crossings.js?v=57";
-import { Lines } from "./lines.js?v=57";
-import { Route } from "./route.js?v=57";
-import { Builder, pave } from "./scenery.js?v=57";
-import { Signals } from "./signals.js?v=57";
-import { Signs } from "./signs.js?v=57";
+import { Gates } from "./gates.js?v=58";
+import { Crossings } from "./crossings.js?v=58";
+import { Lines } from "./lines.js?v=58";
+import { Route } from "./route.js?v=58";
+import { Builder, odakyuSign, pave } from "./scenery.js?v=58";
+import { Signals } from "./signals.js?v=58";
+import { Signs } from "./signs.js?v=58";
 
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], fence = (n) => ["within", "down", n]; // fence は、線路に面していない側の、下り線からの横位置
@@ -35,20 +35,20 @@ const SPECS = {
     },
     stations: [
       ["川崎", 1307, {
-        open: "right", down: 0, doors: "wall", crowd: 70,
-        platforms: [{ from: -111, to: 111, left: up(-G), right: down(G), number: ["3", "4"], roofs: [[-111, 111, "wing"]], stairs: [[-62, -48], [22, 8], [46, 32]] }],
+        open: "right", down: 0, doors: "sky", crowd: 70,
+        platforms: [{ from: -111, to: 111, left: up(-G), right: down(G), number: ["3", "4"], roofs: [[-111, 111, "wing"]], stairs: [[-62, -48], [-26, -12], [46, 32]] }],
         halls: [{ s: [-104, 57], d: [-34, 60], y: [6.8, 18], elsewhere: true }], // 南武線の川崎駅と一緒に作る
         floors: [[-103, -95, 6.05], [-95, -11, 6.7], [-9, 16, 5.5], [19, 55.5, 6.7]], // その床の下面 [から, まで, 高さ]。看板を吊るす
       }],
       ["鶴見", 4531, {
-        open: "right", down: 0, doors: "wall", crowd: 48,
+        open: "right", down: 0, doors: "sky", crowd: 48,
         platforms: [{ from: -105, to: 105, left: up(-G), right: down(G), number: ["1", "2"], roofs: [[-96, 98, "wing"]], stairs: [[-38, -24], [38, 24]] }],
         halls: [{ s: [-22, 22], d: [-19, 7.4], y: [6.6, 12.4], wall: "#e4e0d6", roof: "#a9aeac", name: true, bare: true, posts: [-18.4, 2.65] }],
       }],
     ],
   },
   yokosuka: {
-    name: "横須賀線", model: "e235-yokosuka.glb?v=2", fleet: "e235", cars: 11, limit: 110, code: "横須", paths: { 1: 12, [-1]: 13 },
+    name: "横須賀線", model: "e235-yokosuka.glb?v=3", fleet: "e235", cars: 11, limit: 110, code: "横須", paths: { 1: 12, [-1]: 13 },
     kind: "普通", bound: { 1: "千葉", [-1]: "逗子" }, bands: ["#1f4e9c", "#efe3bd", "#1f4e9c"],
     motors: [2, 3, 6, 7, 9, 10], pantographs: [3, 7, 10],
     look: {
@@ -75,38 +75,43 @@ const SPECS = {
     ],
   },
   odakyu: {
-    name: "小田原線", model: "odakyu-4000.glb?v=1", fleet: "odakyu", cars: 10, limit: 100, code: "小田", paths: { 1: 0, [-1]: 1 },
+    name: "小田原線", model: "odakyu-4000.glb?v=2", fleet: "odakyu", cars: 10, limit: 100, code: "小田", paths: { 1: 0, [-1]: 1 },
     kind: "各停", bound: { 1: "本厚木", [-1]: "新宿" }, bands: ["#2f66b8", "#2f66b8", "#2f66b8"],
     motors: [2, 3, 6, 7, 8, 9], pantographs: [3, 7, 9],
     look: {
-      name: "小田原線", roman: "Odawara Line", color: "#1f77c4", band: "#1f77c4", mark: "OH",
+      name: "小田原線", roman: "Odawara Line", color: "#1f77c4", band: "#1f77c4", mark: "OH", sign: { draw: odakyuSign, width: 2.64, frame: "#a9b3ba" },
+      // 番線の案内 [行き先の2行, 英語, 中国語, 韓国語]
+      toward: {
+        1: [["小田原", "片瀬江ノ島"], "for Odawara, Katase-Enoshima", "前往小田原 片濑江之岛方向", "오다와라・가타세에노시마 방면"], [-1]: [["新宿", "千代田線"], "for Shinjuku, Chiyoda Line", "前往新宿 千代田线方向", "신주쿠・지요다선 방면"],
+        tama: [["多摩線", "唐木田"], "for Karakida (Tama Line)", "前往唐木田方向", "가라키다 방면"],
+      },
       ways: { 1: ["町田・小田原・藤沢方面", "for Machida, Odawara & Fujisawa"], [-1]: ["新宿・代々木上原方面", "for Shinjuku & Yoyogi-Uehara"], tama: ["唐木田方面", "for Karakida", "多摩線"] }, ends: ["和泉多摩川", "柿生"],
       names: {
-        和泉多摩川: ["17", "いずみたまがわ", "Izumi-Tamagawa", "和泉多摩川", "이즈미타마가와"], 登戸: ["18", "のぼりと", "Noborito", "登户", "노보리토"],
-        向ヶ丘遊園: ["19", "むこうがおかゆうえん", "Mukōgaoka-yūen", "向丘游园", "무코가오카유엔"], 生田: ["20", "いくた", "Ikuta", "生田", "이쿠타"],
+        和泉多摩川: ["17", "いずみたまがわ", "Izumi-Tamagawa", "和泉多摩川", "이즈미타마가와"], 登戸: ["18", "のぼりと", "Noborito", "登户", "노보리토", "登戶"],
+        向ヶ丘遊園: ["19", "むこうがおかゆうえん", "Mukogaoka-yuen", "向丘游园", "무코가오카유엔"], 生田: ["20", "いくた", "Ikuta", "生田", "이쿠타"],
         読売ランド前: ["21", "よみうりらんどまえ", "Yomiuri-Land-mae", "读卖乐园前", "요미우리랜드마에"], 百合ヶ丘: ["22", "ゆりがおか", "Yurigaoka", "百合丘", "유리가오카"],
         新百合ヶ丘: ["23", "しんゆりがおか", "Shin-Yurigaoka", "新百合丘", "신유리가오카"], 柿生: ["24", "かきお", "Kakio", "柿生", "가키오"],
       },
     },
     // ホームの位置と幅は、国土地理院の航空写真で測った線路の間隔に合わせてある
     stations: [
-      ["登戸", 2737.2, { // 屋根と壁は noborito.js の大屋根
-        open: "right", down: 0, doors: "wall", crowd: 60,
+      ["登戸", 2707.2, { // 屋根と壁は noborito.js の大屋根。向ヶ丘遊園の側は線路どうしが近づくので、ホームが線路にかからない所まで新宿寄りに置く
+        open: "right", down: 0, doors: "panel", crowd: 60,
         platforms: [
-          { from: -105, to: 105, left: up(-G), right: side(N2, G, 1), number: ["1", "2"], roofs: [[-100, 100, "wing"]], stairs: [[-34, -20, -1], [34, 20, -1]] },
-          { from: -105, to: 105, left: side(N3, -G, -1), right: down(G), number: ["3", "4"], roofs: [[-100, 100, "wing"]], stairs: [[-34, -20, -1], [34, 20, -1]] },
+          { from: -103, to: 103, left: up(-G), right: side(N2, G, 1), number: ["1", "2"], roofs: [[-100, 100, "wing"]], stairs: [[-34, -20, -1], [34, 20, -1]] },
+          { from: -103, to: 103, left: side(N3, -G, -1), right: down(G), number: ["3", "4"], roofs: [[-100, 100, "wing"]], stairs: [[-34, -20, -1], [34, 20, -1]] },
         ],
       }],
       ["向ヶ丘遊園", 3354.8, {
         open: "left", down: 0, doors: null, crowd: 44,
         platforms: [
-          { from: -106, to: 106, left: side(M1, -G, 1), right: up(G), number: ["1", "2"], roofs: [[-70, 80, "wing"]], stairs: [[-5, 9], [31, 17]] },
-          { from: -106, to: 106, left: side(N3, -G, -1), right: down(G), number: ["3", "4"], roofs: [[-70, 80, "wing"]], stairs: [[-5, 9], [31, 17]] },
+          { from: -104, to: 103, left: side(M1, -G, 1), right: up(G), number: ["1", "2"], roofs: [[-70, 80, "wing"]], stairs: [[-5, 9], [31, 17]] },
+          { from: -104, to: 103, left: side(N3, -G, -1), right: down(G), number: ["3", "4"], roofs: [[-70, 80, "wing"]], stairs: [[-5, 9], [31, 17]] },
         ],
-        bridges: [{ s: [10, 16], d: [-14, 10], wall: "#6f9384" }],
+        bridges: [{ s: [10, 16], d: [-20.4, 16.2], wall: "#6f9384" }], // 北口と南口の駅舎の脇まで渡る
         houses: [
           { s: [-22, 8], d: [16.4, 26], h: 5.2, wall: "#e9e6dc", roof: "#d5d9d8", open: [-14, 4], gate: [-8, -1], way: "flat" }, // 南口
-          { s: [-14, 12], d: [-31, -20.6], h: 4.8, wall: "#efe9d8", roof: "#7d5a4a", gable: 3.4, open: [-9, 7], gate: [-4, 3], way: "flat", sign: true }, // 北口。腰折れ屋根の古い駅舎
+          { s: [-14, 9.5], d: [-31, -20.6], h: 4.8, wall: "#efe9d8", roof: "#7d5a4a", gable: 3.4, open: [-9, 7], gate: [-4, 3], way: "flat", sign: true }, // 北口。腰折れ屋根の古い駅舎
         ],
       }],
       ["生田", 5461.9, {
@@ -129,8 +134,8 @@ const SPECS = {
       ["百合ヶ丘", 8044.6, {
         open: "left", down: 0, doors: null, crowd: 34,
         platforms: [
-          { from: -105, to: 105, left: 8.6, right: up(G), number: ["1"], roofs: [[-80, 85, "slope"]], stairs: [[-31, -15], [35, 19]] },
-          { from: -105, to: 105, left: down(-G), right: fence(-8.6), number: ["2"], roofs: [[-80, 85, "slope"]], stairs: [[-31, -15], [35, 19]] },
+          { from: -105, to: 105, left: 8.6, right: up(G), number: ["1"], roofs: [[-80, 85, "slope"]], stairs: [[35, 19]] },
+          { from: -105, to: 105, left: down(-G), right: fence(-8.6), number: ["2"], roofs: [[-80, 85, "slope"]], stairs: [[35, 19]] },
         ],
         halls: [{ s: [-13, 17], d: [-15, 11], y: [6.6, 11.6], wall: "#e2e4e1", roof: "#9aa3a2", name: true, doors: [1, -1] }],
       }],

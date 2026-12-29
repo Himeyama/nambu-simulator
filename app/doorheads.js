@@ -1,0 +1,239 @@
+// 南武線と京浜東北線の車内の、ドアの上。左に広告の画面、右に駅の案内の画面を並べ、その右に非常用ドアコックのふたを付ける。
+// 並び方と画面の割り付けは、E233系の車内の写真から測った。広告の中身は架空のもの。
+import * as THREE from "three";
+import { NAMES } from "./scenery.js?v=58";
+
+const FOOT = [1.325, 2.872], HEAD = [1.12, 3.126]; // 斜めのふたの、下の端と上の端の [x, y]。x は車両の中心から
+const SLOPE = Math.hypot(HEAD[0] - FOOT[0], HEAD[1] - FOOT[1]), HALF = 0.72; // ふたの斜めの長さと、幅の半分 (m)
+const AD = -0.43, GUIDE = 0.06, COCK = 0.5, MIDDLE = SLOPE * 0.52; // 画面の大きさと、ドアの中心から右への位置 (m)
+const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', LATIN = "Arial, sans-serif";
+const W = 835, H = 506, FINE = 1.25; // 案内の画面の座標の大きさと、絵の細かさ
+
+const JR = { 東海道線: ["Tōkaidō Line", "#f0862b"], 京浜東北線: ["Keihin-Tōhoku Line", "#1d9fd8"], "南武線(浜川崎方面)": ["Nambu Line (for Hama-Kawasaki)", "#f2c500"], 横須賀線: ["Yokosuka Line", "#2458b8"], 湘南新宿ライン: ["Shōnan-Shinjuku Line", "#d9622b"], 京王相模原線: ["Keiō Sagamihara Line"], 京王線: ["Keiō Line"], 武蔵野線: ["Musashino Line", "#ee7a22"], 中央線: ["Chūō Line", "#ee7a22"], 青梅線: ["Ōme Line", "#ee7a22"], 多摩モノレール: ["Tama Monorail"], 小田急線: ["Odakyū Line"], 東急東横線: ["Tōkyū Tōyoko Line"], 東急目黒線: ["Tōkyū Meguro Line"], 東急田園都市線: ["Tōkyū Den-en-toshi Line"], 東急大井町線: ["Tōkyū Ōimachi Line"] };
+const CHANGES = { 川崎: ["東海道線", "京浜東北線"], 尻手: ["南武線(浜川崎方面)"], 武蔵小杉: ["横須賀線", "湘南新宿ライン", "東急東横線", "東急目黒線"], 武蔵溝ノ口: ["東急田園都市線", "東急大井町線"], 登戸: ["小田急線"], 稲田堤: ["京王相模原線"], 府中本町: ["武蔵野線"], 分倍河原: ["京王線"], 立川: ["中央線", "青梅線", "多摩モノレール"] };
+// 運転する区間より先の駅。登戸からのおよその分
+const BEYOND = [["中野島", "Nakanoshima", 2], ["稲田堤", "Inadazutsumi", 4], ["矢野口", "Yanokuchi", 6], ["稲城長沼", "Inagi-Naganuma", 9], ["南多摩", "Minami-Tama", 11], ["府中本町", "Fuchūhommachi", 14], ["分倍河原", "Bubaigawara", 16], ["西府", "Nishifu", 18], ["谷保", "Yaho", 21], ["矢川", "Yagawa", 23], ["西国立", "Nishi-Kunitachi", 25], ["立川", "Tachikawa", 28]];
+
+const screen = (width, height) => {
+  const canvas = Object.assign(document.createElement("canvas"), { width, height }), map = new THREE.CanvasTexture(canvas);
+  Object.assign(map, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
+  return { canvas, map, material: new THREE.MeshBasicMaterial({ map, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, color: new THREE.Color().setScalar(0.92) }) };
+};
+const write = (g, text, x, y, font, fill, align = "left", width) => { Object.assign(g, { font, fillStyle: fill, textAlign: align, textBaseline: "middle" }); g.fillText(text, x, y, width); };
+const shape = (g, points, fill) => { g.beginPath(); points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = fill; g.fill(); };
+const box = (g, x, y, w, h, r, fill) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill(); };
+/** 文字を [from, to] に均等に散らして書く。 */
+const spread = (g, text, from, to, y, font, fill) => [...text].forEach((c, i, all) => write(g, c, all.length < 2 ? (from + to) / 2 : from + ((to - from) * i) / (all.length - 1), y, font, fill, "center"));
+
+/** 左の画面。架空のお知らせ。 */
+function advert() {
+  const s = screen(700, 424), g = s.canvas.getContext("2d"), sky = g.createLinearGradient(0, 0, 0, 424);
+  sky.addColorStop(0, "#1b8fb4"); sky.addColorStop(1, "#5cc0c9");
+  g.fillStyle = sky; g.fillRect(0, 0, 700, 424);
+  g.fillStyle = "#fff6c9"; g.beginPath(); g.arc(590, 92, 44, 0, 7); g.fill();
+  shape(g, [[0, 320], [150, 250], [300, 315], [470, 235], [700, 310], [700, 424], [0, 424]], "#2f8a62");
+  shape(g, [[0, 372], [240, 330], [480, 368], [700, 338], [700, 424], [0, 424]], "#f2d24a");
+  write(g, "この街を、あるこう。", 40, 104, `bold 54px ${GOTHIC}`, "#fff", "left", 480);
+  write(g, "多摩川さんぽ　春の一日", 42, 172, `bold 32px ${GOTHIC}`, "#fff");
+  write(g, "車内では、まわりの方へのお心くばりをお願いします", 350, 396, `bold 22px ${GOTHIC}`, "#3c3a22", "center");
+  s.map.needsUpdate = true;
+  return s;
+}
+/** 左半分がドアコックの説明、右半分がスピーカーの穴。 */
+function labels() {
+  const s = screen(512, 256), g = s.canvas.getContext("2d"), red = "#d2483f";
+  box(g, 4, 4, 248, 248, 14, "#dedacd");
+  write(g, "非常用ドアコック", 128, 38, `bold 26px ${GOTHIC}`, red, "center", 220);
+  ["中のハンドルを手前に引くと、", "ドアは手で開けられます。", "危険ですから、非常のとき以外は", "外に出ないでください。"].forEach((t, i) => write(g, t, 24, 80 + i * 23, `15px ${GOTHIC}`, "#4d4a44", "left", 208));
+  write(g, "Emergency door handle", 128, 184, `bold 15px ${LATIN}`, red, "center");
+  g.strokeStyle = red; g.lineWidth = 3; g.beginPath(); g.moveTo(112, 206); g.lineTo(144, 206); g.lineTo(128, 232); g.closePath(); g.stroke();
+  g.fillStyle = "#4b4a46";
+  for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(284 + i * 40, 28 + k * 40, 8, 0, 7); g.fill(); }
+  s.map.needsUpdate = true;
+  return s;
+}
+
+/** 右の画面。info は { list: [{ name, roman, minutes }], at: いまの駅か次の駅の番号, stopped, soon, english, time, bound, car }。 */
+function guide(g, { list, at, stopped, soon, english, time, bound, car }) {
+  g.setTransform(FINE, 0, 0, FINE, 0, 0);
+  g.fillStyle = "#dfe4f3"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#38383a"; g.fillRect(0, 0, W, 171);
+  shape(g, [[0, 0], [220, 0], [237, 85], [215, 171], [0, 171]], "#e3b012");
+  box(g, 10, 12, 195, 56, 5, "#f4f4f2");
+  write(g, "各駅停車", 107, 41, `bold 45px ${GOTHIC}`, "#2c2c2e", "center", 186);
+  spread(g, bound, 58, 154, 113, `bold 37px ${GOTHIC}`, "#2c2616");
+  write(g, "ゆき", 210, 149, `bold 20px ${GOTHIC}`, "#2c2616", "right");
+  write(g, stopped ? "ただいま" : soon ? "まもなく" : "次は", 250, 24, `bold 29px ${GOTHIC}`, "#f2f2f0");
+  write(g, "現在時刻", 625, 26, `21px ${GOTHIC}`, "#c9c9c7", "right");
+  g.fillStyle = "#d9dbe2"; g.fillRect(630, 12, 78, 28);
+  write(g, time, 669, 27, `bold 26px ${LATIN}`, "#2c2c2e", "center");
+  box(g, 789, 14, 40, 43, 4, "#f4f4f2");
+  write(g, String(car), 809, 37, `bold 38px ${LATIN}`, "#2f6e46", "center");
+  write(g, "号車", 809, 69, `bold 18px ${GOTHIC}`, "#f2f2f0", "center");
+  const name = list[at].name, size = Math.min(110, 500 / name.length), room = Math.min(430 - size, size * (name.length < 3 ? 2 : 1.12) * (name.length - 1));
+  spread(g, name, 520 - room / 2, 520 + room / 2, 110, `bold ${size}px ${GOTHIC}`, "#fff");
+
+  // 8駅ずつ。走っているときは、出た駅を左端に残す
+  const now = stopped ? at : Math.max(0, at - 1), first = Math.max(0, Math.min(now, list.length - 8)), X = (i) => 84 + (i - first) * 92, Y = 357;
+  const shown = list.slice(first, first + 8), end = X(first + shown.length - 1);
+  shape(g, [[38, 330], [end + 72, 330], [end + 86, Y], [end + 72, 384], [38, 384]], "#e3b012");
+  if (now > first) { g.fillStyle = "#a7a9b3"; g.fillRect(38, 330, X(now) - 40 - 38, 54); }
+  const block = now === first ? 38 : X(now) - 40, tip = X(now) + 33;
+  shape(g, [[block, 330], [tip + 4, 330], [tip + 14, Y], [tip + 4, 384], [block, 384]], "#dfe4f3");
+  shape(g, [[block, 330], [tip - 6, 330], [tip + 5, Y], [tip - 6, 384], [block, 384]], stopped ? "#d3382f" : "#8c8e99");
+  if (!stopped && at > now) for (const k of [0, 11]) shape(g, [[tip + 6 + k, 334], [tip + 12 + k, 334], [tip + 21 + k, Y], [tip + 12 + k, 380], [tip + 6 + k, 380], [tip + 15 + k, Y]], "#d3382f");
+  shown.forEach((t, k) => {
+    const i = first + k, x = X(i), gone = i < now || (!stopped && i === now), ink = gone ? "#9a9ca6" : "#232325";
+    g.fillStyle = "#f7f8fb"; g.beginPath(); g.arc(x, Y, i <= now ? 10 : 23, 0, 7); g.fill();
+    if (i > now) write(g, String(t.minutes), x, Y + 1, `bold 27px ${LATIN}`, "#232325", "center");
+    if (english) {
+      const [one, two] = t.roman.split(/(?<=-)/);
+      g.save(); g.translate(x - (two ? 12 : 0), 318); g.rotate(-1.09);
+      write(g, one, 0, 0, `bold 26px ${LATIN}`, ink, "left", 150);
+      if (two) write(g, two, 14, 25, `bold 26px ${LATIN}`, ink, "left", 140);
+      g.restore();
+    } else {
+      const n = t.name.length, high = Math.min(34, 132 / n), top = 190 + high / 2, low = 322 - high / 2;
+      [...t.name].forEach((c, m) => write(g, c, x, n < 2 ? (top + low) / 2 : top + ((low - top) * m) / (n - 1), `bold ${Math.min(34, high * 1.05)}px ${GOTHIC}`, ink, "center"));
+    }
+    (CHANGES[t.name] ?? []).forEach((line, m) => {
+      const [roman, color] = JR[line], y = 409 + m * 19, left = Math.min(x - 44, W - 150);
+      if (color) { g.fillStyle = color; g.fillRect(left, y - 7, 13, 13); }
+      else { box(g, left, y - 7, 13, 13, 2, "#38383a"); g.fillStyle = "#dfe4f3"; g.fillRect(left + 3, y - 4, 7, 4); g.fillRect(left + 3, y + 2, 2, 2); g.fillRect(left + 8, y + 2, 2, 2); }
+      write(g, english ? roman : line, left + 17, y, `bold 14px ${english ? LATIN : GOTHIC}`, "#33343a", "left", 130);
+    });
+  });
+  if (now < first + shown.length - 1) write(g, english ? "(min)" : "(分)", end + 25, 374, `bold 14px ${english ? LATIN : GOTHIC}`, "#232325", "left");
+  write(g, "のりかえ、待ち合わせの時間は含まれません。電車により多少時間が異なります。", W - 10, 494, `11px ${GOTHIC}`, "#55565e", "right");
+}
+
+// ---------- 京浜東北線 ----------
+const BLUE = "#00a3cd", WIDE = 1373, TALL = 772;
+// 大船から大宮へ [番号, 駅名, 川崎からのおよその分, のりかえ]。使うのは、運転する区間から8駅先まで
+const KEIHIN = [["08", "山手", 23], ["09", "石川町", 21], ["10", "関内", 19, ["ブルーライン"]], ["11", "桜木町", 17, ["ブルーライン"]], ["12", "横浜", 14, ["東海道線", "横須賀線", "湘南新宿ライン", "東急東横線", "京急線", "相鉄線", "ブルーライン"]], ["13", "東神奈川", 10, ["横浜線"]], ["14", "新子安", 7], ["15", "鶴見", 4, ["鶴見線"]], ["16", "川崎", 0, ["東海道線", "南武線"]], ["17", "蒲田", 4, ["東急多摩川線", "東急池上線"]], ["18", "大森", 7], ["19", "大井町", 10, ["東急大井町線", "りんかい線"]], ["20", "品川", 14, ["東海道・山陽新幹線", "山手線", "東海道線", "横須賀線", "京急線"]], ["21", "高輪ゲートウェイ", 16, ["山手線"]], ["22", "田町", 18, ["山手線"]], ["23", "浜松町", 20, ["山手線", "東京モノレール", "都営大江戸線"]], ["24", "新橋", 22, ["銀座線", "都営浅草線", "ゆりかもめ"]]];
+const MARKS = { 東海道線: ["JT", "#f0862b"], 横須賀線: ["JO", "#2458a8"], 湘南新宿ライン: ["JS", "#d9402b"], 横浜線: ["JH", "#6fb93f"], 鶴見線: ["JI", "#d9b400"], 南武線: ["JN", "#e3b012"], 山手線: ["JY", "#7fbf3f"], 東京モノレール: ["MO", "#24509a"], ブルーライン: ["B", "#1767b0", true], りんかい線: ["R", "#1f6fa8", true], 都営大江戸線: ["E", "#b0256b", true], 銀座線: ["G", "#ee8a1d", true], 都営浅草線: ["A", "#d7387d", true], "東海道・山陽新幹線": ["", "#2f86d0", false] }; // [記号, 色, 丸いか]。無い路線は電車の印
+
+const side = (no) => (Number(no) > 16 ? 1 : -1); // 川崎より東京寄りか
+/** 京浜東北線の画面。上に行先と次の駅を交互に、下に駅と所要時間を、進む向きに並べる。 */
+function guideKeihin(g, { list, at, stopped, soon, page, time, bound, car, way }) {
+  const D = "#26282a", put = (t, x, y, size, fill, align = "center", width) => write(g, t, x, y, `bold ${size}px ${GOTHIC}`, fill, align, width);
+  const plate = (x, y, w, text) => { box(g, x, y, w, w, w * 0.12, BLUE); box(g, x + w * 0.09, y + w * 0.09, w * 0.82, w * 0.82, w * 0.05, "#f5f7f8"); write(g, "JK", x + w / 2, y + w * 0.31, `bold ${w * 0.32}px ${LATIN}`, D, "center"); write(g, text, x + w / 2, y + w * 0.66, `bold ${w * 0.43}px ${LATIN}`, D, "center"); };
+  g.setTransform(0.76, 0, 0, 0.76, 0, 0);
+  const head = g.createLinearGradient(0, 0, 0, 246); head.addColorStop(0, "#87898c"); head.addColorStop(1, "#abadaf");
+  g.fillStyle = "#dbdfe1"; g.fillRect(0, 0, WIDE, TALL);
+  g.fillStyle = head; g.fillRect(0, 0, WIDE, 246);
+  g.fillStyle = "#4d4f52"; g.fillRect(0, 244, WIDE, 4);
+  Object.assign(g, { font: `900 66px ${GOTHIC}`, textAlign: "left", textBaseline: "middle", lineJoin: "round", strokeStyle: "#fff", lineWidth: 14 });
+  g.strokeText("各駅停車", 20, 50); put("各駅停車", 20, 50, 66, "#1f4f86", "left");
+  g.fillStyle = "#2f3133"; g.fillRect(316, 68, 832, 172);
+  g.fillStyle = "#f4f7fa"; g.fillRect(320, 71, 824, 163);
+  const [number, name] = page ? list[at] : bound, size = Math.min(125, 640 / name.length), room = Math.min(620 - size, (name.length - 1) * Math.max(size * 1.08, 256 / (name.length - 1 || 1)));
+  plate(339, 106, 98, number);
+  spread(g, name, 785 - room / 2, 785 + room / 2, 156, `bold ${size}px ${GOTHIC}`, "#1c5a22");
+  if (page) put(stopped ? "ただいま" : soon ? "まもなく" : "次は", 300, 160, 50, "#1d1f20", "right"); else put("行", 1184, 200, 58, "#1d1f20");
+  box(g, 1272, 17, 85, 84, 9, "#e9eef4"); write(g, String(car), 1314, 61, `bold 66px ${LATIN}`, D, "center", 78);
+  put("号車", 1326, 122, 27, D); put("現在時刻", 1293, 172, 27, D);
+  box(g, 1227, 190, 133, 52, 9, "#e9eef4"); write(g, time, 1293, 218, `bold 42px ${LATIN}`, D, "center", 122);
+
+  const M = (x) => (way > 0 ? x : WIDE - x), now = stopped ? at : Math.max(0, at - 1), first = Math.max(0, Math.min(now, list.length - 8)), X = (i) => M(1209 - (i - first) * 149);
+  shape(g, [[WIDE, 481], [47, 481], [17, 512], [47, 543], [WIDE, 543]].map(([x, y]) => [M(x), y]), BLUE);
+  put("(分)", M(1303), 514, 29, "#fff");
+  const here = 1209 - (now - first + (stopped || at === now ? 0 : 0.5)) * 149;
+  shape(g, [[here + 40, 482], [here - 12, 482], [here - 40, 512], [here - 12, 542], [here + 40, 542]].map(([x, y]) => [M(x), y]), "#143f12");
+  shape(g, [[here + 34, 487], [here - 10, 487], [here - 33, 512], [here - 10, 537], [here + 34, 537]].map(([x, y]) => [M(x), y]), "#4f9a1c");
+  list.slice(first, first + 8).forEach(([no, title, , lines = [], minutes], k) => {
+    const i = first + k, x = X(i), ink = i < now || (!stopped && i === now) ? "#8b8f92" : "#17191a";
+    const column = (text, cx, top, bottom, most) => { const n = text.length, s = Math.min(most, ((bottom - top) / n) * 1.02); [...text].forEach((c, m) => { const y = n < 2 ? (top + bottom) / 2 : top + s / 2 + ((bottom - top - s) * m) / (n - 1); if (c === "ー") { g.save(); g.translate(cx, y); g.rotate(Math.PI / 2); put(c, 0, 0, s, ink); g.restore(); } else put(c, cx, y, s, ink); }); };
+    if (title === "高輪ゲートウェイ") { column("高輪", x + 27, 295, 452, 50); column("ゲートウェイ", x - 25, 262, 452, 42); } else column(title, x, 295, 452, 50);
+    write(g, `JK-${no}`, x, 469, `bold 27px ${LATIN}`, ink, "center");
+    if (i > now) { g.fillStyle = "#f4f7fa"; g.fillRect(x - 39, 487, 78, 50); write(g, String(minutes), x, 514, `bold 45px ${LATIN}`, "#141516", "center"); }
+    lines.forEach((line, m) => {
+      const [mark, color, round] = MARKS[line] ?? [], y = 563 + m * 27, left = Math.min(x - 74, WIDE - 150);
+      if (round) { g.beginPath(); g.arc(left + 11, y, 11, 0, 7); g.fillStyle = color; g.fill(); write(g, mark, left + 11, y + 1, `bold 13px ${LATIN}`, "#fff", "center"); }
+      else if (mark) { box(g, left, y - 11, 22, 22, 3, color); box(g, left + 2, y - 9, 18, 18, 1, "#f5f7f8"); write(g, mark, left + 11, y + 1, `bold 12px ${LATIN}`, D, "center"); }
+      else { box(g, left, y - 11, 22, 22, 3, color ?? D); box(g, left + 5, y - 7, 12, 11, 2, "#f5f7f8"); g.fillStyle = color ?? D; g.fillRect(left + 7, y - 5, 8, 4); g.fillStyle = "#f5f7f8"; g.fillRect(left + 5, y + 6, 12, 2); }
+      put(line, left + 26, y, 23, D, "left", 122);
+    });
+  });
+  put("のりかえ、待合せ時間は含まれません。電車により多少時間が異なります。", 1345, 753, 21, "#2c2e30", "right");
+}
+
+/** 形をためて、1つにまとめる。右へ u、斜めのふたに沿って上へ v、手前へ w (m)。 */
+class Sheet {
+  position = []; normal = []; color = []; uv = [];
+  /** 4点 [u, v, w]（左下から左回り）の面。place は、点を車両の座標に直す関数。 */
+  quad(place, points, tint = "#ffffff", [u0, v0, u1, v1] = [0, 0, 1, 1]) {
+    const p = points.map(place), n = p[1].clone().sub(p[0]).cross(p[3].clone().sub(p[0])).normalize(), c = new THREE.Color(tint), uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    for (const i of [0, 1, 2, 0, 2, 3]) { this.position.push(...p[i]); this.normal.push(...n); this.color.push(c.r, c.g, c.b); this.uv.push(...uv[i]); }
+  }
+  flat(place, u, v, w, width, height, tint, uv) { this.quad(place, [[u - width / 2, v - height / 2, w], [u + width / 2, v - height / 2, w], [u + width / 2, v + height / 2, w], [u - width / 2, v + height / 2, w]], tint, uv); }
+  /** 手前へ from〜to だけ出っ張る箱。裏は作らない。 */
+  box(place, u, v, from, to, width, height, tint) {
+    const [l, r, b, t] = [u - width / 2, u + width / 2, v - height / 2, v + height / 2];
+    this.flat(place, u, v, to, width, height, tint);
+    for (const [p, q] of [[[l, b], [r, b]], [[r, b], [r, t]], [[r, t], [l, t]], [[l, t], [l, b]]]) this.quad(place, [[...p, from], [...q, from], [...q, to], [...p, to]], tint);
+  }
+  mesh(material) {
+    const g = new THREE.BufferGeometry();
+    for (const [name, n] of [["position", 3], ["normal", 3], ["color", 3], ["uv", 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(this[name], n));
+    return new THREE.Mesh(g, material);
+  }
+}
+
+export class DoorHeads {
+  /** cars は [{ node }]、doorsOf(car) はその車両のドアの前後の位置、id は路線（"nambu" か "keihin"）。 */
+  constructor(cars, doorsOf, id) {
+    this.id = id;
+    this.right = id === "keihin" ? screen(WIDE * 0.76, TALL * 0.76) : screen(W * FINE, H * FINE);
+    const SCREEN = [0.35, id === "keihin" ? 0.197 : 0.212]; // 画面の大きさ (m)
+    this.key = "";
+    let inner = null;
+    cars[0].node.traverse((o) => { if (o.isMesh && o.material.name === "interior") inner = o.material; });
+    const left = advert(), notes = labels(), WALL = "#e9e6da";
+    this.meshes = cars.flatMap(({ node }, car) => {
+      const shell = new Sheet(), ads = new Sheet(), guides = new Sheet(), cards = new Sheet();
+      for (const side of [1, -1]) for (const z of doorsOf(car)) {
+        const [dx, dy] = [(HEAD[0] - FOOT[0]) / SLOPE, (HEAD[1] - FOOT[1]) / SLOPE];
+        const place = ([u, v, w]) => new THREE.Vector3(side * (FOOT[0] + dx * v - dy * w), FOOT[1] + dy * v + dx * w, z + side * u);
+        const raw = (x, y, u) => new THREE.Vector3(side * x, y, z + side * u);
+        shell.flat(place, 0, SLOPE / 2, 0, HALF * 2, SLOPE, WALL);
+        shell.quad(([x, y, u]) => raw(x, y, u), [[1.375, FOOT[1], -HALF], [1.375, FOOT[1], HALF], [...FOOT, HALF], [...FOOT, -HALF]], "#cfccc1"); // 下の面
+        for (const e of [-1, 1]) shell.quad(([x, y]) => raw(x, y, e * HALF), [[...FOOT], [1.375, FOOT[1]], [1.375, 3.045], [...HEAD]], WALL);
+        for (const u of [AD, GUIDE]) shell.box(place, u, MIDDLE, 0, 0.004, SCREEN[0] + 0.012, SCREEN[1] + 0.012, "#17181a");
+        ads.flat(place, AD, MIDDLE, 0.0055, ...SCREEN);
+        guides.flat(place, GUIDE, MIDDLE, 0.0055, ...SCREEN);
+        // 非常用ドアコックのふた。黒いすき間から浮いた箱で、下が手をかける厚い縁になる
+        shell.flat(place, COCK, MIDDLE, 0.002, 0.268, 0.238, "#26272a");
+        shell.box(place, COCK, MIDDLE, 0, 0.022, 0.256, 0.226, "#efece1");
+        shell.box(place, COCK, MIDDLE - 0.093, 0.02, 0.03, 0.256, 0.04, "#e6e3d8");
+        cards.flat(place, COCK, MIDDLE + 0.022, 0.0235, 0.128, 0.128, "#fff", [0, 0, 0.5, 1]);
+        cards.flat(place, (AD + GUIDE) / 2, MIDDLE - 0.07, 0.0015, 0.042, 0.042, "#fff", [0.5, 0, 1, 1]);
+        for (const u of [-HALF + 0.03, HALF - 0.045]) shell.flat(place, u, 0.05, 0.002, 0.014, 0.014, "#6f6f6c"); // 錠
+      }
+      const list = [shell.mesh(inner), ads.mesh(left.material), guides.mesh(this.right.material), cards.mesh(notes.material)];
+      for (const mesh of list) { mesh.visible = false; node.add(mesh); }
+      return list;
+    });
+  }
+  show(on) { if (on !== this.on) for (const mesh of this.meshes) mesh.visible = on; this.on = on; }
+  /** 画面を描き替える。stations は進む順の駅、minutes(i) はその駅までの分、way は 1 が川崎方面。 */
+  update({ stations, minutes, at, stopped, soon, time, way, car, seconds }) {
+    const english = Math.floor(seconds / 8) % 2 === 1;
+    if (this.id === "keihin") {
+      const all = way > 0 ? [...KEIHIN].reverse() : KEIHIN, start = all.findIndex(([, name]) => name === stations[0].name), here = all.findIndex(([, name]) => name === stations[at].name), rest = stopped ? 0 : minutes(at);
+      const list = all.slice(start).map(([no, name, far, lines]) => [no, name, far, lines, Math.max(1, Math.round(rest + Math.abs(far * side(no) - all[here][2] * side(all[here][0]))))]);
+      return this.#draw(guideKeihin, { list, at: here - start, stopped, soon, page: english, time, bound: way > 0 ? ["01", "大船"] : ["47", "大宮"], car, way });
+    }
+    const list = stations.map(({ name }, i) => ({ name, roman: NAMES[name][2], minutes: Math.max(1, Math.round(minutes(i))) }));
+    if (way < 0) { const last = list.at(-1).minutes; list.push(...BEYOND.map(([name, roman, more]) => ({ name, roman, minutes: (at === stations.length - 1 && stopped ? 0 : last) + more }))); }
+    this.#draw(guide, { list, at, stopped, soon, english, time, bound: list.at(-1).name, car });
+  }
+  /** 中身が変わったときだけ描く。 */
+  #draw(paint, info) {
+    const key = JSON.stringify(info);
+    if (key === this.key) return;
+    this.key = key;
+    paint(this.right.canvas.getContext("2d"), info);
+    this.right.map.needsUpdate = true;
+  }
+}

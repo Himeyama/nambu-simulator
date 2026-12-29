@@ -70,8 +70,8 @@ export const STATIONS = {
   武蔵小杉: {
     open: "left", down: 0, doors: "wall",
     platforms: [
-      { from: -71, to: 71, left: 8.4, right: up(G), number: ["1"], roofs: [[-71, 71, "slope"]], stairs: [[-14, -29], [44, 58]] },
-      { from: -71, to: 71, left: down(-G), right: -11.6, number: ["2"], roofs: [[-71, 71, "slope"]], stairs: [[-14, -29], [44, 58]] },
+      { from: -71, to: 71, left: 8.4, right: up(G), number: ["1"], roofs: [[-71, 71, "slope"]], stairs: [[-8, -23], [44, 58]] },
+      { from: -71, to: 71, left: down(-G), right: -11.6, number: ["2"], roofs: [[-71, 71, "slope"]], stairs: [[-8, -23], [44, 58]] },
     ],
     halls: [{ s: [-74, -25], d: [-14, 20.5], y: [6.6, 11], wall: "#aeb6b6", roof: "#7f8b8c", grounded: true }],
   },

@@ -1,9 +1,10 @@
 // 宿河原駅の駅舎と、駅の周り。改札口の上屋、線路をまたぐ自由通路、駅前の店。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と駅正面の写真から、奥行きと高さは推定。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=57";
-import { wickets } from "./wickets.js?v=57";
-import { STEEL, bar, flight, prism, rectangle, upright } from "./plaza.js?v=57";
+import { MATERIALS } from "./scenery.js?v=58";
+import { sellers } from "./sellers.js?v=58";
+import { wickets } from "./wickets.js?v=58";
+import { STEEL, bar, flight, prism, rectangle, signboard, upright } from "./plaza.js?v=58";
 
 const GROUND = -0.6, TOP = 1.1, DECK = 6.4;
 const CREAM = "#e9e0c8", BROWN = "#6b4a4a", BRICK = "#80574f", SLATE = "#7f8c97";
@@ -88,7 +89,7 @@ export const routeMap = (station) => panel(1400, 300, (g, w, h) => {
     [...name].forEach((c, k) => write(g, c, x, 146 + k * 25, `bold 23px ${GOTHIC}`, here ? "#d0342c" : "#222"));
   });
 });
-/** 券売機。 */
+/** 小田原線の駅の券売機。JR の駅のものは sellers.js。 */
 export const machine = () => panel(256, 384, (g, w, h) => {
   g.fillStyle = "#c9cdcb"; g.fillRect(0, 0, w, h);
   g.fillStyle = "#26333b"; g.fillRect(28, 40, 150, 120);
@@ -119,13 +120,6 @@ const clock = () => panel(256, 256, (g) => {
   for (let i = 0; i < 12; i++) hand((i * Math.PI) / 6, 86, 96, i % 3 ? 4 : 9);
   hand((10.15 * Math.PI) / 6, 0, 52, 12); hand((9 * Math.PI) / 30, 0, 80, 7);
 }, { transparent: true, alphaTest: 0.5 });
-/** 横に色の帯が入る、店の看板。 */
-const shop = (text, back, ink, bands = []) => panel(768, 128, (g, w, h) => {
-  g.fillStyle = back; g.fillRect(0, 0, w, h);
-  for (const [y, t, c] of bands) { g.fillStyle = c; g.fillRect(0, y, w, t); }
-  write(g, text, w / 2, 66, `bold 74px ${GOTHIC}`, ink, "center", w - 40);
-});
-
 /** 駅の周りを b に積む。sign(材質, 幅, 高さ, x, y, z, 表の向き [x, z]) で看板を付ける。区切りごとに yield して数フレームに分ける。 */
 export function* shukugawara(b, sign, plate, onRoad) {
   const FRONT = -25, BACK = -9.15, Z0 = 1.6, ZM = 10.8, Z1 = 18.5, CEIL = 3.1, ROOF = 3.95, FLOOR = GROUND + 0.1;
@@ -188,8 +182,7 @@ export function* shukugawara(b, sign, plate, onRoad) {
   // 券売機。緑の枠の中に3台
   b.box(-20.6, GROUND, (ZM + Z1) / 2, 0.2, CEIL - GROUND, Z1 - ZM, CREAM);
   b.box(-20.76, FLOOR + 0.55, 14.4, 0.12, 1.75, 5.1, "#2f8a57");
-  const face3 = machine();
-  for (const z of [12.75, 14.4, 16.05]) { sign(face3, 1.25, 1.6, -20.84, FLOOR + 1.42, z, [-1, 0]); b.box(-20.95, FLOOR + 1.02, z, 0.3, 0.05, 1.2, "#c6cbc9"); }
+  sellers(b, { x: -20.82, out: -1, y: FLOOR, z: 14.4, count: 3, pitch: 1.65, back: null });
   sign(plate("きっぷ　Tickets", { back: "#2f8a57", size: 60, height: 100 }), 2.2, 0.3, -20.85, FLOOR + 2.4, 14.4, [-1, 0]);
   sign(routeMap("宿河原"), 4.6, 0.72, -20.72, FLOOR + 2.98 - 0.02, 14.4, [-1, 0]);
   // 置き看板・案内図・屋根の上の物
@@ -289,10 +282,20 @@ export function* shukugawara(b, sign, plate, onRoad) {
   house([[-11.8, 45.5], [-9.6, 56], [-19, 58.5], [-22.4, 48.5]], 9.4, "#e8e4da", "#dfe2df", "office", [3.4, 3.1]);
   house(rectangle(-20.5, -14.3, 19.4, 29.6), 3.4, "#dedbd0", "#d8dbd8", "house", [3.6, 3.4]);
   for (const [z0, z1, depth, h, wall, roof] of [[60, 73.4, 16.4, 6.6, "#e9e6de", "#d2d6d4"], [74, 83, 17, 6.2, "#efede6", "#6fc3c4"], [83.6, 91, 16.4, 6.8, "#dcd3c6", "#c5c9c8"], [102.4, 109.6, 17, 6.4, "#e4e6e4", "#b9bdbb"]]) house(rectangle(-depth, -9.7, z0, z1), h, wall, roof, "house", [3.4, 3.1]);
-  // ---- 店の看板。文字だけ ----
-  sign(shop("城南信用金庫", "#f7f7f3", "#1d4c93"), 4.8, 0.8, -29.55, 3.4, -2.75, [-0.956, 0.294]);
-  sign(shop("公文式 KUMON", "#8fd0ea", "#ffffff"), 5, 0.84, -20.8, 3, 53.5, [-0.947, 0.322]);
-  sign(shop("LAWSON", "#ffffff", "#1a67b3", [[0, 18, "#1a67b3"], [110, 18, "#1a67b3"]]), 6, 1, -43.75, 2.75, -1.6, [0.954, -0.3]);
-  sign(shop("三井住友銀行", "#1f6a43", "#ffffff"), 5.4, 0.9, -39.7, 3.4, 9.5, [0.949, -0.316]);
-  sign(shop("FamilyMart", "#ffffff", "#1f7fc2", [[0, 20, "#1f9a55"], [106, 22, "#1f7fc2"]]), 6.4, 1.07, -37.95, 2.8, 32.2, [0.94, -0.342]);
+  // ---- 店の看板。ロゴは Wikimedia Commons の公有のもの ----
+  sign(signboard("johnan.svg", 960, 160, "#f7f7f3"), 4.8, 0.8, -29.55, 3.4, -2.75, [-0.956, 0.294]);
+  sign(signboard("kumon.svg", 960, 161, "#8fd0ea", 0.1), 5, 0.84, -20.8, 3, 53.5, [-0.947, 0.322]);
+  sign(signboard("lawson.svg", 960, 160, "#ffffff", 0, (g, image) => {
+    g.fillStyle = "#0071bc"; g.fillRect(0, 0, 960, 26); g.fillRect(0, 134, 960, 26);
+    g.fillStyle = "#e4007f"; g.fillRect(0, 128, 960, 6);
+    g.drawImage(image, 217, 37, 526, 80);
+  }), 6, 1, -43.75, 2.75, -1.6, [0.954, -0.3]);
+  sign(signboard("smbc.svg", 960, 160, "#004831", 0, (g, image) => { // 左に標章、右に白く抜いた行名
+    const k = image.naturalHeight / 218, name = Object.assign(document.createElement("canvas"), { width: 1024, height: 160 }), n = name.getContext("2d");
+    n.drawImage(image, 0, 139 * k, 512 * k, 79 * k, 0, 0, 1024, 158);
+    n.globalCompositeOperation = "source-in"; n.fillStyle = "#ffffff"; n.fillRect(0, 0, 1024, 160);
+    g.drawImage(image, 105 * k, 2 * k, 300 * k, 110 * k, 24, 14, 360, 132);
+    g.drawImage(name, 400, 40, 520, 81);
+  }), 5.4, 0.9, -39.7, 3.4, 9.5, [0.949, -0.316]);
+  sign(signboard("familymart.svg", 960, 160, "#ffffff", 0.2), 6.4, 1.07, -37.95, 2.8, 32.2, [0.94, -0.342]);
 }

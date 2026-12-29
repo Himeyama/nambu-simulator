@@ -1,6 +1,6 @@
 // 建物の1階。上の階とは別の絵を1部屋ずつ貼り、玄関・入口・店の構えを、車道に面した壁だけに付ける。
-// 店の名前やロゴは入れず、看板は業種だけにする。奥行きの付け方は facades.js と同じ。
-import { bar, cooler, pipe, put, sash, vent, wallFace } from "./facades.js?v=57";
+// 店の看板には、名前も業種も書かない。奥行きの付け方は facades.js と同じ。
+import { bar, cooler, pipe, put, sash, vent, wallFace } from "./facades.js?v=58";
 
 const paint = { paint: true }, glass = { glass: true };
 const FRAME = "#dfe0dc", SHOP = "#5a666c";
@@ -15,15 +15,13 @@ const door = (g, color, x, y, w, h, depth) => {
   for (let k = 0; k < 4; k++) put(g, color, depth + 0.02, x + w * 0.16, y + h * (0.08 + k * 0.22), w * 0.5, h * 0.16);
   put(g, "#c9ccca", depth - 0.06, x + w * 0.82, y + h * 0.42, 1.8, h * 0.24);
 };
-/** 店の構え。業種の看板の下に、奥まったガラスと扉、奥に棚と明かり。 */
-const shop = (sign, ink, text) => (g) => {
+/** 店の構え。board が描く看板か日よけの下に、奥まったガラスと扉、奥に棚と明かり。 */
+const shop = (sign, board) => (g) => {
   put(g, "#8f918d", 0.03, 0, 0, 128, 128);
   put(g, sign, 0, 0, 5, 128, 27);
   g.fillStyle = "rgba(0, 0, 0, .18)";
   g.fillRect(0, 30, 128, 2);
-  g.fillStyle = ink;
-  Object.assign(g, { font: '700 17px "Yu Gothic UI", "Hiragino Sans", sans-serif', textAlign: "center", textBaseline: "middle" });
-  g.fillText(text, 64, 19, 110);
+  board(g);
   put(g, "#6d7170", 0.3, 0, 35, 128, 84);
   put(g, "#b9b4a6", 0.55, 2, 37, 124, 82);
   for (const [x, w] of [[2.5, 40], [44.5, 38], [85, 40]]) {
@@ -108,9 +106,9 @@ const CELLS = {
     pipe(g, 74);
     base(g);
   },
-  shopRed: shop("#a8382c", "#fff3df", "居酒屋"),
-  shopYellow: shop("#d39a2b", "#4a2410", "お弁当"),
-  shopWhite: shop("#e6e5de", "#2f5673", "クリーニング"),
+  shopRed: shop("#6e4a35", (g) => { for (let x = 1; x < 128; x += 5.3) put(g, "#80583f", -0.02, x, 6, 2.8, 25); }), // 木の格子
+  shopYellow: shop("#e9e2d0", (g) => { for (let x = 0; x < 128; x += 16) put(g, "#3f7a5c", 0, x, 5, 8, 27); }), // しまの日よけ
+  shopWhite: shop("#dcdcd6", (g) => { put(g, "#2f5673", 0, 0, 27, 128, 3); for (const x of [30, 94]) put(g, "#44494b", -0.05, x, 5, 4, 6); }), // 白い板と、照らす明かり
   shutter: (g) => {
     put(g, "#a5a69f", 0.02, 0, 0, 128, 128);
     put(g, "#bdbbb0", 0, 0, 5, 128, 27);

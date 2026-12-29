@@ -2,10 +2,10 @@
 // ルフロン・ラゾーナ・川崎タワーへ続く歩行者デッキ、北口の通路とバス乗り場の屋根。ラゾーナの建物は lazona.js で作る。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は OSM と航空写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { PLAZA, lazona } from "./lazona.js?v=57";
-import { concourse } from "./entrances.js?v=57";
-import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=57";
-import shape from "./plaza-data.js?v=57";
+import { PLAZA, lazona } from "./lazona.js?v=58";
+import { concourse } from "./entrances.js?v=58";
+import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=58";
+import shape from "./plaza-data.js?v=58";
 
 const GROUND = -0.6, DECK = 6.4, ROOF = 3.4; // ROOF はバス乗り場の上屋の高さ
 export const STEEL = "#e3e7e7", STONE = "#c3c4bf", FRAME = "#d9dedd";
@@ -22,6 +22,13 @@ export function logo(file, width, height, draw = (g, image) => g.drawImage(image
   } else draw(g);
   return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, color: new THREE.Color().setScalar(0.9) });
 }
+/** 地の色の上に、ロゴを余白 gap の割合を残して収めた看板。more(g, 画像) で描き足す。 */
+export const signboard = (file, width, height, back, gap = 0.16, more = null) => logo(file, width, height, (g, image) => {
+  g.fillStyle = back; g.fillRect(0, 0, width, height);
+  if (more) return more(g, image);
+  const k = Math.min((width - height * gap * 2) / image.naturalWidth, (height * (1 - gap * 2)) / image.naturalHeight), w = image.naturalWidth * k, h = image.naturalHeight * k;
+  g.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
+});
 export const write = (g, text, x, y, font, fill, width) => { Object.assign(g, { font: `${font} "BIZ UDPGothic", "Yu Gothic", sans-serif`, fillStyle: fill, textBaseline: "middle" }); g.fillText(text, x, y, width); };
 
 const area = (p) => p.reduce((n, a, i) => { const b = p[(i + 1) % p.length]; return n + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
@@ -344,7 +351,7 @@ export function* kawasaki(b, sign, plate, onRoad) {
   for (const [p, q, n] of [[[X1 - 1.3, g0], [X1 - 1.3, g1], [-1, 0]], [[X1 - 1.3, g1], [X1 + 14, g1], [0, 1]], [[X1 - 1.3, g0], [X1, g0], [0, -1]]]) upright(b, p, q, 6.2, 14.6, n, "#dfeaec", "glass", [Math.max(1, Math.round(gap(p, q) / 3)), 3]);
   prism(b, rectangle(X1 - 1.3, X1 + 14, g0, g1), 6, 6.2, "#d5d8d5");
   prism(b, rectangle(X1 - 1.6, X1 + 14, g0, g1 + 0.3), 14.6, LID + 0.2, "#eeeeea");
-  const atre = logo(null, 512, 192, (g) => { g.textAlign = "center"; write(g, "atré", 256, 100, "500 190px Georgia, 'Times New Roman', serif,", "#b3202c", 500); });
+  const atre = logo("atre.svg", 512, 192, (g, image) => g.drawImage(image, 52, 0, 408, 192));
   upright(b, [X1 - 1.65, g0], [X1 - 1.65, g1], 15.35, 16.15, [-1, 0], "#7f8f96", "ribbon", [7, 1]); // 文字の後ろを通る細い帯窓
   // 角の帯に、左から駅名、アトレの順に並ぶ切り文字。会社の標章は入れない
   sign(kawasakiName(), 12, 2, X1 - 1.8, 15.8, 50.7, [-1, 0], true);
@@ -544,11 +551,7 @@ export function* kawasaki(b, sign, plate, onRoad) {
     write(g, "パシオス", 136, 64, "bold 112px", "#3b9cd0", 500);
   }), 6.7, 1.26, 25);
   shop(logo("montbell.svg", 1040, 208), 7.4, 1.5, 23);
-  shop(logo(null, 560, 120, (g) => {
-    g.fillStyle = "#2f7fc4"; g.beginPath(); g.arc(60, 60, 54, 0, 7); g.fill();
-    g.strokeStyle = "#fff"; g.lineWidth = 12; g.beginPath(); g.arc(66, 52, 28, 0.6, 3.6); g.stroke();
-    write(g, "西松屋", 136, 64, "bold 124px", "#c8374a", 420);
-  }), 5.8, 1.24, 21.1);
+  shop(logo("nishimatsuya.png", 478, 123), 4.9, 1.26, 21.1);
   // 開口に吊るす「Le FRONT」。Commons の黒い文字を、写真に合わせて白と橙に塗り直す
   sign(logo("lefront.png", 800, 330, (g, image) => {
     g.imageSmoothingQuality = "high";

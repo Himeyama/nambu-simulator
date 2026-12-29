@@ -1,7 +1,8 @@
 // 実際の線路の形。距離程 s (m) から、位置・高さ・向きを求める。
 // 座標は x = 東、y = 上、z = 南。高さは標高 (m) をもとにする。
-import { Places } from "./places.js?v=57";
-import { Terrain } from "./terrain.js?v=57";
+import { hermite } from "./curve.js?v=58";
+import { Places } from "./places.js?v=58";
+import { Terrain } from "./terrain.js?v=58";
 
 export class Route {
   constructor(data) { Object.assign(this, data); }
@@ -14,7 +15,9 @@ export class Route {
     const mix = (list) => list[i] + (list[i + 1] - list[i]) * t;
     const level = (list) => (t >= 0 && t <= 1 ? mix(list) : list[t < 0 ? 0 : last]);
     const deck = level(this.h), g = level(this.g);
-    return { x: mix(this.x), z: mix(this.z), h: deck + g, g, deck };
+    /** 点の上を通る曲線。端より先は、まっすぐ。 */
+    const bow = (list) => (t < 0 || t > 1 ? mix(list) : hermite(list[i], list[i + 1], (list[i + 1] - (list[i - 1] ?? 2 * list[i] - list[i + 1])) / 2, ((list[i + 2] ?? 2 * list[i + 1] - list[i]) - list[i]) / 2, t));
+    return { x: bow(this.x), z: bow(this.z), h: deck + g, g, deck };
   }
 
   /** (x, z) にいちばん近い線路の距離程。 */
@@ -36,7 +39,7 @@ export class Route {
 
 export async function loadRoute() {
   const open = async (name) => {
-    const response = await fetch(new URL(`data/${name}?v=15`, import.meta.url));
+    const response = await fetch(new URL(`data/${name}?v=16`, import.meta.url));
     if (!response.ok) throw new Error(`${name}: ${response.status}`);
     return response;
   };
