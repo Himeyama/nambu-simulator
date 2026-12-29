@@ -1,8 +1,9 @@
 // 実際の線路の形。距離程 s (m) から、位置・高さ・向きを求める。
 // 座標は x = 東、y = 上、z = 南。高さは標高 (m) をもとにする。
-import { hermite } from "./curve.js?v=74";
-import { Places } from "./places.js?v=74";
-import { Terrain } from "./terrain.js?v=74";
+import { hermite } from "./curve.js?v=75";
+import { Places } from "./places.js?v=75";
+import { shopData } from "./shops.js?v=75";
+import { Terrain } from "./terrain.js?v=75";
 
 export class Route {
   constructor(data) { Object.assign(this, data); }
@@ -39,13 +40,13 @@ export class Route {
 
 export async function loadRoute() {
   const open = async (name) => {
-    const response = await fetch(new URL(`data/${name}?v=18`, import.meta.url));
+    const response = await fetch(new URL(`data/${name}?v=19`, import.meta.url));
     if (!response.ok) throw new Error(`${name}: ${response.status}`);
     return response;
   };
   const read = async (name) => (await open(name)).json();
   const unzip = async (name) => new Response((await open(name)).body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-  const [heights, route, buildings, roads, props, lines, traffic, water, head, overpasses, roofs, places] = await Promise.all([unzip("terrain.bin"), ...["route.json", "buildings.json", "roads.json", "props.json", "lines.json", "traffic.json", "water.json", "terrain.json", "overpasses.json", "roofs.json", "places.json"].map(read)]);
+  const [heights, route, buildings, roads, props, lines, traffic, water, head, overpasses, roofs, places, shops] = await Promise.all([unzip("terrain.bin"), ...["route.json", "buildings.json", "roads.json", "props.json", "lines.json", "traffic.json", "water.json", "terrain.json", "overpasses.json", "roofs.json", "places.json"].map(read), shopData()]);
   const terrain = new Terrain(head, heights);
-  return { route: new Route({ ...route, g: head.g }), buildings, roads, props, lines: terrain.raise(lines), traffic, water, terrain, overpasses, roofs, places: new Places(places) };
+  return { route: new Route({ ...route, g: head.g }), buildings, roads, props, lines: terrain.raise(lines), traffic, water, terrain, overpasses, roofs, places: new Places(places), shops };
 }

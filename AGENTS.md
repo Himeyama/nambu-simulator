@@ -134,14 +134,28 @@ blender -b --factory-startup -P scripts/slim_cars.py -- 元のGLBのフォルダ
 uv run --no-project --with numpy --with scipy --with pillow python -I -X utf8 scripts/pack_cars.py 軽くした車のフォルダー app
 ```
 
-### 自動車・スクーター・自動販売機・踏切・ホームドア・駅名標の陰影
+### 自動車・スクーター・自動販売機・踏切・ホームドア・駅名標・店と神社の陰影
 
 すき間と足元の暗さは `bake_vehicles.py` で計算し、信号機は `signal-foot.jpg`（柱の足元）と `signal-shade.bin`、ほかは `app/textures/` の `cars-shade.jpg`・`vending-shade.jpg`・`contact.jpg`（地面に落ちる陰り）・`crossing-shade.jpg`（踏切の溝と、警報機の足元）と、`app/data/` の `scooter-shade.bin`・`crossing-shade.bin` に焼いてある。画面に重ねるのは `app/shade.js`。`app/data/cars.bin`、スクーターの形、踏切の警報機と遮断機の形（`app/crossings.js` の `gear`）、信号機の形（`app/lamps.js` の `signalGear`）、自動販売機の正面の絵の配置のどれかを変えたら焼き直し、`app/shade.js` の `VERSION` を上げる。ホームドアと駅名標は `fixture-shade.jpg`（面の陰り）・`fixture-dim.jpg`（床・天井・板の際に重ねる陰り）・`gate-shade.bin`（扉）に焼いてあり、絵の升は `app/fixtures.js` の `SHEETS` にある。`app/gates.js` か駅名標の断面を変えたら、`fixture` を付けて焼き直す。自動販売機の凹凸は、スクリプトの `relief` に、絵と同じ画素の位置で書いてある。
 
 ```powershell
 python scripts/export_scooter.py 書き出しのフォルダー  # http://localhost:8771/ を開き、「書き出しました」と出たら Ctrl+C で止める
-blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app  # 末尾に crossing・signal・fixture を付けると、踏切・信号機・ホームドアと駅名標だけを焼く
+blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app  # 末尾に crossing・signal・fixture・shops を付けると、踏切・信号機・ホームドアと駅名標・店と神社だけを焼く
 ```
+
+## 店・郵便局・ポスト・神社
+
+コンビニ3社・成城石井・銀行の ATM・吉野家・すき家・ガスト・マクドナルド・郵便局・郵便ポスト・神社は `app/shops.js`。形と色は Wikimedia Commons の写真に合わせてある。
+
+- 場所は `app/data/shops.json`。`build_shops.py` が OpenStreetMap の場所から、通りに面した建物の壁を選んで決める。建物か道路のデータを変えたら作り直し、`app/shops.js` の `shops.json?v=` を上げる。`pois.json` は `scripts/pois.ql` を Overpass API に送って取る。
+
+```powershell
+uv run --no-project --with numpy --with scipy --with shapely python -I -X utf8 scripts/build_shops.py pois.json app/data
+```
+
+- 店は、いまある建物の壁に付ける構え（間口 11・8・5 m）。付ける建物では、`app/scenery.js` の1階の店を作らない。社殿に替える建物は `gone` に入れてあり、街から除く。`gone` が変わったら、その区画の `app/light/`・`app/near/` を焼き直す。
+- ロゴは `app/logos/` の実際のものを、1枚の絵にまとめて使う。アゼリアの看板も同じ絵を使う。
+- すき間の陰影は、頂点ごとに `app/data/shops-shade.bin` に焼いてある。形を変えたら、上の `bake_vehicles.py` に `shops` を付けて焼き直し、`app/shade.js` の `VERSION` を上げる。
 
 ## 踏切の坂
 
@@ -319,7 +333,7 @@ blender -b --factory-startup -P scripts/bake_train.py -- e233-green.glb app/text
 配信元の Cloudflare は、js・css・データを長くキャッシュする。`no-cache` を付けても効かないので、URL の `?v=` を変えて新しいファイルを読ませる。
 
 - js か css を1つでも変えたら、`app/*.js` のすべての import と `index.html` の `?v=` を、同じ新しい番号にそろえる。
-- `app/data/` を変えたら `app/route.js` の、`app/data/city/` を変えたら `app/city.js` の、`app/logos/` を変えたら `app/plaza.js` の、`app/textures/` を変えたら `app/surface.js`（`train*.jpg` と `cabin*.webp` は `app/bake.js`、`fixture-*.jpg` は `app/shade.js`）の、`app/light/` を変えたら `app/bake.js` の、`models/` を変えたら `app/avatar.js` の `?v=` を、直下の `.glb` を変えたら `app/main.js`・`app/rides.js` の `?v=` を上げる。`models/ningen-web.vrm` は、元の `models/ningen.vrm` から `scripts/slim_avatar.py` で作る。
+- `app/data/` を変えたら `app/route.js`（`shops.json` は `app/shops.js`）の、`app/data/city/` を変えたら `app/city.js` の、`app/logos/` を変えたら `app/plaza.js` と `app/shops.js` の、`app/textures/` を変えたら `app/surface.js`（`train*.jpg` と `cabin*.webp` は `app/bake.js`、`fixture-*.jpg` は `app/shade.js`）の、`app/light/` を変えたら `app/bake.js` の、`models/` を変えたら `app/avatar.js` の `?v=` を、直下の `.glb` を変えたら `app/main.js`・`app/rides.js` の `?v=` を上げる。`models/ningen-web.vrm` は、元の `models/ningen.vrm` から `scripts/slim_avatar.py` で作る。
 
 ### 2. S3 へ上げる
 

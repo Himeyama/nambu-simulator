@@ -1,10 +1,10 @@
-"""スクーター・踏切の警報機と遮断機・交差点の信号機・ホームドア・駅名標の形を、scripts/bake_vehicles.py で焼くために書き出す。
+"""スクーター・踏切の警報機と遮断機・交差点の信号機・ホームドア・駅名標・店と神社の形を、scripts/bake_vehicles.py で焼くために書き出す。
 
 使い方: python scripts/export_scooter.py 出力のフォルダー
 続けて http://localhost:8771/ をブラウザーで開き、「書き出しました」と表示されたら Ctrl+C で止める。
 
-形は app/scooter.js・app/crossings.js・app/lamps.js・app/gates.js・app/fixtures.js がブラウザーの中で作るので、部品の順と頂点の順を変えずに、そのまま受け取る。
-出力 scooter.bin・crossing.bin・signal.bin・gate.bin（扉）は、見出し (JSON) の長さ、見出し、部品ごとの頂点の位置 (float32) と三角形の番号 (uint32)。
+形は app/scooter.js・app/crossings.js・app/lamps.js・app/gates.js・app/fixtures.js・app/shops.js がブラウザーの中で作るので、部品の順と頂点の順を変えずに、そのまま受け取る。
+出力 scooter.bin・crossing.bin・signal.bin・shops.bin・gate.bin（扉）は、見出し (JSON) の長さ、見出し、部品ごとの頂点の位置 (float32) と三角形の番号 (uint32)。
 fixtures.json は、ホームドアの動かない部分と駅名標の見本で、焼く面と、さえぎる物に分けてある。
 """
 
@@ -20,6 +20,7 @@ import * as THREE from "three";
 import { Scooter } from "/app/scooter.js";
 import { gear } from "/app/crossings.js";
 import { signalGear } from "/app/lamps.js";
+import { shopGear } from "/app/shops.js";
 import { gateSample, leaves } from "/app/gates.js";
 import { nameBoard, SHEETS } from "/app/fixtures.js";
 import { Builder } from "/app/scenery.js";
@@ -41,7 +42,7 @@ const scooter = new Scooter(), v = new THREE.Vector3();
 scooter.root.updateMatrixWorld(true);
 async function send(name, parts) {
 const head = [], body = [];
-for (const { mesh, wheel } of parts) {
+for (const { mesh, wheel } of parts) { // 店では、wheel は壁に付く物の印
   const { index, attributes: { position: p } } = mesh.geometry, at = new Float32Array(p.count * 3), list = new Uint32Array(index ? index.array : p.count).map((n, i) => (index ? n : i));
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (!wheel) v.applyMatrix4(mesh.matrixWorld); at.set(v.toArray(), i * 3); }
   head.push({ wheel, points: p.count, corners: list.length });
@@ -52,7 +53,7 @@ text += " ".repeat((4 - (new TextEncoder().encode(text).length % 4)) % 4);
 const bytes = new TextEncoder().encode(text), sent = await fetch(name, { method: "POST", body: new Blob([new Uint32Array([bytes.length]), bytes, ...body]) });
 return sent.ok;
 }
-const done = [await send("/scooter.bin", scooter.parts), ...await Promise.all(Object.entries({ crossing: gear(), signal: signalGear(), gate: Object.values(leaves()).map(([solid]) => solid) }).map(([name, list]) => send(`/${name}.bin`, list.map((geometry) => ({ mesh: new THREE.Mesh(geometry), wheel: 0 }))))), (await fetch("/fixtures.json", { method: "POST", body: JSON.stringify(fixtures) })).ok];
+const done = [await send("/scooter.bin", scooter.parts), ...await Promise.all(Object.entries({ crossing: gear(), signal: signalGear(), shops: shopGear(), gate: Object.values(leaves()).map(([solid]) => solid) }).map(([name, list]) => send(`/${name}.bin`, list.map((item) => ({ mesh: new THREE.Mesh(item.geometry ?? item), wheel: item.wall ?? 0 }))))), (await fetch("/fixtures.json", { method: "POST", body: JSON.stringify(fixtures) })).ok];
 document.title = done.every(Boolean) ? "書き出しました" : "失敗しました";
 document.body.append(document.title);
 </script>"""
@@ -73,7 +74,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        (OUT / {f"/{n}": n for n in ("scooter.bin", "crossing.bin", "signal.bin", "gate.bin", "fixtures.json")}[self.path]).write_bytes(self.rfile.read(int(self.headers["Content-Length"])))
+        (OUT / {f"/{n}": n for n in ("scooter.bin", "crossing.bin", "signal.bin", "shops.bin", "gate.bin", "fixtures.json")}[self.path]).write_bytes(self.rfile.read(int(self.headers["Content-Length"])))
         self.send_response(204)
         self.end_headers()
 

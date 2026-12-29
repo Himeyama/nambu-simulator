@@ -2,16 +2,16 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=74";
-import { WALLS, wallTexture } from "./facades.js?v=74";
-import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=74";
-import { SIGHT, SUN } from "./light.js?v=74";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=74";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=74";
-import { Turnouts } from "./turnouts.js?v=74";
-import { Skyline } from "./skyline.js?v=74";
-import { DEEP } from "./water.js?v=74";
-import { inGate } from "./lines.js?v=74";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=75";
+import { WALLS, wallTexture } from "./facades.js?v=75";
+import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=75";
+import { SIGHT, SUN } from "./light.js?v=75";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=75";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=75";
+import { Turnouts } from "./turnouts.js?v=75";
+import { Skyline } from "./skyline.js?v=75";
+import { DEEP } from "./water.js?v=75";
+import { inGate } from "./lines.js?v=75";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -421,6 +421,7 @@ function realBuildings(b, rng, list, { clear, terrain, land, route, stations }, 
     let x = 0, z = 0;
     for (let i = 0; i < steps.length; i += 2) ring.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);
     if (cleared.some(([cx, cz]) => Math.hypot(ring.reduce((n, p) => n + p[0], 0) / ring.length - cx, ring.reduce((n, p) => n + p[1], 0) / ring.length - cz) < 7)) continue; // 駅舎として作る建物
+    if (land.chains.gone.has(origin.x + ring[0][0], origin.z + ring[0][1])) continue; // 社殿 (shops.js) を置く所
     const area = Math.abs(ring.reduce((n, p, i) => { const q = ring[(i + 1) % ring.length]; return n + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
     const look = low && height - low < 2 ? SLAB : lookOf(type, height, area);
     // 坂では、建物の周りの平均の高さに床を合わせ、低い側は基礎を地面まで伸ばす
@@ -436,7 +437,7 @@ function realBuildings(b, rng, list, { clear, terrain, land, route, stations }, 
       continue;
     }
     const near = ring.some((p) => track.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < NEAR));
-    const set = low || !(near || look.front === "shed") ? null : look.front === "office" && type === 2 && downtown ? "shop" : look.front;
+    const set = low || !(near || look.front === "shed") || land.chains.fronts.on(ring, origin.x, origin.z) ? null : look.front === "office" && type === 2 && downtown ? "shop" : look.front;
     const peak = type === 0 && !low && ring.length <= 8 && height < 11 && rng() < 0.8 ? range(rng, 1.1, 1.8) : 0;
     // 道で切り分けた建物は、続けて並んでいる。同じ色にそろえる
     const [wall, roof] = low && last?.type === type && last.size === size ? last.tints : [pick(rng, look.walls), tops?.[index] || pick(rng, look.roofs)]; // tops は、航空写真から取った屋根の色

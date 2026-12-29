@@ -2,12 +2,13 @@
 // 通路と店の並びは公式の館内図 (https://www.azalea.co.jp/floorguide/) を OpenStreetMap の出口の位置に合わせたもの、床・天井・柱の見た目は中を歩く動画から。深さと高さは推定。
 // 店の名前は館内図のとおりだが、店の中は、業種ごとの共通の作り。閉じた所は、シャッターで塞いである。
 // 座標は [m, z]。m は横位置だが、通路がまっすぐになるように曲がりを戻してある（shift）。z は駅の中心からの距離。
+import { cellUV, shopSheet } from "./shops.js?v=75";
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=74";
-import { bar, flight, gap, lerp } from "./plaza.js?v=74";
-import { panel, write } from "./shukugawara.js?v=74";
-import { escalator } from "./escalators.js?v=74";
-import { HEAD, LOW, MAIN, STAIRS, VOID } from "./underground.js?v=74";
+import { Builder, MATERIALS } from "./scenery.js?v=75";
+import { bar, flight, gap, lerp } from "./plaza.js?v=75";
+import { panel, write } from "./shukugawara.js?v=75";
+import { escalator } from "./escalators.js?v=75";
+import { HEAD, LOW, MAIN, STAIRS, VOID } from "./underground.js?v=75";
 
 const GROUND = -0.6, CEIL = LOW + HEAD, OPEN = 2.45; // OPEN は、店の口の高さ
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif';
@@ -116,6 +117,13 @@ MATERIALS.shopname = new THREE.MeshBasicMaterial({ vertexColors: true, transpare
   names.forEach((key, i) => { const [name, ink] = key.split("\n"); write(g, name, (i % COLS) * CELL[0] + 256, Math.floor(i / COLS) * CELL[1] + 38, `bold 48px ${GOTHIC}`, ink, "center", 496); });
 }, false) });
 
+/** チェーン店の看板 [絵 (shops.js), 地の色, 横線 [下, 上, 色], 高さに対する横幅, 絵の縦横の比]。 */
+const CHAIN = {
+  "セブン‐イレブン": ["seven", "#f7f7f4", [[0.1, 0.27, "#c8102e"], [0.36, 0.64, "#0a8f4b"], [0.73, 0.9, "#f0801f"]], 1.35, 0.667], "ローソン": ["lawson", "#0a57a8", [[0, 0.12, "#f4f6f7"]], 4, 0.1875],
+  "イオン銀行": ["aeonbank", "#ffffff", [], 5, 0.1667], "セブン銀行": ["sevenbank", "#ffffff", [], 5, 0.1667], "横浜銀行": ["hamagin", "#ffffff", [], 5, 0.1667],
+};
+MATERIALS.brand = new THREE.MeshBasicMaterial({ map: shopSheet(), color: new THREE.Color().setScalar(0.95), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+
 // ---------- 部品 ----------
 /** 壁の面。p から q へは、向かって立つ人の左から右。n が表の向き。 */
 const frame = (p, q) => { const l = gap(p, q), u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; return { p, l, u, n: [-u[1], u[0]], at: (s, d = 0) => [p[0] + u[0] * s - u[1] * d, p[1] + u[1] * s + u[0] * d] }; };
@@ -159,7 +167,14 @@ function shop(b, f, s0, s1, [name, kind, tint, ink = "#ffffff"], seed, special) 
   box(b, f, s0 + 0.3, s1 - 0.3, OPEN - 0.06, OPEN - 0.03, -1.1, -0.5, kind === "food" || kind === "cafe" ? "#ffe6bd" : "#fffaf0", "glow");
   // 看板
   const cellAt = cellOf.get(`${name}\n${ink}`) ?? 0, high = 0.4, wide = Math.min((high * CELL[0]) / CELL[1], w - 0.4), u = (cellAt % COLS) / COLS, v = 1 - (Math.floor(cellAt / COLS) + 1) / ROWS, m = (s0 + s1) / 2, tall = (wide * CELL[1]) / CELL[0];
-  plate(b, f, m - wide / 2, m + wide / 2, (OPEN + HEAD) / 2 - tall / 2, (OPEN + HEAD) / 2 + tall / 2, 0.056, "#ffffff", "shopname", [u, v, u + 1 / COLS, v + 1 / ROWS]);
+  if (!CHAIN[name]) plate(b, f, m - wide / 2, m + wide / 2, (OPEN + HEAD) / 2 - tall / 2, (OPEN + HEAD) / 2 + tall / 2, 0.056, "#ffffff", "shopname", [u, v, u + 1 / COLS, v + 1 / ROWS]);
+  const mark = CHAIN[name];
+  if (mark) { // チェーン店は、実際のしまとロゴ
+    const [sign, back, lines, share] = mark, h = HEAD - OPEN, [u0, v0, u1, v1] = cellUV(sign), long = Math.min(share * (HEAD - OPEN), w - 0.5);
+    plate(b, f, s0 + 0.12, s1 - 0.12, OPEN, HEAD, 0.06, back, "glow");
+    for (const [y0, y1, line] of lines) for (const [p, q] of sign === "seven" ? [[s0 + 0.12, m - h * 0.8], [m + h * 0.8, s1 - 0.12]] : [[s0 + 0.12, s1 - 0.12]]) plate(b, f, p, q, OPEN + h * y0, OPEN + h * y1, 0.07, line, "glow"); // セブンの線は、ロゴの両脇だけ
+    plate(b, f, m - long / 2, m + long / 2, (OPEN + HEAD) / 2 - long * mark[4] / 2, (OPEN + HEAD) / 2 + long * mark[4] / 2, 0.08, "#ffffff", "brand", [u0, v0, u1, v1]);
+  }
   const goods = ["#a4683f", "#d9b36a", "#8c9a5b", "#c95a4a", "#e8dcc2", "#6d8fa8", "#3d4654"], hue = (i) => goods[Math.floor(rough(seed * 7 + i) * goods.length)];
   if (kind === "bank") { for (let s = s0 + 0.4; s + 0.9 < s1 - 0.2; s += 1.15) atm(b, { ...f, at: (a, d = 0) => f.at(a, d - D + 0.02) }, s, tint); return; }
   if (kind === "food") { // 腰の高さの板とガラス。片側が出入口で、品物の見本の棚が付く

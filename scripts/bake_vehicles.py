@@ -1,7 +1,7 @@
 """自動車・スクーター・自動販売機・踏切・信号機・ホームドア・駅名標の、すき間や足元の暗さを Blender (Cycles) で計算して焼き込む。
 
-使い方: blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app [crossing = 踏切だけ、signal = 信号機だけ、fixture = ホームドアと駅名標だけ]
-書き出しのフォルダーは、scripts/export_scooter.py の出力 (scooter.bin・crossing.bin・signal.bin・gate.bin・fixtures.json)。自動車の形は app/data/cars.bin を使う。
+使い方: blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app [crossing = 踏切だけ、signal = 信号機だけ、fixture = ホームドアと駅名標だけ、shops = 店と神社だけ]
+書き出しのフォルダーは、scripts/export_scooter.py の出力 (scooter.bin・crossing.bin・signal.bin・shops.bin・gate.bin・fixtures.json)。自動車の形は app/data/cars.bin を使う。
 
 - textures/cars-shade.jpg     自動車。textures/cars.jpg と同じ並びで、明るいほど開けた所
 - textures/vending-shade.jpg  自動販売機。左から、JR の駅の正面、ほかの正面、側面
@@ -13,6 +13,7 @@
 - textures/fixture-shade.jpg  ホームドアの箱と柱。升の並びは app/fixtures.js の SHEETS
 - textures/fixture-dim.jpg    ホームドアの足元と、駅名標の枠の際・吊り具の根元・上の天井。明るいほど暗い
 - data/gate-shade.bin         ホームドアの扉。app/gates.js の leaves の順に、頂点ごとに1バイト
+- data/shops-shade.bin        店・郵便ポスト・神社。app/shops.js の shopGear の順に、頂点ごとに1バイト
 - data/scooter-shade.bin      スクーター。app/scooter.js の部品の順に、頂点ごとに1バイト
 """
 
@@ -392,6 +393,23 @@ def signal():
     save("signal-foot", (1 - bake(foot, size, size, 0.9)) * edge * edge * (3 - 2 * edge), 92)
 
 
+def shops():
+    """店の構えは、壁と地面の前に置いて焼く。看板柱・ポスト・神社は、地面の上だけ。"""
+    data = (SOURCE / "shops.bin").read_bytes()
+    walls = [part["wheel"] for part in json.loads(data[4 : 4 + int.from_bytes(data[:4], "little")])]
+    out = []
+    for (points, faces), wall in zip(parts_of("shops.bin"), walls, strict=True):
+        clear()
+        shape = solid(points, faces)
+        ground()
+        if wall:
+            solid([(-9, -1, -0.02), (9, -1, -0.02), (9, 9, -0.02), (-9, 9, -0.02)], [(0, 1, 2, 3)])
+        out.append(bake_points(shape, 0.9 if wall else 0.7))
+    flat = np.concatenate(out)
+    (APP / "data/shops-shade.bin").write_bytes((np.clip(flat, 0, 1) * 255).round().astype("u1").tobytes())
+    print("店と神社", len(walls), "種", len(flat), "点 平均", round(float(flat.mean()), 3), flush=True)
+
+
 def fixture():
     """ホームドアと駅名標。長さの違う物にも使えるように、端からの距離で引く絵にする。"""
     data = json.loads((SOURCE / "fixtures.json").read_text("utf-8"))
@@ -439,7 +457,7 @@ def fixture():
 
 
 setup()
-for name, work in (("crossing", crossing), ("signal", signal), ("fixture", fixture)):
+for name, work in (("crossing", crossing), ("signal", signal), ("fixture", fixture), ("shops", shops)):
     if not ONLY or name in ONLY:
         work()
 if ONLY:
