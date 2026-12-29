@@ -2,13 +2,13 @@
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // 東海道新幹線は N700S (scripts/build_n700s.py)。ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { mast } from "./catenary.js?v=66";
-import { Builder } from "./scenery.js?v=66";
-import { E233 } from "./e233.js?v=66";
-import { Journey } from "./motion.js?v=66";
-import { DEEP } from "./water.js?v=66";
-import { SIGHT } from "./light.js?v=66";
-import { BROAD, Junctions } from "./turnouts.js?v=66";
+import { mast } from "./catenary.js?v=67";
+import { Builder } from "./scenery.js?v=67";
+import { E233 } from "./e233.js?v=67";
+import { Journey } from "./motion.js?v=67";
+import { DEEP } from "./water.js?v=67";
+import { SIGHT } from "./light.js?v=67";
+import { BROAD, Junctions } from "./turnouts.js?v=67";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
@@ -422,6 +422,8 @@ export class Rails {
     this.e233 ??= new E233(this.world, this.paths, route);
     return this.e233.add(model, kind);
   }
+  /** 東海道線の2階建てのグリーン車。dress のあとに呼ぶ。 */
+  dressGreen(model) { return this.e233.addGreen(model); }
 
   /** (x, z) は自分の位置、sight は見える距離 (m)。own は、自分が走っているので列車を出さない経路。 */
   update({ x, z }, clock, sight = SIGHT, own = null) {

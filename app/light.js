@@ -1,9 +1,9 @@
 // 空・太陽・環境光。空と同じ光を車体やガラスへ映り込ませる。
 import * as THREE from "three";
 import { CSM } from "three/addons/csm/CSM.js";
-import { cabinLight, wear, wears } from "./bake.js?v=66";
-import { NOISE, SUN_AT } from "./surface.js?v=66";
-import { FINEST, skyPhoto } from "./photos.js?v=66";
+import { cabinLight, wear, wears } from "./bake.js?v=67";
+import { NOISE, SUN_AT } from "./surface.js?v=67";
+import { FINEST, skyPhoto } from "./photos.js?v=67";
 
 export const SUN = new THREE.Vector3(...SUN_AT);
 const HAZE = new THREE.Color("#b9cfe0");
@@ -219,23 +219,6 @@ const STEEL = {
     reflectedLight.indirectSpecular *= mix(1.0, front_, town_) * mix(1.0, 0.95, road_) * (1.0 + 0.3 * smoothstep(0.12, 0.4, bounce_.y) * smoothstep(0.95, 0.4, bounce_.y));`,
 };
 
-/** 1枚の絵に、ステンレスも帯も窓も入っている材質。金属の所だけ、ほかの車両のステンレスと同じ筋・歪み・映り込みを付け、焼いた陰と汚れも重ねる。 */
-function blend(material) {
-  const worn = wear(material).onBeforeCompile;
-  material.onBeforeCompile = (shader) => {
-    worn(shader);
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\n${STEEL.vertex}`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${STEEL.begin}`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${STEEL.pars}`)
-      .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\nfloat metal_ = smoothstep(0.6, 0.9, metalnessFactor);\nif (metal_ > 0.5) {${STEEL.rough}}`)
-      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nif (metal_ > 0.5) {${STEEL.normal}}`)
-      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\nif (metal_ > 0.5) {${STEEL.shade}} else reflectedLight.indirectSpecular *= 0.5; // 帯は、映り込みを弱める`);
-  };
-  material.customProgramCacheKey = () => "green";
-}
-
 const glossy = new Set(); // 自分の envMap を持つ材質
 const tuned = new WeakSet(); // 材質は多くの部品で使い回す。2度整えると、adopt で足した影の計算を消してしまう
 /** 車両の材質を、空の映り込みに合わせて整える。 */
@@ -245,7 +228,6 @@ export function tuneTrain(material, scene) {
   const film = { roughness: 0.2, envMapIntensity: 0.65 }; // 帯は、少しつやのあるフィルム
   const looks = {
     stainless: { metalness: 0.94, roughness: 0.25, color: "#e8ebec", envMapIntensity: 1.35 },
-    green: { envMapIntensity: 1.35 }, // 東海道線のグリーン車。粗さと金属らしさは絵が持つ (greencar.js)
     front_pillar: { metalness: 0.75, roughness: 0.26, envMapIntensity: 0.9 },
     front_lower: { metalness: 0.9, roughness: 0.3, color: "#c6cacc", envMapIntensity: 1 },
     front_panel: { roughness: 0.05, envMapIntensity: 1 },
@@ -266,6 +248,5 @@ export function tuneTrain(material, scene) {
   }
   if (color) material.color.set(color);
   if (wears(material)) wear(material, material.name === "stainless" ? STEEL : undefined);
-  if (material.name === "green") blend(material);
   if (material.name === "interior") cabinLight(material);
 }

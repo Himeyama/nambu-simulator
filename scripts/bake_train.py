@@ -1,14 +1,13 @@
 """車両のすき間の暗さと汚れを Blender (Cycles) で計算し、側面・屋根・正面から見た1枚の絵に焼き込む。
 
 使い方: blender -b --factory-startup -P scripts/bake_train.py -- e233-nambu-6cars.glb app/textures
-3つ目に e235・odakyu・keikyu・n700s・green を付けると、その車両の絵を train-e235.jpg のような名前で書く。green は東海道線のグリーン車で、scripts/export_scooter.py が書き出す green.bin を渡す。
+3つ目に e235・odakyu・keikyu・n700s・green を付けると、その車両の絵を train-e235.jpg のような名前で書く。green は東海道線のグリーン車で、運転台の付く車両の所に4号車、中間車の所に5号車を焼く。
 
 train.jpg (2048 × 2688)。上から、運転台の付く車両 (1024 画素)、中間車 (1024 画素)、正面 (410 画素。横 -1.8〜1.8 m を左の 360 画素に)、パンタグラフのある車両の屋根 (204 画素)。
 車両は、上から +x の側面・-x の側面（高さ 0〜4.1 m、各 410 画素）、屋根（横 -BROAD〜BROAD m、204 画素）。横は前後 -LONG/2〜LONG/2 m。
 赤 = すき間の暗さ（1 で開けた所）、緑 = 汚れ（1 で汚れた所）、青 = 磨きのむら（中間が 0.5）
 """
 
-import json
 import sys
 from pathlib import Path
 
@@ -27,17 +26,11 @@ INNER = {"interior", "cab", "lamp"}  # 外からは見えない材質
 def setup():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
+    bpy.ops.import_scene.gltf(filepath=str(MODEL))
     if GREEN:
-        data = MODEL.read_bytes()
-        head = int.from_bytes(data[:4], "little")
-        part = json.loads(data[4 : 4 + head])[0]
-        points = np.frombuffer(data, "<f4", part["points"] * 3, 4 + head).reshape(-1, 3)[:, [0, 2, 1]] * (1, -1, 1)
-        mesh = bpy.data.meshes.new("Car1")
-        mesh.from_pydata(points.tolist(), [], np.arange(len(points)).reshape(-1, 3).tolist())
-        mesh.materials.append(bpy.data.materials.new("green"))
-        bpy.context.collection.objects.link(bpy.data.objects.new("Car1", mesh))
-    else:
-        bpy.ops.import_scene.gltf(filepath=str(MODEL))
+        for name, at in (("Car4", 10), ("Car5", -10)):
+            bpy.data.objects[name].location.y = -at
+        bpy.context.view_layer.update()
     if BULLET:  # 4両とも原点にあるので、つないで並べる。最後尾は後ろ向き
         for name, at in (("Car1", 37.5), ("Car2", 12.5), ("Car3", -12.5), ("Car6", -37.5)):
             bpy.data.objects[name].location.y = -at
@@ -159,10 +152,10 @@ def side_grime(shade, rng):
 
 def main():
     scene, rng = setup(), np.random.default_rng(3)
-    names = ("Car1",) if GREEN else ("Car1", "Car3", "Car2")  # 運転台つき・中間車・パンタグラフのある車両
+    names = ("Car4", "Car5") if GREEN else ("Car1", "Car3", "Car2")  # 運転台つき・中間車・パンタグラフのある車両
     middles = [bpy.data.objects[name].matrix_world.translation.y for name in names]  # まとめる前に測る
     lead = [o for o in bpy.data.objects if o.type == "MESH" and (o.name == "Car1" or o.parent and o.parent.name == "Car1")]
-    nose = min((o.matrix_world @ v.co).y for o in lead for v in o.data.vertices)
+    nose = min((o.matrix_world @ v.co).y for o in lead for v in o.data.vertices) if lead else 0
     body = join()
 
     # glTF の (x, y, z) は、Blender では (x, -z, y)。絵の横は、どの側面も glTF の +z が右
@@ -179,8 +172,6 @@ def main():
             rows.append(np.stack([shade, side_grime(shade, rng), cloud(shade.shape, (8, 34), rng)], -1)[::-1])
         rows.append(roof(middle))
         print("baked car", middle, flush=True)
-    if GREEN:
-        rows += rows[:3]
     front = np.full((SIDE, WIDE, 3), (0.9, 0.2, 0.5))
     if not GREEN:
         shade = view(scene, body, 0, [(0, nose + 0.3, 0), (1, 0, 0), (0, 0, HIGH), (0, -1, 0)], (FRONT, SIDE), 3.6, 13 if BULLET else 2.6)

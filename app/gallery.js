@@ -3,34 +3,33 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { markCars } from "./bake.js?v=66";
-import { LAYERS, LIVERIES, split, WHEELS } from "./e233.js?v=66";
-import { doorways } from "./gates.js?v=66";
-import { greenCar, greenMaterial } from "./greencar.js?v=66";
-import { SUN, tuneTrain } from "./light.js?v=66";
-import { E235, JR, KEIKYU, N700S, ODAKYU } from "./stock.js?v=66";
-import { Post } from "./post.js?v=66";
-import { destination, endLamps, hidden, shadowBox } from "./trains.js?v=66";
+import { markCars } from "./bake.js?v=67";
+import { BANDS, bandColor, LAYERS, LIVERIES, split, WHEELS } from "./e233.js?v=67";
+import { doorways } from "./gates.js?v=67";
+import { SUN, tuneTrain } from "./light.js?v=67";
+import { E235, GREEN, JR, KEIKYU, N700S, ODAKYU } from "./stock.js?v=67";
+import { Post } from "./post.js?v=67";
+import { destination, endLamps, hidden, shadowBox } from "./trains.js?v=67";
 
 const E233 = "e233-nambu-6cars.glb?v=2";
-const BANDS = ["band_yellow", "band_orange", "band_brown", "band_top"];
-/** cars は両数、long は1両の長さ (m)、pans はモデルのパンタグラフ付きの車両を使う位置、greens は2階建てのグリーン車の位置。stock は、E233系でない車両の寸法と、陰影の絵 (stock.js)、cabin は、車内も作ってあるか。 */
+/** cars は両数、long は1両の長さ (m)、pans はモデルのパンタグラフ付きの車両を使う位置、greens は2階建てのグリーン車の位置。stock は、E233系でない車両の寸法と、陰影の絵 (stock.js)、doors は、ドアが動くか。inner は、車内だけのファイルで、編成を表示したあとに読む。greenUrl は、グリーン車の外側のファイル。 */
 const TRAINS = [
-  { id: "nambu", name: "E233系 8000番台", line: "南武線", color: "#ffd400", url: E233, cars: 6, note: "6両編成・片側4扉・1両の長さ 約20 m", cabin: true },
-  { id: "keihin", name: "E233系 1000番台", line: "京浜東北線", color: "#00a7e3", url: E233, cars: 10, bands: LIVERIES.sky.bands, board: ["各停", "大船"], note: "10両編成・片側4扉・1両の長さ 約20 m", cabin: true },
-  { id: "yokosuka", name: "E235系 1000番台", line: "横須賀線", color: "#1f5aa8", url: "e235-yokosuka.glb?v=3", stock: E235, cars: 11, board: ["普通", "千葉"], note: "11両編成・片側4扉・1両の長さ 約20 m", cabin: true },
-  { id: "tokaido", name: "E233系 3000番台", line: "東海道線", color: "#f0862b", url: E233, cars: 10, bands: LIVERIES.citrus.bands, board: ["普通", "熱海"], greens: [3, 4], note: "10両編成・4号車と5号車は2階建てのグリーン車", cabin: true },
-  { id: "odakyu", name: "4000形", line: "小田原線", color: "#2b86dc", url: "odakyu-4000.glb?v=2", stock: ODAKYU, cars: 10, board: ["各停", "新宿"], note: "10両編成・片側4扉・1両の長さ 約20 m", cabin: true },
-  { id: "keikyu", name: "1000形 1600番台", line: "京浜電鉄", color: "#c8142b", url: "keikyu-1000.glb?v=1", cars: 6, stock: KEIKYU, long: KEIKYU.long, board: ["普通", "浦賀"], note: "6両編成・片側3扉・1両の長さ 約18 m", cabin: true },
-  { id: "n700s", name: "N700S", line: "東海道新幹線", color: "#1d4f9c", url: "n700s.glb?v=1", stock: N700S, cars: 16, long: 25, pans: LIVERIES.express.pans, note: "16両編成・1両の長さ 約25 m（先頭車 約27 m）" },
+  { id: "nambu", name: "E233系 8000番台", line: "南武線", color: "#ffd400", url: E233, cars: 6, note: "6両編成・片側4扉・1両の長さ 約20 m", doors: true },
+  { id: "keihin", name: "E233系 1000番台", line: "京浜東北線", color: "#00a7e3", url: E233, cars: 10, bands: LIVERIES.sky.bands, board: ["各停", "大船"], note: "10両編成・片側4扉・1両の長さ 約20 m", doors: true },
+  { id: "yokosuka", name: "E235系 1000番台", line: "横須賀線", color: "#1f5aa8", url: "e235-yokosuka.glb?v=3", stock: E235, cars: 11, board: ["普通", "千葉"], note: "11両編成・片側4扉・1両の長さ 約20 m", doors: true },
+  { id: "tokaido", name: "E233系 3000番台", line: "東海道線", color: "#f0862b", url: E233, cars: 10, bands: LIVERIES.citrus.bands, board: ["普通", "熱海"], greens: [3, 4], greenUrl: "e233-green.glb?v=1", inner: "e233-green-cabin.glb?v=1", note: "10両編成・4号車と5号車は2階建てのグリーン車", doors: true },
+  { id: "odakyu", name: "4000形", line: "小田原線", color: "#2b86dc", url: "odakyu-4000.glb?v=2", stock: ODAKYU, cars: 10, board: ["各停", "新宿"], note: "10両編成・片側4扉・1両の長さ 約20 m", doors: true },
+  { id: "keikyu", name: "1000形 1600番台", line: "京浜電鉄", color: "#c8142b", url: "keikyu-1000.glb?v=1", cars: 6, stock: KEIKYU, long: KEIKYU.long, board: ["普通", "浦賀"], note: "6両編成・片側3扉・1両の長さ 約18 m", doors: true },
+  { id: "n700s", name: "N700S", line: "東海道新幹線", color: "#1d4f9c", url: "n700s.glb?v=2", inner: "n700s-cabin.glb?v=1", stock: N700S, cars: 16, long: 25, pans: LIVERIES.express.pans, note: "16両編成・1両の長さ 約25 m（先頭車 約27 m）" },
 ];
 const GROUND = "#8f979b", AIR = "#b7c4cc";
 const EYE = 2.62; // 車内を見るときの目の高さ (m)。レールの上から
+const DECKS = [["2階", 3.42, 0], ["1階", 1.62, 0], ["平屋", 2.5, 7.75]]; // 2階建てのグリーン車で見る所 [名前, 目の高さ, 車両の中心からの前後の位置]
 
 export class Gallery {
   /** box は一覧の画面、scene は空の映り込みを借りる元の場面。closed は、閉じたときに呼ぶ。 */
   constructor(box, renderer, scene, closed) {
-    Object.assign(this, { box, renderer, from: scene, closed, on: false, files: new Map(), built: new Map(), car: null, lit: true, open: 0, want: 0, inside: false });
+    Object.assign(this, { box, renderer, from: scene, closed, on: false, files: new Map(), built: new Map(), car: null, lit: true, open: 0, want: 0, inside: false, deck: 0, joint: false });
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(AIR);
     this.scene.fog = new THREE.Fog(AIR, 100, 500);
@@ -80,7 +79,9 @@ export class Gallery {
     $("[data-do=spin]").onclick = () => this.#spin(!this.controls.autoRotate);
     $("[data-do=doors]").onclick = () => { this.want = this.want ? 0 : 1; this.#marks(); };
     $("[data-do=lamps]").onclick = () => { this.lit = !this.lit; this.shown?.lamps(this.lit ? 1 : -1); this.#marks(); };
-    $("[data-do=inside]").onclick = () => { this.inside = !this.inside; if (this.inside && this.car === null) this.car = 0; this.#frame(); };
+    $("[data-do=inside]").onclick = () => { this.inside = !this.inside; this.joint = false; if (this.inside && this.car === null) this.car = 0; this.#frame(); };
+    $("[data-do=deck]").onclick = () => { this.deck = (this.deck + 1) % DECKS.length; this.#frame(); };
+    $("[data-do=joint]").onclick = () => { this.joint = !this.joint; this.inside = false; this.car ??= 0; this.#frame(); };
   }
   #spin(on) { this.controls.autoRotate = on; this.#marks(); }
   /** ボタンの見た目を、いまの状態に合わせる。 */
@@ -90,6 +91,10 @@ export class Gallery {
     press("doors", Boolean(this.want), this.want ? "ドアを閉める" : "ドアを開ける");
     press("lamps", !this.lit, this.lit ? "尾灯にする" : "前照灯にする");
     press("inside", this.inside, this.inside ? "外から見る" : "車内を見る");
+    press("joint", this.joint, this.joint ? "車両全体を見る" : "連結部を見る");
+    const deck = this.box.querySelector("[data-do=deck]");
+    deck.hidden = !this.inside || !this.train?.greens?.includes(this.car);
+    deck.textContent = `${DECKS[(this.deck + 1) % DECKS.length][0]}へ移る`;
     this.box.querySelectorAll(".cars button").forEach((b, i) => b.setAttribute("aria-pressed", (i ? i - 1 : null) === this.car));
     this.buttons.forEach((b, i) => b.setAttribute("aria-pressed", TRAINS[i] === this.train));
   }
@@ -122,12 +127,11 @@ export class Gallery {
     if (this.shown) this.shown.root.visible = false;
     this.shown = null;
     try {
-      if (!this.files.has(train.url)) this.files.set(train.url, new GLTFLoader().loadAsync(train.url).then(({ scene }) => { markCars(scene, train.stock); scene.updateMatrixWorld(true); return scene; }));
-      const model = await this.files.get(train.url);
-      if (!this.built.has(train)) this.built.set(train, this.#build(train, model));
+      const [model, green] = await Promise.all([this.#file(train.url, train.stock), train.greenUrl && this.#file(train.greenUrl, GREEN)]);
+      if (!this.built.has(train)) this.built.set(train, this.#build(train, model, green));
     } catch (error) {
       console.error(error);
-      this.files.delete(train.url);
+      for (const url of [train.url, train.greenUrl]) this.files.delete(url);
       if (this.train === train) state.textContent = "モデルを読み込めませんでした。通信を確かめて、もう一度選んでください";
       return;
     }
@@ -135,27 +139,55 @@ export class Gallery {
     state.textContent = "";
     this.shown = this.built.get(train);
     this.shown.root.visible = true;
-    Object.assign(this, { car: null, want: 0, open: 0, lit: true, inside: false });
+    Object.assign(this, { car: null, want: 0, open: 0, lit: true, inside: false, deck: 0, joint: false });
     this.shown.lamps(1);
     for (const doors of this.shown.doors) doors?.(1, 0);
     const row = this.box.querySelector(".cars");
     row.replaceChildren(...Array.from({ length: train.cars + 1 }, (_, i) => {
       const b = document.createElement("button");
       b.textContent = i ? `${i}号車` : "編成全体";
-      b.onclick = () => { this.car = i ? i - 1 : null; if (!this.#cabin()) this.inside = false; this.#frame(); };
+      b.onclick = () => { this.car = i ? i - 1 : null; if (this.car === null) this.inside = this.joint = false; this.#frame(); };
       return b;
     }));
-    this.box.querySelector("[data-do=doors]").hidden = this.box.querySelector("[data-do=inside]").hidden = !train.cabin;
+    this.box.querySelector("[data-do=doors]").hidden = !train.doors;
     this.car = 0; // はじめは先頭車を大きく見せる
     this.#frame();
     this.#spin(!matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.#furnish(train);
   }
-  /** 選んでいる車両に、車内の形があるか。 */
-  #cabin() { return this.train.cabin && !(this.train.greens?.includes(this.car)); }
+  /** モデルのファイルを1度だけ読む。 */
+  #file(url, stock) {
+    if (!this.files.has(url)) this.files.set(url, new GLTFLoader().loadAsync(url).then(({ scene }) => { markCars(scene, stock); scene.updateMatrixWorld(true); return scene; }));
+    return this.files.get(url);
+  }
+  /** 車内だけのファイルを読み、編成の車両に付ける。 */
+  async #furnish(train) {
+    const built = this.built.get(train), state = this.box.querySelector(".state");
+    if (!train.inner || built.furnished) return;
+    built.furnished = true;
+    const say = (text) => { if (this.train === train) state.textContent = text; };
+    say("車内を読み込んでいます");
+    try {
+      const model = await this.#file(train.inner, { ...(train.greens ? GREEN : train.stock), joint: null });
+      for (const { frame, name } of built.rooms) model.getObjectByName(name).traverse((o) => {
+        if (!o.isMesh) return;
+        tuneTrain(o.material, this.from);
+        const mesh = new THREE.Mesh(o.geometry, o.material);
+        mesh.receiveShadow = true;
+        frame.add(mesh);
+      });
+      say("");
+    } catch (error) {
+      console.error(error);
+      built.furnished = false;
+      this.files.delete(train.inner);
+      say("車内を読み込めませんでした。通信を確かめて、もう一度選んでください");
+    }
+  }
 
   /** 編成を組み立てる。先頭の1号車を +z へ向け、編成の中心を原点に置く。 */
-  #build(train, model) {
-    const root = new THREE.Group(), { cars, long = 20, greens = [] } = train, nodes = [], doors = [], own = new Map(), halves = new Map();
+  #build(train, model, green) {
+    const root = new THREE.Group(), { cars, long = 20, greens = [] } = train, nodes = [], doors = [], own = new Map(), halves = new Map(), rooms = []; // rooms は、あとから車内を付ける所
     let original = null;
     model.traverse((o) => { if (o.isMesh && o.material.name === "display") original = o.material; });
     const board = train.board && original ? destination(original, ...train.board) : null;
@@ -165,7 +197,7 @@ export class Gallery {
       if (!own.has(key)) {
         const m = band < 0 ? material : material.clone();
         tuneTrain(m, this.from);
-        if (band >= 0) m.color.set(train.bands[band]);
+        if (band >= 0) m.color.set(bandColor(train.bands, name));
         if (LAYERS[m.name]) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -LAYERS[m.name], polygonOffsetUnits: -4 * LAYERS[m.name] });
         for (const map of [m.map, m.emissiveMap]) if (map) map.anisotropy = 8;
         own.set(key, m);
@@ -181,9 +213,11 @@ export class Gallery {
       node.traverse((o) => { if (o.isMesh) list.push(o); });
       if (greens.includes(i)) { // 台車だけを残し、車体を2階建てに替える
         for (const o of list) if (WHEELS.has(o.material.name)) o.material = dye(o.material); else o.visible = false;
-        if (!own.has("green")) { const m = greenMaterial(); tuneTrain(m, this.from); own.set("green", m); }
-        const k = greens.indexOf(i), body = new THREE.Mesh(k ? greenCar(4 + k).rotateY(Math.PI) : greenCar(4 + k), own.get("green")), frame = new THREE.Group();
+        const k = greens.indexOf(i), body = green.getObjectByName(`Car${4 + k}`).clone(), frame = new THREE.Group();
+        body.traverse((o) => { if (o.isMesh) o.material = dye(o.material, o.material.name === "display" ? "display" : "green"); });
+        body.rotation.y = k * Math.PI; // 小さな窓の側どうしを向かい合わせにつなぐ
         frame.quaternion.copy(base).invert();
+        rooms.push({ frame: body, name: `Car${4 + k}` });
         frame.add(body);
         node.add(frame);
         doors.push(null);
@@ -192,15 +226,14 @@ export class Gallery {
           const m = o.material;
           if (train.bands && m.name === "band_yellow") { // 窓の上と下の帯を分ける
             if (!halves.has(o.geometry)) halves.set(o.geometry, split([m, o.geometry]));
-            const [low, high] = halves.get(o.geometry), top = o.clone(false);
-            Object.assign(o, { geometry: low[2], material: dye(m, "band_yellow") });
-            Object.assign(top, { geometry: high[2], material: dye(m, "band_top") });
-            o.parent.add(top);
+            for (const [name, , geometry] of halves.get(o.geometry)) o.parent.add(Object.assign(o.clone(false), { geometry, material: dye(m, name) }));
+            o.removeFromParent();
           } else o.material = dye(m);
         }
-        doors.push(train.cabin ? doorways(node, base, train.stock ?? JR) : null);
+        doors.push(train.doors ? doorways(node, base, train.stock ?? JR) : null);
       }
       node.traverse((o) => { if (o.isMesh) Object.assign(o, { castShadow: false, receiveShadow: true }); });
+      if (train.inner && !train.greens) rooms.push({ frame: node, name: `Car${name}` });
       const shade = new THREE.Mesh(shadowBox, hidden), frame = new THREE.Group();
       if (train.stock) shade.scale.z = long / 20;
       if (train.pans) shade.scale.set(1.18, 1.1, i === 0 || i === last ? 1.2 : 1.27);
@@ -212,7 +245,7 @@ export class Gallery {
       nodes.push(node);
     }
     this.scene.add(root);
-    return { root, nodes, doors, lamps: endLamps(root) };
+    return { root, nodes, doors, rooms, lamps: endLamps(root) };
   }
 
   /** 選んだ車両（なければ編成全体）が収まる所へ、カメラを移す。 */
@@ -220,7 +253,7 @@ export class Gallery {
     const { shown, camera, controls, car, train } = this;
     if (!shown) return;
     const { cars, long = 20 } = train, middle = car === null ? 0 : ((cars - 1) / 2 - car) * long;
-    shown.nodes.forEach((node, i) => (node.visible = car === null || i === car));
+    shown.nodes.forEach((node, i) => (node.visible = car === null || i === car || (this.joint && i === (car ? car - 1 : 1))));
     const span = (car === null ? cars * long : long) + 14;
     for (const [i, rail] of this.rails.entries()) { rail.position.x = (i ? -1 : 1) * (train.stock ?? JR).gauge; rail.scale.z = span; rail.position.z = middle; }
     const n = Math.min(720, Math.floor(span / 0.6)), m = new THREE.Matrix4();
@@ -229,9 +262,17 @@ export class Gallery {
     this.sleepers.instanceMatrix.needsUpdate = true;
     if (this.inside) {
       camera.fov = 68;
-      camera.position.set(0, EYE, middle);
-      controls.target.set(0, EYE - 0.002, middle + 0.02);
+      const k = train.greens?.indexOf(car) ?? -1, [, eye, ahead] = k < 0 ? ["", EYE, 0] : DECKS[this.deck], at = middle + ahead * (k ? -1 : 1);
+      camera.position.set(0, eye, at);
+      controls.target.set(0, eye - 0.002, at + 0.02);
       Object.assign(controls, { enableZoom: false, enablePan: false, rotateSpeed: -0.35, minDistance: 0, maxDistance: Infinity, minPolarAngle: 0.5, maxPolarAngle: 2.6 });
+      this.#spin(false);
+    } else if (this.joint) { // 前の車両（先頭車なら次の車両）とのつなぎ目
+      const at = middle + (car ? 1 : -1) * long / 2;
+      camera.fov = 32;
+      controls.target.set(0, 1.75, at);
+      camera.position.set(6.6, 0.9, 4.2).add(controls.target);
+      Object.assign(controls, { enableZoom: true, enablePan: true, rotateSpeed: 0.8, minDistance: 1.6, maxDistance: 420, minPolarAngle: 0.05, maxPolarAngle: 1.75 });
       this.#spin(false);
     } else {
       camera.fov = 32;

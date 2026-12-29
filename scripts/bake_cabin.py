@@ -2,7 +2,9 @@
 
 使い方: blender -b --factory-startup -P scripts/bake_cabin.py -- e233-nambu-6cars.glb app/textures
 
-3つ目に e235・odakyu・keikyu を付けると、その車両の絵を cabin-e235.webp のような名前で書く。
+3つ目に e235・odakyu・keikyu・green・n700s を付けると、その車両の絵を cabin-e235.webp のような名前で書く。
+green（東海道線のグリーン車）と n700s は、外側のファイルの隣にある、車内だけのファイル（-cabin.glb）も読む。green は、運転台つきの車両の代わりに4号車、中間車の代わりに5号車を焼く。
+範囲と点の数は、app/bake.js の CABIN・CABINS とそろえる。
 
 cabin.webp（灰色。値は明るさの平方根）。車両の座標（x = 横、y = 高さ、z = 前後）で BOX の中を NX × NY × NZ の点に分け、
 点ごとに +x -x +y -y +z -z を向いた面の明るさを持つ。横に4つ並ぶ列は、運転台つきの車両の灯り・窓の明るさ、中間車の灯り・窓の明るさ。
@@ -21,8 +23,16 @@ NAME = "-".join(["cabin", *sys.argv[sys.argv.index("--") + 3 :]])
 WALL, END, CAB = (1.32, 8.6, 6.95) if "keikyu" in NAME else (1.29 if "odakyu" in NAME else 1.38, 9.6, 7.45)  # 車内の横・車端・運転台との仕切りの位置 (m)
 NX, NY, NZ = 32, 24, 208
 LOW, HIGH = np.array([-1.5, 1.08, -9.8]), np.array([1.5, 3.24, 9.8])  # BOX
+PAIR, LAMP, BOTTOM, TOP = ("Car_Lead", "Car_Middle"), 2.9, 1.13, 3.15  # 焼く2両、天井の灯りを探す高さ、使える点の下と上の端
+APART = "green" in NAME or "n700s" in NAME  # 車内が別のファイルか
+if "green" in NAME:
+    NY, LOW[1], HIGH[1] = 48, 0.2, 4.04
+    PAIR, LAMP, BOTTOM, TOP, WALL, CAB = ("Car4", "Car5"), 1.95, 0.32, 3.95, 1.4, 9.6
+elif "n700s" in NAME:
+    NZ, LOW, HIGH = 256, np.array([-1.7, 1.08, -12.5]), np.array([1.7, 3.48, 12.5])
+    PAIR, LAMP, TOP, WALL, END, CAB = ("Car1", "Car3"), 3.05, 3.3, 1.6, 10.5, 4.25
 SAMPLES = 1024
-CLEAR = {"window", "clear_glass", "front_glass", "display", "lamp"}  # 光を通す所
+CLEAR = {"window", "clear_glass", "front_glass", "display", "lamp", "n700_pane", "cabin_screen"}  # 光を通す所
 FACES = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float)
 WIDE, TALL = NZ * 6, NX * NY  # 焼く絵の大きさ
 
@@ -35,6 +45,8 @@ def setup():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     bpy.ops.import_scene.gltf(filepath=str(MODEL))
+    if APART:
+        bpy.ops.import_scene.gltf(filepath=str(MODEL.with_name(f"{MODEL.stem}-cabin.glb")))
     scene.render.engine = "CYCLES"
     scene.cycles.samples = SAMPLES
     scene.cycles.use_denoising = False
@@ -85,6 +97,25 @@ def material(name, kind):
 
 def cars():
     """[(名前, 物体の並び)]。運転台つきと中間車を、原点に置く。"""
+    if APART:  # 外側と車内を、1つの物体にまとめる
+        out = []
+        for name in PAIR:
+            pair = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.name.split(".")[0] == name]
+            assert len(pair) == 2, name
+            body = next(o for o in pair if not o.data.color_attributes)
+            body.data.color_attributes.new(pair[1 - pair.index(body)].data.color_attributes[0].name, "FLOAT_COLOR", "CORNER")
+            bpy.ops.object.select_all(action="DESELECT")
+            for o in pair:
+                o.parent = None
+                o.matrix_world = __import__("mathutils").Matrix()
+                o.select_set(True)
+            bpy.context.view_layer.objects.active = body
+            bpy.ops.object.join()
+            out.append((name, body))
+        for o in list(bpy.context.scene.objects):
+            if o not in [x for _, x in out]:
+                bpy.data.objects.remove(o)
+        return out
     found = {}
     for o in bpy.context.scene.objects:
         if o.type != "MESH":
@@ -114,7 +145,7 @@ def lights(o):
     colors = mesh.color_attributes[0]
     found = []
     for p in mesh.polygons:
-        if p.material_index != inner or p.normal.z > -0.7 or p.center.z < 2.9:
+        if p.material_index != inner or p.normal.z > -0.7 or p.center.z < LAMP:
             continue
         i = p.loop_indices[0] if colors.domain == "CORNER" else p.vertices[0]
         c = colors.data[i].color
@@ -206,7 +237,7 @@ def main():
         dress([names["back"] if i == inner else names["clear"] for i in range(len(old))], names["back"])
         sky.inputs["Strength"].default_value = 0
         hidden = bake("DIFFUSE").mean(0) > 0.45
-        hidden |= (np.abs(gx) > WALL) | (gy < 1.13) | (gy > 3.15) | (gz < -END) | (gz > (CAB if name == "Car_Lead" else END))
+        hidden |= (np.abs(gx) > WALL) | (gy < BOTTOM) | (gy > TOP) | (gz < -END) | (gz > (CAB if name == PAIR[0] else END))
         print(name, "hidden", round(float(hidden.mean()), 3), "lit", np.percentile(lit[:, ~hidden], [1, 50, 99]).round(3), "sky", np.percentile(seen[:, ~hidden], [1, 50, 99]).round(3), flush=True)
         good = np.broadcast_to(~hidden, lit.shape)
         for value in (lit, seen):

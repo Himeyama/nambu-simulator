@@ -1,53 +1,53 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=66";
-import { markCars, TownLight } from "./bake.js?v=66";
-import { Buffers } from "./buffers.js?v=66";
-import { Cars } from "./cars.js?v=66";
-import { Catenary } from "./catenary.js?v=66";
-import { beside, Clearance } from "./clear.js?v=66";
-import { Crossings } from "./crossings.js?v=66";
-import { Ramps } from "./ramps.js?v=66";
-import { clockText, Desk, START } from "./desk.js?v=66";
-import { Forest } from "./forest.js?v=66";
-import { Ground } from "./ground.js?v=66";
-import { Grass } from "./grass.js?v=66";
-import { Lines } from "./lines.js?v=66";
-import { doorways, Gates } from "./gates.js?v=66";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=66";
-import { Mascon } from "./mascon.js?v=66";
-import { Lots } from "./lots.js?v=66";
-import { Overpasses } from "./overpasses.js?v=66";
-import { People } from "./people.js?v=66";
-import { surfaces } from "./photos.js?v=66";
-import { Post } from "./post.js?v=66";
-import { loadFleet } from "./fleet.js?v=66";
-import { Props } from "./props.js?v=66";
-import { Rails } from "./rails.js?v=66";
-import { RoadSigns } from "./roadsigns.js?v=66";
-import { Roam } from "./roam.js?v=66";
-import { loadRoute } from "./route.js?v=66";
-import { Halts, READINGS as MORE, Ride } from "./rides.js?v=66";
-import { dispose, MATERIALS, Town } from "./scenery.js?v=66";
-import { Signals } from "./signals.js?v=66";
-import { Signs } from "./signs.js?v=66";
-import { CHANNELS, hasMelody, Sound } from "./sound.js?v=66";
-import { Site } from "./site.js?v=66";
-import { buildStation } from "./stations.js?v=66";
-import { JR, N700S } from "./stock.js?v=66";
-import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=66";
-import { Utility } from "./utility.js?v=66";
-import { Cabin, FLOOR } from "./cabin.js?v=66";
-import { DoorHeads } from "./doorheads.js?v=66";
-import { Gallery } from "./gallery.js?v=66";
-import { Minimap } from "./minimap.js?v=66";
-import { Walker } from "./walker.js?v=66";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=67";
+import { markCars, TownLight } from "./bake.js?v=67";
+import { Buffers } from "./buffers.js?v=67";
+import { Cars } from "./cars.js?v=67";
+import { Catenary } from "./catenary.js?v=67";
+import { beside, Clearance } from "./clear.js?v=67";
+import { Crossings } from "./crossings.js?v=67";
+import { Ramps } from "./ramps.js?v=67";
+import { clockText, Desk, START } from "./desk.js?v=67";
+import { Forest } from "./forest.js?v=67";
+import { Ground } from "./ground.js?v=67";
+import { Grass } from "./grass.js?v=67";
+import { Lines } from "./lines.js?v=67";
+import { doorways, Gates } from "./gates.js?v=67";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=67";
+import { Mascon } from "./mascon.js?v=67";
+import { Lots } from "./lots.js?v=67";
+import { Overpasses } from "./overpasses.js?v=67";
+import { People } from "./people.js?v=67";
+import { surfaces } from "./photos.js?v=67";
+import { Post } from "./post.js?v=67";
+import { loadFleet } from "./fleet.js?v=67";
+import { Props } from "./props.js?v=67";
+import { Rails } from "./rails.js?v=67";
+import { RoadSigns } from "./roadsigns.js?v=67";
+import { Roam } from "./roam.js?v=67";
+import { loadRoute } from "./route.js?v=67";
+import { Halts, READINGS as MORE, Ride } from "./rides.js?v=67";
+import { dispose, MATERIALS, Town } from "./scenery.js?v=67";
+import { Signals } from "./signals.js?v=67";
+import { Signs } from "./signs.js?v=67";
+import { CHANNELS, hasMelody, Sound } from "./sound.js?v=67";
+import { Site } from "./site.js?v=67";
+import { buildStation } from "./stations.js?v=67";
+import { GREEN, JR, N700S } from "./stock.js?v=67";
+import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=67";
+import { Utility } from "./utility.js?v=67";
+import { Cabin, FLOOR } from "./cabin.js?v=67";
+import { DoorHeads } from "./doorheads.js?v=67";
+import { Gallery } from "./gallery.js?v=67";
+import { Minimap } from "./minimap.js?v=67";
+import { Walker } from "./walker.js?v=67";
 
-import { Water } from "./water.js?v=66";
-import { City } from "./city.js?v=66";
-import { Fences } from "./fences.js?v=66";
-import { Yards } from "./yards.js?v=66";
+import { Water } from "./water.js?v=67";
+import { City } from "./city.js?v=67";
+import { Fences } from "./fences.js?v=67";
+import { Yards } from "./yards.js?v=67";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -359,7 +359,6 @@ async function dressTrains(gltf) {
   others.dress(train);
   await stage(0.57, "車両を組み立てています");
   const dressed = rails.dress(train, route); // 並走する E233系
-  for (const material of dressed) if (material.name === "green") tuneTrain(material, scene);
   light.adopt(...dressed);
   for (const ride of rides) {
     const dyed = new Map(), dye = (material) => { // 帯の色だけを替える
@@ -404,10 +403,18 @@ async function fetchTrain(ride) {
     if (!ride.train) ride.spare?.();
   }
 }
+/** 東海道線の2階建てのグリーン車を読む。読めなければ、ふつうの車両のまま走る。 */
+async function fetchGreen() {
+  try {
+    const { scene: train } = await new GLTFLoader().loadAsync("e233-green.glb?v=1");
+    tune(train, GREEN);
+    light.adopt(...rails.dressGreen(train));
+  } catch (error) { console.error(error); }
+}
 /** 東海道新幹線の N700S を読む。走らせるだけなので、読めなければ簡単な形のまま走る。 */
 async function fetchExpress() {
   try {
-    const { scene: train } = await new GLTFLoader().loadAsync("n700s.glb?v=1");
+    const { scene: train } = await new GLTFLoader().loadAsync("n700s.glb?v=2");
     tune(train, N700S);
     light.adopt(...rails.dress(train, route, "n700s"));
     renderer.setRenderTarget(post.color);
@@ -1541,4 +1548,4 @@ renderer.setAnimationLoop(frame);
 finish();
 city.load().then((ready) => { if (ready) { land.refresh(forest.yield()); overpasses.extend(); } }); // 外側の街は、走り出してから読む
 if (gltf) for (const ride of rides) if (ride.model) ride.coming = fetchTrain(ride);
-if (gltf) fetchExpress();
+if (gltf) fetchGreen().then(fetchExpress);

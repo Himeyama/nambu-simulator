@@ -1,8 +1,8 @@
 // 南武線・京浜東北線・横須賀線・京浜電鉄の車内の、ドアの上。駅の案内の画面を2つ並べ、片方を日本語、もう片方を英語にして入れ替え、その右に非常用ドアコックのふたを付ける。
 // 並び方と画面の割り付けは、E233系・E235系・京浜電鉄の車内の写真から測った。京浜電鉄の画面の絵は keikyu.js にある。
 import * as THREE from "three";
-import { PANEL, STOPS, guideKeikyu } from "./keikyu.js?v=66";
-import { NAMES } from "./scenery.js?v=66";
+import { PANEL, STOPS, guideKeikyu } from "./keikyu.js?v=67";
+import { NAMES } from "./scenery.js?v=67";
 
 const FOOT = [1.325, 2.872], HEAD = [1.12, 3.126], BACK = 1.375; // 斜めのふたの、下の端と上の端の [x, y]。x は車両の中心から
 const SLOPE = Math.hypot(HEAD[0] - FOOT[0], HEAD[1] - FOOT[1]), HALF = 0.72; // ふたの斜めの長さと、幅の半分 (m)

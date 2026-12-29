@@ -26,6 +26,14 @@ uv run --no-project --with numpy python -I -X utf8 scripts/build_rides.py 整え
 blender -b --factory-startup -P scripts/build_e235.py -- e233-nambu-6cars.glb e235-yokosuka.glb
 ```
 
+### 東海道線のグリーン車
+
+京浜東北線の横を走る東海道線の2階建てグリーン車は、`build_green.py` が作る。外側 `e233-green.glb` の寸法は、真横から撮った写真で測ってある。車内 `e233-green-cabin.glb` は「車両モデル一覧」だけが読む。座席や壁を作る道具は `scripts/coach.py` にあり、N700S の車内と共用する。作り直したら、`app/main.js` と `app/gallery.js` の `?v=` を上げる。
+
+```powershell
+blender -b --factory-startup -P scripts/build_green.py -- e233-nambu-6cars.glb e233-green.glb
+```
+
 ## 小田原線
 
 登戸〜新百合ヶ丘の線路・道路・高架橋・地形は、小田原線を入れる前のデータから `build_odakyu.py` で作る。元データは、上の `fetch_city.py` で取ったもの。作ったら、続けて `build_city.py` を走らせる。
@@ -67,7 +75,7 @@ blender -b --factory-startup -P scripts/build_keikyu_train.py -- e233-nambu-6car
 
 武蔵小杉をまたぐ約2.8 km を、N700S（16両）が自動で走る。運転はできない。線路と経路は `app/data/lines.json` の `paths`（`kind` が `express`）で、レールの間隔だけを `app/rails.js` で標準軌にする（京急線も同じ）。
 
-N700S `n700s.glb` は、公表値と写真で測った値から形を作る。先頭車・パンタグラフのある中間車・ない中間車・最後尾の4両だけを持ち、`app/e233.js` の `LIVERIES` の `express` が16両に並べる。会社の標章は入れない。作り直したら、`app/main.js` の `n700s.glb?v=` を上げる。
+N700S `n700s.glb` は、公表値と写真で測った値から形を作る。先頭車・パンタグラフのある中間車・ない中間車・最後尾の4両だけを持ち、`app/e233.js` の `LIVERIES` の `express` が16両に並べる。会社の標章は入れない。普通車の車内は、同じスクリプトが `n700s-cabin.glb` に書き、「車両モデル一覧」だけが読む。作り直したら、`app/main.js` と `app/gallery.js` の `?v=` を上げる。
 
 ```powershell
 blender -b --factory-startup -P scripts/build_n700s.py -- e233-nambu-6cars.glb n700s.glb
@@ -80,6 +88,10 @@ blender -b --factory-startup -P scripts/build_n700s.py -- e233-nambu-6cars.glb n
 ```powershell
 uv run --no-project --with numpy --with scipy python -I -X utf8 scripts/build_tomei.py motorway.json app/data
 ```
+
+## 車両の連結部分
+
+通路の幌・転落防止の幌・連結器・ホース・雨どいは、`app/couplers.js` が、開いたときに各車両の端へ半分ずつ付ける。幅や高さの違いは `app/stock.js` の `joint` に書く。N700S の全周の幌だけは `build_n700s.py` が作る。
 
 ## 線路の分岐
 
@@ -158,13 +170,15 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 ## 車内
 
 - ドアの上の画面（南武線・京浜東北線・横須賀線・京浜電鉄）は `app/doorheads.js`。左右とも駅の案内で、片方が日本語のとき、もう片方は英語にする。京浜電鉄だけは写真のとおり、左が日本語・右が英語で入れ替わらず、路線図が左から右へ続く（絵は `app/keikyu.js`）。
-- 車内の明かりは `bake_cabin.py` で計算し、車両ごとに `app/textures/` へ焼いてある（E233系は `cabin.webp`、ほかは `cabin-e235.webp` のように名前が付く）。車内の形を変えたら焼き直し、`app/bake.js` の `cabin${sheet}.webp?v=` を上げる。N700S とグリーン車には車内が無い。
+- 車内の明かりは `bake_cabin.py` で計算し、車両ごとに `app/textures/` へ焼いてある（E233系は `cabin.webp`、ほかは `cabin-e235.webp` のように名前が付く）。車内の形を変えたら焼き直し、`app/bake.js` の `cabin${sheet}.webp?v=` を上げる。N700S とグリーン車は、隣にある `-cabin.glb` を読んで焼く。
 
 ```powershell
 blender -b --factory-startup -P scripts/bake_cabin.py -- e233-nambu-6cars.glb app/textures
 blender -b --factory-startup -P scripts/bake_cabin.py -- e235-yokosuka.glb app/textures e235
 blender -b --factory-startup -P scripts/bake_cabin.py -- odakyu-4000.glb app/textures odakyu
 blender -b --factory-startup -P scripts/bake_cabin.py -- keikyu-1000.glb app/textures keikyu
+blender -b --factory-startup -P scripts/bake_cabin.py -- e233-green.glb app/textures green
+blender -b --factory-startup -P scripts/bake_cabin.py -- n700s.glb app/textures n700s
 ```
 
 - つり革の輪は `round_rings.py` で滑らかにしてある。直した車両に走らせても変わらない。
@@ -201,7 +215,7 @@ uv run --no-project --with numpy --with scipy --with pillow python scripts/pack_
 - 外側の街まで合わせると795区画あり、どちらも1時間以上かかる。末尾に `0/2` と `1/2` を付けると分担して焼き、途中で止めても続きから焼ける。`-3,4 -3,5` のように番号を書くと、その区画だけを焼く。
 - 一部の区画だけ焼いたときは、その `.webp` だけを `app/light/`（`app/near/`）へ写し、`tiles.json` は上書きしない。
 
-- 車両の外側を変えたら、その車両の `app/textures/train*.jpg` を作り直し、`app/bake.js` の `train${sheet}.jpg?v=` を上げる。側面・屋根・正面を1枚に収めてある。グリーン車の形（`green.bin`）は、`export_scooter.py` が書き出す。
+- 車両の外側を変えたら、その車両の `app/textures/train*.jpg` を作り直し、`app/bake.js` の `train${sheet}.jpg?v=` を上げる。側面・屋根・正面を1枚に収めてある。
 
 ```powershell
 blender -b --factory-startup -P scripts/bake_train.py -- e233-nambu-6cars.glb app/textures
@@ -209,7 +223,7 @@ blender -b --factory-startup -P scripts/bake_train.py -- e235-yokosuka.glb app/t
 blender -b --factory-startup -P scripts/bake_train.py -- odakyu-4000.glb app/textures odakyu
 blender -b --factory-startup -P scripts/bake_train.py -- keikyu-1000.glb app/textures keikyu
 blender -b --factory-startup -P scripts/bake_train.py -- n700s.glb app/textures n700s
-blender -b --factory-startup -P scripts/bake_train.py -- 書き出しのフォルダー/green.bin app/textures green
+blender -b --factory-startup -P scripts/bake_train.py -- e233-green.glb app/textures green
 ```
 
 ## 公開の手順
@@ -235,7 +249,7 @@ aws s3 sync app "$to/app" @common --exclude '*' --include '*.js' --include '*.mj
 aws s3 sync app "$to/app" @common --exclude '*' --include '*.css' --content-type 'text/css; charset=utf-8'
 aws s3 sync app "$to/app" @common --exclude '*.js' --exclude '*.mjs' --exclude '*.css'
 aws s3 sync . $to @common --exclude '*' --include 'favicon.svg' --include 'og-image.jpg' --include 'train-nambu-v0.2.2.mp3' --include 'train-yokosuka-v1.0.0.mp3'
-aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --include 'e235-yokosuka.glb' --include 'odakyu-4000.glb' --include 'keikyu-1000.glb' --include 'n700s.glb' --content-type 'model/gltf-binary'
+aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --include 'e235-yokosuka.glb' --include 'odakyu-4000.glb' --include 'keikyu-1000.glb' --include 'n700s.glb' --include 'e233-green.glb' --include 'e233-green-cabin.glb' --include 'n700s-cabin.glb' --content-type 'model/gltf-binary'
 aws s3 sync models "$to/models" @common --exclude '*' --include 'ningen-web.vrm' --content-type 'model/gltf-binary'
 
 aws s3 sync . $to @common --exclude '*' --include 'index.html' --content-type 'text/html; charset=utf-8'

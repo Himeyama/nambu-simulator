@@ -2,6 +2,7 @@
 // 壁の際・建物のすき間・屋上・高架の下の細かい陰影は scripts/bake_near.py で作り、近くだけに重ねる（NearShade）。
 // 街は、空の見える割合・照り返し・日なたを、2 m 間隔の点と高さごとの値で持ち、面のある場所と向きに合わせて読む。
 import * as THREE from "three";
+import { couple } from "./couplers.js?v=67";
 
 const TILE = 512, PIXELS = 256, SLOTS = 8; // 1区画の大きさ (m) と画素、縦横に持っておく区画の数
 const WINDOW = TILE * SLOTS, SIZE = PIXELS * SLOTS;
@@ -73,7 +74,7 @@ class NearShade {
     uniforms.townNear = { value: map };
     fetch(new URL(`near/tiles.json?v=${NEAR_VERSION}`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(`near/tiles.json: ${r.status}`); return r.json(); })
       .then((names) => { this.tiles = new Set(names); }).catch((error) => { console.error(error); }); // 読めなければ、細かい陰影なしで描く
-    this.worker = new Worker(new URL("near-worker.js?v=66", import.meta.url));
+    this.worker = new Worker(new URL("near-worker.js?v=67", import.meta.url));
     this.worker.onmessage = ({ data: { id: [name, slot], made, error } }) => {
       this.busy = false;
       if (error) console.error(error);
@@ -212,33 +213,35 @@ export class TownLight {
 
 // ---------- 車内 ----------
 // scripts/bake_cabin.py の cabin.webp。点と向きごとの、天井の灯りと、窓から入る空の明るさ
-const CABIN = { x: 32, y: 24, z: 208, low: [-1.5, 1.08, -9.8], size: [3, 2.16, 19.6] };
+const CABIN = { x: 32, y: 24, z: 208, low: [-1.5, 1.08, -9.8], size: [3, 2.16, 19.6], lamp: 3.1 }; // 横・縦・前後の点の数、点を並べる範囲、天井の灯りとみなす高さ (m)
+const CABINS = { "-green": { ...CABIN, y: 48, low: [-1.5, 0.2, -9.8], size: [3, 3.84, 19.6], lamp: 1.95 }, "-n700s": { ...CABIN, z: 256, low: [-1.7, 1.08, -12.5], size: [3.4, 2.4, 25], lamp: 3.05 } };
 const cabins = {}; // 絵の名前ごと。markCars の sheet
 const CABIN_LIGHT = (() => {
-  const { x, y, z, low, size } = CABIN, vec = (v) => `vec3(${v.map((n) => n.toFixed(3)).join(", ")})`;
   return `
         uniform mediump sampler3D cabin_;
+        uniform vec3 cabinLow_, cabinSize_, cabinSteps_;
         /** x = 天井の灯り、y = 窓からの空 */
         vec2 cabinFace_(vec3 at, float face, float kind) {
-          vec2 v = texture(cabin_, vec3(at.x, (face + clamp(at.y, ${(0.5 / y).toFixed(5)}, ${(1 - 0.5 / y).toFixed(5)})) / 6.0, (step(0.5, kind) + clamp(at.z, ${(0.5 / z).toFixed(5)}, ${(1 - 0.5 / z).toFixed(5)})) / 2.0)).rg;
+          vec2 v = texture(cabin_, vec3(at.x, (face + clamp(at.y, 0.5 / cabinSteps_.y, 1.0 - 0.5 / cabinSteps_.y)) / 6.0, (step(0.5, kind) + clamp(at.z, 0.5 / cabinSteps_.z, 1.0 - 0.5 / cabinSteps_.z)) / 2.0)).rg;
           return v * v;
         }
         vec2 cabinLight_(vec3 spot, vec3 way, float kind) {
-          vec3 n = normalize(way), part = n * n, at = (spot + n * 0.07 - ${vec(low)}) / ${vec(size)};
+          vec3 n = normalize(way), part = n * n, at = (spot + n * 0.07 - cabinLow_) / cabinSize_;
           return cabinFace_(at, n.x > 0.0 ? 0.0 : 1.0, kind) * part.x + cabinFace_(at, n.y > 0.0 ? 2.0 : 3.0, kind) * part.y + cabinFace_(at, n.z > 0.0 ? 4.0 : 5.0, kind) * part.z;
         }`;
 })();
 const CEILING = "vec3(1.0, 0.985, 0.95)"; // 車内灯の色
 function needCabin(sheet = "") {
   if (cabins[sheet]) return cabins[sheet];
-  const cabin = (cabins[sheet] = { value: null });
-  const { x, y, z } = CABIN, map = (cabin.value = new THREE.Data3DTexture(new Uint8Array(x * y * 6 * z * 2 * 2).fill(150), x, y * 6, z * 2));
+  const { x, y, z, low, size, lamp } = CABINS[sheet] ?? CABIN, cabin = { value: null };
+  cabins[sheet] = { cabin_: cabin, cabinLow_: { value: new THREE.Vector3(...low) }, cabinSize_: { value: new THREE.Vector3(...size) }, cabinSteps_: { value: new THREE.Vector3(x, y, z) }, lamp_: { value: lamp } };
+  const map = (cabin.value = new THREE.Data3DTexture(new Uint8Array(x * y * 6 * z * 2 * 2).fill(150), x, y * 6, z * 2));
   Object.assign(map, { format: THREE.RGFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true });
   loadCabin(cabin, sheet).catch((error) => { console.error(error); });
-  return cabin;
+  return cabins[sheet];
 }
 async function loadCabin(cabin, sheet) {
-  const { x: nx, y: ny, z: nz } = CABIN, data = await pixels(new URL(`textures/cabin${sheet}.webp?v=2`, import.meta.url)), list = cabin.value.image.data;
+  const { x: nx, y: ny, z: nz } = CABINS[sheet] ?? CABIN, data = await pixels(new URL(`textures/cabin${sheet}.webp?v=3`, import.meta.url)), list = cabin.value.image.data;
   // 向きごとの塊を縦（y）に、車両の種類を奥（z）に積む
   for (let car = 0; car < 2; car++) for (let face = 0; face < 6; face++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) for (let z = 0; z < nz; z++) {
     const row = ((face * ny + y) * nx + x) * nz * 4, to = (((car * nz + z) * ny * 6 + face * ny + y) * nx + x) * 2;
@@ -251,13 +254,13 @@ export function cabinLight(material) {
   const cabin = needCabin(material.userData.sheet);
   material.defines = { ...material.defines, INDOOR: "" }; // 外の陰は、車内には重ねない
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.cabin_ = cabin;
+    Object.assign(shader.uniforms, cabin);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 spot; varying vec3 vIn; varying vec3 vWay; varying float vKind;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvIn = spot.xyz; vWay = normal; vKind = spot.w;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
-        varying vec3 vIn; varying vec3 vWay; varying float vKind;${CABIN_LIGHT}`)
+        varying vec3 vIn; varying vec3 vWay; varying float vKind; uniform float lamp_;${CABIN_LIGHT}`)
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
         {
           vec2 lit_ = cabinLight_(vIn, vWay, vKind);
@@ -266,21 +269,22 @@ export function cabinLight(material) {
           reflectedLight.directDiffuse = reflectedLight.directSpecular = vec3(0.0); // 影を落とす箱が壁に近く、片側の壁だけに日が漏れるため、直射は入れない
           reflectedLight.indirectSpecular *= 0.25 + 0.5 * lit_.y;
           // 天井の2本の灯り
-          totalEmissiveRadiance += ${CEILING} * 1.7 * step(3.1, vIn.y) * step(vWay.y, -0.7) * step(0.9, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
+          totalEmissiveRadiance += ${CEILING} * 1.7 * step(lamp_, vIn.y) * step(vWay.y, -0.7) * step(0.9, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
         }`);
   };
   material.customProgramCacheKey = () => "cabin";
 }
 
 // ---------- 車両 ----------
-const BODY = new Set(["stainless", "band_yellow", "band_orange", "band_brown", "front_lower", "front_pillar", "underfloor", "equipment", "roof", "bogie", "wheel", "pantograph", "skirt", "front_red", "front_white", "front_blue", "front_frame", "front_hem", ...["white", "roof", "skirt", "under", "truck", "wheel", "bellows", "panto", "blue", "seam"].map((part) => `n700_${part}`)]);
+const BODY = new Set(["stainless", "band_yellow", "band_orange", "band_brown", "front_lower", "front_pillar", "underfloor", "equipment", "roof", "bogie", "wheel", "pantograph", "skirt", "front_red", "front_white", "front_blue", "front_frame", "front_hem", "green_skirt", "green_mark", ...["white", "roof", "skirt", "under", "truck", "wheel", "bellows", "panto", "blue", "seam"].map((part) => `n700_${part}`)]);
 const SPAN = { "-n700s": [30.72, 3.6] }; // 絵に写した前後の長さと、屋根の幅 (m)。scripts/bake_train.py とそろえる
 const TALL = 2688; // 絵の縦の画素
 const trains = {};
 
 /** 車両のどの部分かを、頂点ごとに覚えさせる。spot = 車両の座標での位置と、種類（0 = 運転台つき、1 = 中間車、2 = パンタグラフのある中間車。2 は、形が別になっている新幹線だけ）。stock は車両の寸法 (stock.js) で、どの絵を使うかを材質に書いておく。 */
-export function markCars(model, { sheet = "", bogie = 7, arm = bogie } = {}) {
-  const done = new Set();
+export function markCars(model, stock = {}) {
+  const { sheet = "", bogie = 7, arm = bogie } = stock, done = new Set();
+  couple(model, stock);
   model.traverse((o) => {
     if (!o.isMesh) return;
     o.material.userData.sheet = sheet;
@@ -288,8 +292,8 @@ export function markCars(model, { sheet = "", bogie = 7, arm = bogie } = {}) {
     done.add(o.geometry);
     const { position } = o.geometry.attributes, spot = new Float32Array(position.count * 4);
     let part = o;
-    while (part.parent && !/^Car\d/.test(part.name)) part = part.parent;
-    const type = /^Car[16]$/.test(part.name) ? 0 : sheet === "-n700s" && part.name === "Car2" ? 2 : 1, shift = /_Bogie/.test(part.name) ? -bogie : /_Pantograph/.test(part.name) ? -arm : 0; // 台車とパンタグラフは、どの車両でも同じ形を使う
+    while (part.parent && !/^Car\d(_Bogie.|_Pantograph)?$/.test(part.name)) part = part.parent; // 材質ごとの面には、Car1_2 のような名前が付く
+    const type = /^Car[16]$/.test(part.name) || (sheet === "-green" && part.name === "Car4") ? 0 : sheet === "-n700s" && part.name === "Car2" ? 2 : 1, shift = /_Bogie/.test(part.name) ? -bogie : /_Pantograph/.test(part.name) ? -arm : 0; // 台車とパンタグラフは、どの車両でも同じ形を使う
     for (let i = 0; i < position.count; i++) spot.set([position.getX(i), position.getY(i), position.getZ(i) + shift, type], i * 4);
     o.geometry.setAttribute("spot", new THREE.BufferAttribute(spot, 4));
   });
@@ -299,23 +303,23 @@ export function markCars(model, { sheet = "", bogie = 7, arm = bogie } = {}) {
 export const wears = (material) => BODY.has(material.name);
 /** 材質に、焼いた陰と汚れを重ねる。more は、さらに差し込む GLSL（light.js のステンレス）。 */
 export function wear(material, more = { vertex: "", begin: "", pars: "", rough: "", normal: "", shade: "" }) {
-  const { sheet = "" } = material.userData, grime = sheet === "-n700s" ? 0.16 : material.name === "stainless" || material.name === "green" ? 0.42 : 0.6, metal = material.name === "stainless", cabin = metal && needCabin(sheet);
+  const { sheet = "" } = material.userData, grime = sheet === "-n700s" ? 0.16 : material.name === "stainless" ? 0.42 : 0.6, metal = material.name === "stainless", cabin = metal && needCabin(sheet);
   if (!trains[sheet]) {
-    const map = new THREE.TextureLoader().load(new URL(`textures/train${sheet}.jpg?v=2`, import.meta.url).href);
+    const map = new THREE.TextureLoader().load(new URL(`textures/train${sheet}.jpg?v=3`, import.meta.url).href);
     map.flipY = false;
     map.anisotropy = 8;
     trains[sheet] = { map: { value: map }, span: { value: new THREE.Vector2(...(SPAN[sheet] ?? [20.48, 3.2])) } };
   }
   const train = trains[sheet];
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { train_: train.map, span_: train.span, grime_: { value: grime } });
-    if (metal) shader.uniforms.cabin_ = cabin;
+    Object.assign(shader.uniforms, { train_: train.map, span_: train.span, grime_: { value: grime }, ends_: { value: sheet === "-green" ? 1 : 0 } }); // ends_ = 運転台のない車両だけの絵
+    if (metal) Object.assign(shader.uniforms, cabin);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nattribute vec4 spot; varying vec4 vSpot; varying vec3 vFace;${more.vertex}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\nvSpot = spot; vFace = normal;${more.begin}`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
-        uniform sampler2D train_; uniform vec2 span_; uniform float grime_;
+        uniform sampler2D train_; uniform vec2 span_; uniform float grime_, ends_;
         varying vec4 vSpot; varying vec3 vFace;${more.pars}${metal ? CABIN_LIGHT : ""}
         /** 赤 = すき間の明るさ、緑 = 汚れ、青 = 磨きのむら */
         vec3 worn_() {
@@ -329,8 +333,8 @@ export function wear(material, more = { vertex: "", begin: "", pars: "", rough: 
           vec3 look = textureGrad(train_, vec2(vSpot.z / span_.x + 0.5, row_ / ${TALL.toFixed(1)}), vec2(dFdx(vSpot.z), across.x) * fine, vec2(dFdy(vSpot.z), across.y) * fine).rgb;
           if (n.y < -0.7) return vec3(0.35, 0.6, 0.5); // 裏側
           if (a.z < 0.75) return look;
-          vec3 face = vec3(0.9, 0.2, 0.5); // 車端の面は、焼いた絵に写っていない
-          if (n.z > 0.0 && vSpot.w < 0.5 && vSpot.z > 5.0) { // 運転台の正面。幅 3.6 m
+          vec3 face = vec3(mix(0.3, 0.82, smoothstep(0.75, 1.5, max(abs(vSpot.x), (vSpot.y - 2.2) * 0.95))), 0.35, 0.5); // 車端の面は、焼いた絵に写っていない。隣の車両との間で、奥ほど暗い
+          if (n.z > 0.0 && vSpot.w < 0.5 && vSpot.z > 5.0 && ends_ < 0.5) { // 運転台の正面。幅 3.6 m
             vec2 size = vec2(100.0 / 2048.0, -100.0 / ${TALL.toFixed(1)});
             face = textureGrad(train_, vec2(clamp(vSpot.x * 100.0 + 180.0, 1.0, 359.0) / 2048.0, (2048.0 + clamp(410.0 - vSpot.y * 100.0, 1.0, 409.0)) / ${TALL.toFixed(1)}), dFdx(vSpot.xy) * size, dFdy(vSpot.xy) * size).rgb;
           }

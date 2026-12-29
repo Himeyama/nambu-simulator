@@ -7,6 +7,9 @@
 公表値: 先頭車 27.35 m、中間車 25 m、幅 3.36 m、高さ 3.6 m（先頭車 3.5 m）、鼻の長さ 10.7 m、軸距 2.5 m、車輪の直径 0.86 m。
 写真（Commons の N700S J1 leaving Shinagawa (20230801164859) banner、N700S J39 leaving Shinagawa (20230802060836)、JRC N700S series J1）で測った値: 窓・扉・帯・運転台の窓・前照灯の位置。台車の中心の間隔 17.5 m は推定。
 会社の標章と車両の名前の文字は入れない。
+
+車内は n700s-cabin.glb に分けて書き、車両モデル一覧だけが読む。普通車の公表値（座席の幅 440・460 mm、間隔 1040 mm、先頭車 1023 mm、2+3 列、中間車 20 列・先頭車 13 列）と、
+写真（Commons の Series-N700S 743-27 Inside）の色・荷棚・灯り・壁の縁取りに合わせた。床と天井の高さは推定。どの中間車も普通車にしてある。
 """
 
 import sys
@@ -15,7 +18,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_e235 import OUT, Shape, linear, save  # noqa: E402
+from build_e235 import OUT, Shape, cut, letters, linear, save  # noqa: E402
+from coach import Flank, Room, around, bench, rounded as corners  # noqa: E402
 
 HALF, FRONT = 12.5, 14.85  # 中間車の長さの半分、先頭車の鼻の先の z
 EDGE = 0.95  # 白い車体と、灰色の裾の境目の高さ
@@ -25,7 +29,7 @@ GAUGE = 0.7175
 LOOKS = {  # 色、金属らしさ、粗さ
     "n700_white": ("#f1f2f0", 0, 0.22), "n700_roof": ("#d3cbc0", 0, 0.5), "n700_skirt": ("#8b8f92", 0.1, 0.42), "n700_blue": ("#17387f", 0, 0.25),
     "n700_seam": ("#8f9495", 0, 0.5), "n700_glass": ("#10181c", 0, 0.05), "n700_frame": ("#1b1f22", 0, 0.35), "n700_case": ("#b9c0c4", 0.2, 0.15),
-    "n700_bellows": ("#cfcabd", 0, 0.6), "n700_under": ("#26292b", 0, 0.8), "n700_truck": ("#55585a", 0.3, 0.6), "n700_wheel": ("#6d6f70", 0.7, 0.4), "n700_panto": ("#8c9294", 0.5, 0.45),
+    "n700_bellows": ("#c3beb1", 0, 0.62), "n700_rim": ("#9a9d9c", 0.4, 0.4), "n700_under": ("#26292b", 0, 0.8), "n700_truck": ("#55585a", 0.3, 0.6), "n700_wheel": ("#6d6f70", 0.7, 0.4), "n700_panto": ("#8c9294", 0.5, 0.45),
 }
 GLOWS = {"n700_head": ("#fff3da", 5.0), "n700_tail": ("#ff1c12", 2.5)}
 
@@ -172,7 +176,12 @@ def ends(shape, body, z, way):
     at = lambda k, d: np.column_stack([ring[:, 0] * k, 2 + (ring[:, 1] - 2) * k, np.full(len(ring), z + way * d)])  # noqa: E731
     middle = np.repeat([[0, 2.0, z]], len(ring), 0)
     shape.grid("n700_under", [middle, at(1, 0)], lambda p: np.array([0, 0, way]) + 0 * p)
-    shape.grid("n700_bellows", [at(0.985, 0), at(0.985, 0.25)], lambda p: p - np.array([0, 2, z]))
+    outward = lambda p: (p - np.array([0, 2, 0])) * (1, 1, 0)  # noqa: E731
+    shape.grid("n700_rim", [at(1.0, 0), at(1.0, 0.028)], outward)  # 幌を留める金属の枠
+    shape.grid("n700_rim", [at(1.0, 0.028), at(0.982, 0.034)], lambda p: outward(p) * 0.2 + np.array([0, 0, way]))
+    # ゆるくふくらんだ布の幌。まんなかの合わせ目は、内側へ落ち込む
+    shape.grid("n700_bellows", [at(k, d) for k, d in ((0.982, 0.034), (0.989, 0.075), (0.991, 0.12), (0.988, 0.17), (0.978, 0.212), (0.962, 0.236))], outward)
+    shape.grid("n700_under", [at(0.962, 0.236), at(0.93, 0.25)], outward)
 
 
 # ---------- 側面の部品 ----------
@@ -231,10 +240,43 @@ def door(shape, body, z, wide, window, high=3.05):
 BANDS = (1.72, 1.985), (1.555, 1.65)  # 太い帯と、その下の細い帯
 
 
+def skin(body, z=-5.0):
+    """客室の所の側面。hull の折れ目を結んだ線に合わせる。"""
+    turns = np.linspace(0, np.pi / 2, 21 if body.lead else 15)
+    size = body.size(np.array(z))
+    x = float(size[0]) * np.sin(turns) ** (2 / float(size[7]))
+    y = body.top(x, np.full(len(x), z))
+    low = np.linspace(0.95, float(size[4]), 5)[:-1]
+    ys, xs = np.concatenate([low, y[::-1]]), np.concatenate([body.side(low, np.full(4, z)), x[::-1]])
+    return Flank(lambda v: np.interp(v, ys, xs))
+
+
+SILL, HEAD, WINDOW = 1.99, 2.64, (2.31, 0.47, 0.56, 0.14)  # 窓の並ぶ所の下と上、窓の中心の高さ・幅・高さ・角の丸み
+
+
+def openings(shape, body, windows, first):
+    """客室の窓。外板に穴を開け、黒い縁と、少し奥のガラスをはめる。"""
+    z1, z0 = first + PITCH / 2, first - (windows - 0.5) * PITCH
+    part = shape.parts["n700_white"]
+    for axis, value in ((1, SILL), (1, HEAD), (2, z0), (2, z1)):
+        part = cut(part, axis, value)
+    p = part["POSITION"].mean(1)
+    gone = (p[:, 1] > SILL) & (p[:, 1] < HEAD) & (p[:, 2] > z0) & (p[:, 2] < z1) & (np.abs(p[:, 0]) > 1.2)
+    shape.parts["n700_white"] = {k: v[~gone] for k, v in part.items()}
+    flank, (y, wide, high, r) = skin(body), WINDOW
+    for k in range(windows):
+        z = first - k * PITCH
+        rim, hole = corners(z, y, wide + 0.036, high + 0.036, r + 0.018, 6), corners(z, y, wide, high, r, 6)
+        for s in (1, -1):
+            flank.ring(shape, "n700_white", s, around(rim, z - PITCH / 2, z + PITCH / 2, SILL, HEAD, 6), rim)
+            flank.ring(shape, "n700_frame", s, rim, hole, 0, 0.004)
+            flank.reveal(shape, "n700_frame", s, hole, 0.004, 0.018)
+            flank.fill(shape, "n700_pane", s, hole, 0.015)
+
+
 def flanks(shape, body, windows, first, doors, back):
     """窓・扉・帯。windows は窓の数、first はいちばん前の窓の z。"""
-    for k in range(windows):
-        pane(shape, body, first - k * PITCH, 2.31, 0.47, 0.56, 0.14)
+    openings(shape, body, windows, first)
     for z in doors:
         door(shape, body, z, 0.8, (0.36, 0.62, 0.12))
     for z in (first + 0.05, first - (windows - 1) * PITCH - 0.05):  # 行先表示器
@@ -390,6 +432,88 @@ def car(lead=False, lit=False, pantograph=False):
     return shape.parts
 
 
+FLOOR = 1.13
+SEAT = {
+    "seat": "#27488a", "speck": ["#264686", "#294b8d", "#244381", "#2b4e90"], "back": "#27488a", "weave": ["#264787", "#294a8c", "#254585"],
+    "cover": "#d6d7d3", "arm": "#8d9092", "panel": "#c2c4c3", "foot": "#55585a", "grip": "#c9ccca", "table": "#a2a5a6", "net": "#3a3d40",
+}
+
+
+def cabin(lead):
+    """普通車の客室。"""
+    shape, body = Shape(), Body(lead)
+    room, flank = Room(shape), skin(body)
+    z0, z1, windows, first = (-10.55, 4.3, 15, FRONT - 11.1) if lead else (-10.42, 10.42, 20, PITCH * 9.5)
+    deep = 0.09
+    side = lambda y: float(flank.curve(y)) - deep  # noqa: E731
+    wall, panel, shade = "#cdc8bc", "#dcd8cd", "#a9abac"
+    x = side(FLOOR)
+    room.quad("#75685b", (-x, FLOOR, z0), (-x, FLOOR, z1), (x, FLOOR, z1), (x, FLOOR, z0))
+    room.quad("#8f8171", (-0.06, FLOOR + 0.004, z0), (-0.06, FLOOR + 0.004, z1), (0.59, FLOOR + 0.004, z1), (0.59, FLOOR + 0.004, z0))  # 通路
+    room.profile("#8c8a84", [(side(FLOOR), FLOOR), (side(1.42), 1.42)], z0, z1)
+    room.profile(wall, [(side(1.42), 1.42), (side(1.72), 1.72)], z0, z1)
+    # 窓。角の丸い、縦に長い縁取りが、少しくぼむ
+    y, wide, high, r = WINDOW
+    edge = [z1, *[first - (k + 0.5) * PITCH for k in range(windows - 1)], z0]
+    for k in range(windows):
+        z = first - k * PITCH
+        hole, rim, frame = corners(z, y, wide + 0.02, high + 0.02, r, 6), corners(z, y, wide + 0.12, high + 0.12, r + 0.04, 6), corners(z, y + 0.0, 0.86, 1.08, 0.2, 6)
+        for s in (1, -1):
+            room.paint(wall, lambda t, n: flank.ring(t, n, s, around(frame, edge[k + 1], edge[k], 1.72, 2.88, 6), frame, deep, None, -1))  # noqa: B023
+            room.paint("#c4beb1", lambda t, n: flank.reveal(t, n, s, frame, deep, deep - 0.018))  # noqa: B023
+            room.paint(panel, lambda t, n: flank.ring(t, n, s, frame, rim, deep - 0.018, None, -1))  # noqa: B023
+            room.paint("#e0ddd4", lambda t, n: flank.ring(t, n, s, rim, hole, deep - 0.018, deep - 0.03, -1))  # noqa: B023
+            room.paint("#cfcbc0", lambda t, n: flank.reveal(t, n, s, hole, deep - 0.03, 0.02))  # noqa: B023
+        for s in (1, -1):  # 窓の間の、上着を掛ける金具
+            at = s * side(2.46)
+            room.rod("#b3b6b6", (at, 2.46, z + PITCH / 2 - 0.03), (at - s * 0.035, 2.43, z + PITCH / 2 - 0.0299), 0.009, 5)
+    # 荷棚から天井へ。荷棚の奥から、上の曲面を照らす2本の線の灯り
+    room.profile(shade, [(side(2.88), 2.88), (1.40, 2.815), (1.06, 2.855)], z0, z1)
+    room.profile("#d7d6d0", [(1.06, 2.855), (1.035, 2.88), (1.04, 2.91)], z0, z1)
+    room.profile("#7f8385", [(1.04, 2.91), (1.44, 2.90)], z0, z1)
+    room.profile(panel, [(1.44, 2.90), (1.42, 3.02), (1.32, 3.14), (1.06, 3.15)], z0, z1, True)
+    room.profile("#b6b8b7", [(1.06, 3.15), (1.0, 3.135)], z0, z1)
+    room.profile((1.0, 1.0, 1.0), [(1.0, 3.135), (0.93, 3.135)], z0, z1)
+    room.profile("#d3d1ca", [(0.93, 3.135), (0.915, 3.16)], z0, z1)
+    room.profile("#d3d1ca", [(0.915, 3.16), (0.75, 3.225), (0.55, 3.275), (0.3, 3.31), (0, 3.32)], z0, z1, True)
+    for i in range(round((z1 - z0) / 3)):  # 天井の吹き出し口と点検ぶたの継ぎ目
+        z = z0 + 1.5 + i * 3
+        room.box("#8d8f8e", (-0.35, 3.30, z - 0.006), (0.35, 3.312, z + 0.006))
+    # 座席。E 席の側が2人掛け
+    pitch, rows, ahead = (1.023, 13, 3.05) if lead else (1.04, 20, 9.72)
+    three, a = bench(SEAT, 3, 0.443, 0.045, 1.17, 1)
+    two, b = bench(SEAT, 2, 0.443, 0.045, 1.17, -1)
+    for i in range(rows):
+        room.stamp(three, -(1.575 - a / 2), FLOOR, ahead - i * pitch)
+        room.stamp(two, 1.575 - b / 2, FLOOR, ahead - i * pitch)
+    for i in range(rows):  # 荷棚の下の、座席の番号の札
+        for s in (1, -1):
+            c, d = sorted((s * 1.12, s * 1.3))
+            room.box("#e6e6e2", (c, 2.822, ahead - i * pitch - 0.12), (d, 2.84, ahead - i * pitch - 0.05))
+    # 客室の端。自動扉と、その上の画面、両側の額
+    door = 0.265
+    for z, way in ((z0, 1), (z1, -1)):
+        ys = np.linspace(FLOOR, 3.32, 14)
+        wide = lambda y: min(float(flank.curve(y)) - 0.05, np.interp(y, (3.1, 3.32), (1.5, 1.0)))  # noqa: E731
+        for s in (1, -1):
+            for y0, y1 in zip(ys, ys[1:]):
+                points = [(door + s * 0.4, y0), (s * wide(y0), y0), (s * wide(y1), y1), (door + s * 0.4, y1)]
+                room.quad("#d0ccc1", *[(px, py, z) for px, py in (points if s * way > 0 else points[::-1])])
+            room.box("#6d6156", *[tuple(f(v) for v in q) for f, q in ((lambda v: v, (min(s * 0.72, s * 1.5), FLOOR, z - 0.015)), (lambda v: v, (max(s * 0.72, s * 1.5), 1.95, z + 0.015)))])
+            room.box("#3f4448", (door + s * 0.4 - 0.02, FLOOR, z - 0.03), (door + s * 0.4 + 0.02, 2.98, z + 0.03))
+            c = 1.12 if s > 0 else -0.62  # 額
+            room.box("#5a5f63", (c - 0.2, 2.1, z - 0.02), (c + 0.2, 2.68, z + 0.02))
+            room.box("#e9e7df", (c - 0.18, 2.12, z - 0.023), (c + 0.18, 2.66, z + 0.023))
+            room.box("#5f8fb5" if s > 0 else "#c98a4b", (c - 0.15, 2.3, z - 0.025), (c + 0.15, 2.62, z + 0.025))
+        room.wall("#d0ccc1", door - 0.4, door + 0.4, 2.98, 3.32, z, way)
+        room.wall("#b9bab7", door - 0.4, door + 0.4, FLOOR, 2.98, z - way * 0.03, way)
+        room.box("#23282c", (door - 0.15, 1.62, min(z - way * 0.04, z - way * 0.022)), (door + 0.15, 2.78, max(z - way * 0.04, z - way * 0.022)))
+        room.box("#16191b", (door - 0.5, 3.0, min(z, z + way * 0.05)), (door + 0.5, 3.27, max(z, z + way * 0.05)))
+        points = [(door - way * 0.46, 3.02), (door + way * 0.46, 3.02), (door + way * 0.46, 3.25), (door - way * 0.46, 3.25)]
+        shape.quad("cabin_screen", *[(px, py, z + way * 0.053) for px, py in points], uv=[(0, 1), (1, 1), (1, 0), (0, 0)])
+    return shape.parts
+
+
 def main():
     cars = {"Car1": car(lead=True, lit=True), "Car2": car(pantograph=True), "Car3": car(), "Car6": car(lead=True)}
     looks = [{"name": name, "doubleSided": False, "pbrMetallicRoughness": {"baseColorFactor": linear(color), "metallicFactor": metal, "roughnessFactor": rough}} for name, (color, metal, rough) in LOOKS.items()]
@@ -400,7 +524,25 @@ def main():
         "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": "N700S", "children": [1, 2, 3, 4]}, *[{"name": name, "mesh": i} for i, name in enumerate(cars)]],
         "meshes": [{"name": name} for name in cars], "materials": looks,
     }
+    looks.append({"name": "n700_pane", "doubleSided": True, "alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorFactor": [0.01, 0.014, 0.016, 0.42], "metallicFactor": 0, "roughnessFactor": 0.05}})
     save(OUT, doc, list(cars.values()), [])
+    # 車内
+    middle, front_car = cabin(False), cabin(True)
+    rooms = {"Car1": front_car, "Car2": middle, "Car3": middle, "Car6": front_car}
+    for part in (middle, front_car):
+        for name in part:
+            if name != "cabin_screen":
+                part[name].pop("TEXCOORD_0", None)
+    path = OUT.with_name(f"{OUT.stem}-cabin.glb")
+    inner = {
+        **{k: doc[k] for k in ("asset", "scene", "scenes", "nodes")}, "meshes": [{"name": f"{name}_cabin"} for name in rooms], "samplers": [{}],
+        "materials": [
+            {"name": "interior", "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 0.75}},
+            {"name": "cabin_screen", "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 0, 1], "metallicFactor": 0, "roughnessFactor": 0.4}, "emissiveFactor": [1, 1, 1], "emissiveTexture": {"index": 0}},
+        ],
+    }
+    save(path, inner, list(rooms.values()), [letters([("つぎは", 52, 95, "#ffb63a"), ("新横浜", 108, 375, "#ffffff")], 576, 144, "#0b0d10")])
+    print(f"{path.name}: {path.stat().st_size / 1e6:.2f} MB, triangles", {k: sum(len(p["POSITION"]) for p in v.values()) for k, v in rooms.items()}, flush=True)
     print(f"{OUT.name}: {OUT.stat().st_size / 1e6:.2f} MB, triangles", {k: sum(len(p["POSITION"]) for p in v.values()) for k, v in cars.items()}, flush=True)
 
 

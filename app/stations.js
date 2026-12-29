@@ -1,18 +1,18 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=66";
-import { fujitsu, nakahara } from "./nakahara.js?v=66";
-import { drinks } from "./drinks.js?v=66";
-import { noborito } from "./noborito.js?v=66";
-import { shukugawara } from "./shukugawara.js?v=66";
-import { kawasaki } from "./plaza.js?v=66";
-import { kashimada, shitte, yako } from "./houses.js?v=66";
-import { frontage, groundHouse, hollow, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=66";
-import { nameBoard } from "./fixtures.js?v=66";
-import { BLOCK, EDGE } from "./blocks.js?v=66";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=66";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=66";
-import { inGate } from "./lines.js?v=66";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=67";
+import { fujitsu, nakahara } from "./nakahara.js?v=67";
+import { drinks } from "./drinks.js?v=67";
+import { noborito } from "./noborito.js?v=67";
+import { shukugawara } from "./shukugawara.js?v=67";
+import { kawasaki } from "./plaza.js?v=67";
+import { kashimada, shitte, yako } from "./houses.js?v=67";
+import { frontage, groundHouse, hollow, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=67";
+import { nameBoard } from "./fixtures.js?v=67";
+import { BLOCK, EDGE } from "./blocks.js?v=67";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=67";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=67";
+import { inGate } from "./lines.js?v=67";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;

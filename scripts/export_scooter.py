@@ -5,7 +5,6 @@
 
 形は app/scooter.js・app/crossings.js・app/lamps.js・app/gates.js・app/fixtures.js がブラウザーの中で作るので、部品の順と頂点の順を変えずに、そのまま受け取る。
 出力 scooter.bin・crossing.bin・signal.bin・gate.bin（扉）は、見出し (JSON) の長さ、見出し、部品ごとの頂点の位置 (float32) と三角形の番号 (uint32)。
-green.bin は、東海道線の2階建てのグリーン車で、scripts/bake_train.py で焼く。
 fixtures.json は、ホームドアの動かない部分と駅名標の見本で、焼く面と、さえぎる物に分けてある。
 """
 
@@ -24,7 +23,6 @@ import { signalGear } from "/app/lamps.js";
 import { gateSample, leaves } from "/app/gates.js";
 import { nameBoard, SHEETS } from "/app/fixtures.js";
 import { Builder } from "/app/scenery.js";
-import { greenCar } from "/app/greencar.js";
 /** 焼くのは、z が from から 0 までの面だけ。反対側は、絵の同じ所を使う。 */
 function sample(name, b, more, from, base) {
   const out = { name, base, shade: { position: [], uv: [] }, dim: { position: [], uv: [] }, block: more.flatMap((g) => Array.from(g.attributes.position.array)) };
@@ -54,7 +52,7 @@ text += " ".repeat((4 - (new TextEncoder().encode(text).length % 4)) % 4);
 const bytes = new TextEncoder().encode(text), sent = await fetch(name, { method: "POST", body: new Blob([new Uint32Array([bytes.length]), bytes, ...body]) });
 return sent.ok;
 }
-const done = [await send("/scooter.bin", scooter.parts), ...await Promise.all(Object.entries({ crossing: gear(), signal: signalGear(), gate: Object.values(leaves()).map(([solid]) => solid), green: [greenCar(4)] }).map(([name, list]) => send(`/${name}.bin`, list.map((geometry) => ({ mesh: new THREE.Mesh(geometry), wheel: 0 }))))), (await fetch("/fixtures.json", { method: "POST", body: JSON.stringify(fixtures) })).ok];
+const done = [await send("/scooter.bin", scooter.parts), ...await Promise.all(Object.entries({ crossing: gear(), signal: signalGear(), gate: Object.values(leaves()).map(([solid]) => solid) }).map(([name, list]) => send(`/${name}.bin`, list.map((geometry) => ({ mesh: new THREE.Mesh(geometry), wheel: 0 }))))), (await fetch("/fixtures.json", { method: "POST", body: JSON.stringify(fixtures) })).ok];
 document.title = done.every(Boolean) ? "書き出しました" : "失敗しました";
 document.body.append(document.title);
 </script>"""
@@ -75,7 +73,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        (OUT / {f"/{n}": n for n in ("scooter.bin", "crossing.bin", "signal.bin", "gate.bin", "green.bin", "fixtures.json")}[self.path]).write_bytes(self.rfile.read(int(self.headers["Content-Length"])))
+        (OUT / {f"/{n}": n for n in ("scooter.bin", "crossing.bin", "signal.bin", "gate.bin", "fixtures.json")}[self.path]).write_bytes(self.rfile.read(int(self.headers["Content-Length"])))
         self.send_response(204)
         self.end_headers()
 
