@@ -1,12 +1,12 @@
 // 矢向・鹿島田・尻手の駅舎と駅前。形と色は駅前と空からの写真に合わせ、寸法は写真の人や柱から見積もったもの。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。会社の標章は入れない。
 import * as THREE from "three";
-import { STEEL, bar, flight, glazing, lerp, logo, prism, rectangle, upright, write } from "./plaza.js?v=65";
-import { concourse } from "./entrances.js?v=65";
-import { drinks } from "./drinks.js?v=65";
-import { sellers } from "./sellers.js?v=65";
-import { mat } from "./shukugawara.js?v=65";
-import { wickets } from "./wickets.js?v=65";
+import { STEEL, bar, flight, glazing, lerp, logo, prism, rectangle, upright, write } from "./plaza.js?v=66";
+import { gateRoom } from "./entrances.js?v=66";
+import { drinks } from "./drinks.js?v=66";
+import { sellers } from "./sellers.js?v=66";
+import { mat } from "./shukugawara.js?v=66";
+import { wickets } from "./wickets.js?v=66";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08;
 const DARK = "#3c4a52";
@@ -134,9 +134,10 @@ export function* kashimada(b, sign, plate, onRoad) {
       for (const y of [8.2, 9.1, 10, 10.82]) box(x - s * 0.1, x + s * 0.04, y, y + 0.08, z0, z1, TRIM);
     }
   }
-  for (const [z, s] of [[Z0, -1], [Z1, 1]]) {
+  for (const [x0, x1, y0, y1] of [[-12, -3.9, 6.3, HIGH], [3.9, 12, 6.3, HIGH], [-3.9, 3.9, 6.3, DECK], [-3.9, 3.9, DECK + 3, HIGH]]) upright(b, [x0, Z1], [x1, Z1], y0, y1, [0, 1], WALL, "panel", [Math.round((x1 - x0) / 3), Math.max(1, Math.round((y1 - y0) / 3))]); // 改札の開口をあける
+  for (const [z, s] of [[Z0, -1]]) {
     upright(b, [-12, z], [12, z], 6.3, HIGH, [0, s], WALL, "panel", [8, 2]);
-    if (s < 0) for (const [x0, x1] of [[-3.6, 1.2]]) box(x0, x1, 8.4, 10.6, z - 0.03, z + 0.03, "#3d4a51");
+    for (const [x0, x1] of [[-3.6, 1.2]]) box(x0, x1, 8.4, 10.6, z - 0.03, z + 0.03, "#3d4a51");
   }
   prism(b, rectangle(-12, 12, Z0, Z1), HIGH - 0.5, HIGH - 0.4, ROOF, { walls: false, under: false });
   for (const [x0, x1, z0, z1] of [[-12.25, 12.25, Z0 - 0.25, Z0 + 0.15], [-12.25, 12.25, Z1 - 0.15, Z1 + 0.25], [-12.25, -11.85, Z0, Z1], [11.85, 12.25, Z0, Z1]]) box(x0, x1, HIGH - 0.55, HIGH + 0.12, z0, z1, TRIM);
@@ -163,8 +164,7 @@ export function* kashimada(b, sign, plate, onRoad) {
   rail([4.8, 77.6], [4.8, 125]);
   rail([8.8, 77.6], [8.8, 91]);
   for (let i = 3; i < 10; i++) rail(walk[i], walk[i + 1] ?? walk[0]);
-  // 改札口の見える面
-  sign(concourse(2.6), 7.8, 3, 0, DECK + 1.52, Z1 + 0.06, [0, 1]);
+  gateRoom(b, sign, { along: "z", face: Z1, out: 1, middle: 0, y: DECK, w: 7.8, h: 3, deep: 5.2 });
   for (const s of [-1, 1]) glazing(b, [s * 4.4, Z1 + 0.1], [s * 11.6, Z1 + 0.1], DECK, DECK + 3, 1.8);
   for (let z = 82; z < 125; z += 10.5) if (!onRoad(6.8, z)) column(b, 6.8, z, 0.62, GROUND, DECK - 0.85);
   if (!onRoad(11, 96)) column(b, 10.6, 96, 0.62, GROUND, DECK - 0.85);

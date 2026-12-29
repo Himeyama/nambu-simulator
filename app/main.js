@@ -1,53 +1,53 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=65";
-import { markCars, TownLight } from "./bake.js?v=65";
-import { Buffers } from "./buffers.js?v=65";
-import { Cars } from "./cars.js?v=65";
-import { Catenary } from "./catenary.js?v=65";
-import { beside, Clearance } from "./clear.js?v=65";
-import { Crossings } from "./crossings.js?v=65";
-import { Ramps } from "./ramps.js?v=65";
-import { clockText, Desk, START } from "./desk.js?v=65";
-import { Forest } from "./forest.js?v=65";
-import { Ground } from "./ground.js?v=65";
-import { Grass } from "./grass.js?v=65";
-import { Lines } from "./lines.js?v=65";
-import { doorways, Gates } from "./gates.js?v=65";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=65";
-import { Mascon } from "./mascon.js?v=65";
-import { Lots } from "./lots.js?v=65";
-import { Overpasses } from "./overpasses.js?v=65";
-import { People } from "./people.js?v=65";
-import { surfaces } from "./photos.js?v=65";
-import { Post } from "./post.js?v=65";
-import { loadFleet } from "./fleet.js?v=65";
-import { Props } from "./props.js?v=65";
-import { Rails } from "./rails.js?v=65";
-import { RoadSigns } from "./roadsigns.js?v=65";
-import { Roam } from "./roam.js?v=65";
-import { loadRoute } from "./route.js?v=65";
-import { Halts, READINGS as MORE, Ride } from "./rides.js?v=65";
-import { dispose, MATERIALS, Town } from "./scenery.js?v=65";
-import { Signals } from "./signals.js?v=65";
-import { Signs } from "./signs.js?v=65";
-import { CHANNELS, hasMelody, Sound } from "./sound.js?v=65";
-import { Site } from "./site.js?v=65";
-import { buildStation } from "./stations.js?v=65";
-import { JR } from "./stock.js?v=65";
-import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=65";
-import { Utility } from "./utility.js?v=65";
-import { Cabin, FLOOR } from "./cabin.js?v=65";
-import { DoorHeads } from "./doorheads.js?v=65";
-import { Gallery } from "./gallery.js?v=65";
-import { Minimap } from "./minimap.js?v=65";
-import { Walker } from "./walker.js?v=65";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=66";
+import { markCars, TownLight } from "./bake.js?v=66";
+import { Buffers } from "./buffers.js?v=66";
+import { Cars } from "./cars.js?v=66";
+import { Catenary } from "./catenary.js?v=66";
+import { beside, Clearance } from "./clear.js?v=66";
+import { Crossings } from "./crossings.js?v=66";
+import { Ramps } from "./ramps.js?v=66";
+import { clockText, Desk, START } from "./desk.js?v=66";
+import { Forest } from "./forest.js?v=66";
+import { Ground } from "./ground.js?v=66";
+import { Grass } from "./grass.js?v=66";
+import { Lines } from "./lines.js?v=66";
+import { doorways, Gates } from "./gates.js?v=66";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=66";
+import { Mascon } from "./mascon.js?v=66";
+import { Lots } from "./lots.js?v=66";
+import { Overpasses } from "./overpasses.js?v=66";
+import { People } from "./people.js?v=66";
+import { surfaces } from "./photos.js?v=66";
+import { Post } from "./post.js?v=66";
+import { loadFleet } from "./fleet.js?v=66";
+import { Props } from "./props.js?v=66";
+import { Rails } from "./rails.js?v=66";
+import { RoadSigns } from "./roadsigns.js?v=66";
+import { Roam } from "./roam.js?v=66";
+import { loadRoute } from "./route.js?v=66";
+import { Halts, READINGS as MORE, Ride } from "./rides.js?v=66";
+import { dispose, MATERIALS, Town } from "./scenery.js?v=66";
+import { Signals } from "./signals.js?v=66";
+import { Signs } from "./signs.js?v=66";
+import { CHANNELS, hasMelody, Sound } from "./sound.js?v=66";
+import { Site } from "./site.js?v=66";
+import { buildStation } from "./stations.js?v=66";
+import { JR, N700S } from "./stock.js?v=66";
+import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=66";
+import { Utility } from "./utility.js?v=66";
+import { Cabin, FLOOR } from "./cabin.js?v=66";
+import { DoorHeads } from "./doorheads.js?v=66";
+import { Gallery } from "./gallery.js?v=66";
+import { Minimap } from "./minimap.js?v=66";
+import { Walker } from "./walker.js?v=66";
 
-import { Water } from "./water.js?v=65";
-import { City } from "./city.js?v=65";
-import { Fences } from "./fences.js?v=65";
-import { Yards } from "./yards.js?v=65";
+import { Water } from "./water.js?v=66";
+import { City } from "./city.js?v=66";
+import { Fences } from "./fences.js?v=66";
+import { Yards } from "./yards.js?v=66";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -341,7 +341,7 @@ $("#spin").onclick = () => {
 
 /** 受け取った車両のモデルの材質を整える。 */
 function tune(train, stock = JR) {
-  markCars(train, stock.stretch);
+  markCars(train, stock);
   train.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = false; // 影は、見えない箱に任せる
@@ -408,7 +408,7 @@ async function fetchTrain(ride) {
 async function fetchExpress() {
   try {
     const { scene: train } = await new GLTFLoader().loadAsync("n700s.glb?v=1");
-    tune(train);
+    tune(train, N700S);
     light.adopt(...rails.dress(train, route, "n700s"));
     renderer.setRenderTarget(post.color);
     const ready = renderer.compileAsync(scene, camera);
@@ -504,6 +504,7 @@ function passGate() {
   const to = inside ? streetSpot(t) : platformSpot(t, ownTrack());
   if (!to) return say("駅前に出られる所が見つかりませんでした。ホームの階段を使ってください");
   putWalker(to);
+  entered = !inside;
   say(inside ? `${t.name}駅の改札を出ました` : `${t.name}駅のホームに入りました`);
 }
 /** 改札の口。歩いて入ったら、ボタンを押さなくても駅の外へ出る。外の、出る所の近くの点を返す。 */
@@ -538,11 +539,26 @@ function throughGate() {
   }
   return null;
 }
+/** 改札の奥のエレベーターの前に立ったら、ホームへ上がる。 */
+function takeLift() {
+  if (walker.ride || walker.riding || busy) return;
+  const { x, y, z } = walker.at;
+  for (const [key, { userData }] of town.platforms) {
+    if (!userData.lifts?.some((p) => Math.hypot(p.x - x, p.z - z) < 0.7 && Math.abs(p.y - y) < 1)) continue;
+    const { name } = userData.halt?.station ?? lines.stations[key], t = line.lines.stations.find((s) => s.name === name);
+    if (!t) return;
+    putWalker(platformSpot(t, ownTrack()));
+    return say(`${name}駅のホームに入りました`);
+  }
+}
+let entered = false; // ホームに立ったか。街から改札へ入る人を、外へ戻さないため
 function leaveByGate() {
   const out = throughGate();
-  if (!out) return;
+  if (!out && platformNow()) entered = true;
+  if (!out || !entered) return;
   const to = streetSpot(out.t, out);
   if (!to) return;
+  entered = false;
   putWalker({ ...to, yaw: Math.atan2(to.x - walker.at.x, to.z - walker.at.z) });
   say(`${out.t.name}駅の改札を出ました`);
 }
@@ -1485,6 +1501,7 @@ function frame(now) {
     world.updateMatrixWorld();
     walker.update(dt, now);
     leaveByGate();
+    takeLift();
     showMap();
     showDeeds();
     showGuide();

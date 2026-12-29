@@ -2,6 +2,8 @@
 
 使い方: blender -b --factory-startup -P scripts/bake_cabin.py -- e233-nambu-6cars.glb app/textures
 
+3つ目に e235・odakyu・keikyu を付けると、その車両の絵を cabin-e235.webp のような名前で書く。
+
 cabin.webp（灰色。値は明るさの平方根）。車両の座標（x = 横、y = 高さ、z = 前後）で BOX の中を NX × NY × NZ の点に分け、
 点ごとに +x -x +y -y +z -z を向いた面の明るさを持つ。横に4つ並ぶ列は、運転台つきの車両の灯り・窓の明るさ、中間車の灯り・窓の明るさ。
 列の中は、横が z、縦が x で、それを y、向きの順に積む。app/bake.js の cabinLight が読む。
@@ -15,6 +17,8 @@ import bpy
 import numpy as np
 
 MODEL, OUT = (Path(p).resolve() for p in sys.argv[sys.argv.index("--") + 1 :][:2])
+NAME = "-".join(["cabin", *sys.argv[sys.argv.index("--") + 3 :]])
+WALL, END, CAB = (1.32, 8.6, 6.95) if "keikyu" in NAME else (1.29 if "odakyu" in NAME else 1.38, 9.6, 7.45)  # 車内の横・車端・運転台との仕切りの位置 (m)
 NX, NY, NZ = 32, 24, 208
 LOW, HIGH = np.array([-1.5, 1.08, -9.8]), np.array([1.5, 3.24, 9.8])  # BOX
 SAMPLES = 1024
@@ -202,7 +206,7 @@ def main():
         dress([names["back"] if i == inner else names["clear"] for i in range(len(old))], names["back"])
         sky.inputs["Strength"].default_value = 0
         hidden = bake("DIFFUSE").mean(0) > 0.45
-        hidden |= (np.abs(gx) > 1.38) | (gy < 1.13) | (gy > 3.15) | (gz < -9.6) | (gz > (7.45 if name == "Car_Lead" else 9.6))
+        hidden |= (np.abs(gx) > WALL) | (gy < 1.13) | (gy > 3.15) | (gz < -END) | (gz > (CAB if name == "Car_Lead" else END))
         print(name, "hidden", round(float(hidden.mean()), 3), "lit", np.percentile(lit[:, ~hidden], [1, 50, 99]).round(3), "sky", np.percentile(seen[:, ~hidden], [1, 50, 99]).round(3), flush=True)
         good = np.broadcast_to(~hidden, lit.shape)
         for value in (lit, seen):
@@ -235,7 +239,7 @@ def main():
     done.colorspace_settings.name = "Non-Color"
     done.pixels.foreach_set(np.concatenate([np.repeat(sheet[::-1, :, None], 3, 2), np.ones((high, wide, 1))], 2).astype(np.float32).ravel())
     done.file_format = "WEBP"
-    done.save(filepath=str(OUT / "cabin.webp"), quality=92)
+    done.save(filepath=str(OUT / f"{NAME}.webp"), quality=92)
     print("saved", wide, high, flush=True)
 
 

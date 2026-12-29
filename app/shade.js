@@ -1,7 +1,7 @@
 // 自動車・スクーター・自動販売機に、焼いた暗さを重ねる。値は scripts/bake_vehicles.py で作る。
 import * as THREE from "three";
 
-const VERSION = 1; // textures/cars-shade.jpg・contact.jpg・vending-shade.jpg・crossing-shade.jpg・signal-foot.jpg と data/*-shade.bin を変えたら上げる
+const VERSION = 2; // textures/fixture-shade.jpg・fixture-dim.jpg・cars-shade.jpg・contact.jpg・vending-shade.jpg・crossing-shade.jpg・signal-foot.jpg と data/*-shade.bin を変えたら上げる
 export const baked = (name) => new URL(`${name}?v=${VERSION}`, import.meta.url).href;
 
 const GRID = [4, 3], ROOM = 1; // contact.jpg の升の数と、物の大きさに足した幅 (m)

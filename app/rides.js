@@ -1,14 +1,14 @@
-// 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田原線（登戸〜新百合ヶ丘）、京急線（京急川崎〜京急鶴見）。
+// 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田原線（登戸〜新百合ヶ丘）、京浜電鉄（京急川崎〜京急鶴見）。
 // 線路は scripts/build_rides.py・build_odakyu.py・build_keikyu.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
-import { Gates } from "./gates.js?v=65";
-import { keikyuSign } from "./keikyu.js?v=65";
-import { JR, KEIKYU } from "./stock.js?v=65";
-import { Crossings } from "./crossings.js?v=65";
-import { Lines } from "./lines.js?v=65";
-import { Route } from "./route.js?v=65";
-import { Builder, odakyuSign, pave } from "./scenery.js?v=65";
-import { Signals } from "./signals.js?v=65";
-import { Signs } from "./signs.js?v=65";
+import { Gates } from "./gates.js?v=66";
+import { keikyuSign, keikyuTrack } from "./keikyu.js?v=66";
+import { E235, JR, KEIKYU, ODAKYU } from "./stock.js?v=66";
+import { Crossings } from "./crossings.js?v=66";
+import { Lines } from "./lines.js?v=66";
+import { Route } from "./route.js?v=66";
+import { Builder, odakyuSign, pave } from "./scenery.js?v=66";
+import { Signals } from "./signals.js?v=66";
+import { Signs } from "./signs.js?v=66";
 
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], fence = (n) => ["within", "down", n]; // fence は、線路に面していない側の、下り線からの横位置
@@ -50,7 +50,7 @@ const SPECS = {
     ],
   },
   yokosuka: {
-    name: "横須賀線", model: "e235-yokosuka.glb?v=3", fleet: "e235", cars: 11, limit: 110, code: "横須", paths: { 1: 12, [-1]: 13 },
+    name: "横須賀線", model: "e235-yokosuka.glb?v=3", fleet: "e235", stock: E235, cars: 11, limit: 110, code: "横須", paths: { 1: 12, [-1]: 13 },
     kind: "普通", bound: { 1: "千葉", [-1]: "逗子" }, bands: ["#1f4e9c", "#efe3bd", "#1f4e9c"],
     motors: [2, 3, 6, 7, 9, 10], pantographs: [3, 7, 10],
     look: {
@@ -77,7 +77,7 @@ const SPECS = {
     ],
   },
   odakyu: {
-    name: "小田原線", model: "odakyu-4000.glb?v=2", fleet: "odakyu", cars: 10, limit: 100, code: "小田", paths: { 1: 0, [-1]: 1 },
+    name: "小田原線", model: "odakyu-4000.glb?v=2", fleet: "odakyu", stock: ODAKYU, cars: 10, limit: 100, code: "小田", paths: { 1: 0, [-1]: 1 },
     kind: "各停", bound: { 1: "本厚木", [-1]: "新宿" }, bands: ["#2f66b8", "#2f66b8", "#2f66b8"],
     motors: [2, 3, 6, 7, 8, 9], pantographs: [3, 7, 9],
     look: {
@@ -153,12 +153,13 @@ const SPECS = {
     ],
   },
   keikyu: {
-    name: "京急線", model: "keikyu-1000.glb?v=1", fleet: "keikyu", stock: KEIKYU, cars: 6, limit: 110, code: "京急", paths: { 1: 21, [-1]: 20 },
+    name: "京浜電鉄", model: "keikyu-1000.glb?v=1", fleet: "keikyu", stock: KEIKYU, cars: 6, limit: 110, code: "京浜電", paths: { 1: 21, [-1]: 20 },
     kind: "普通", bound: { 1: "浦賀", [-1]: "品川" }, bands: ["#efe6d2", "#b5102a", "#b5102a"],
     motors: [1, 2, 5, 6], pantographs: [2, 5],
     look: {
-      name: "京急線", roman: "Keikyū Main Line", color: "#00a0c8", band: "#00a0c8", mark: "KK", sign: { draw: keikyuSign, width: 3, frame: "#c9cdcf" },
-      ways: { 1: ["横浜・横須賀・三崎口方面", "for Yokohama, Yokosuka & Misakiguchi"], [-1]: ["品川・羽田空港方面", "for Shinagawa & Haneda Airport"] }, ends: ["六郷土手", "花月総持寺"],
+      name: "京浜電鉄", roman: "Keihin Electric Railway", color: "#00a0c8", band: "#00a0c8", mark: "KK", sign: { draw: keikyuSign, number: keikyuTrack, width: 3.3, frame: "#17181c" },
+      // [行き先, 英語, 別の路線名, 中国語, 韓国語]
+      ways: { 1: ["横浜・三浦海岸方面", "for Yokohama, Miurakaigan", null, "横滨・三浦海岸方向", "요코하마・미우라카이간 방면"], [-1]: ["品川・羽田空港方面", "for Shinagawa, Haneda Airport", null, "品川・羽田机场方向", "시나가와・하네다공항 방면"] }, ends: ["六郷土手", "花月総持寺"],
       names: {
         六郷土手: ["19", "ろくごうどて", "Rokugōdote", "六乡土手", "로쿠고도테"], 京急川崎: ["20", "けいきゅうかわさき", "Keikyū Kawasaki", "京急川崎", "게이큐 가와사키"],
         八丁畷: ["27", "はっちょうなわて", "Hatchōnawate", "八丁畷", "핫초나와테"], 鶴見市場: ["28", "つるみいちば", "Tsurumi-ichiba", "鹤见市场", "쓰루미이치바"],
@@ -172,6 +173,7 @@ const SPECS = {
           { from: -112, to: 111, left: side(0, -G, 1), right: up(G), number: ["4", "5"], roofs: [[-106, 105, "wing"]], stairs: [[-44, -30, -1], [24, 10, -1]] },
           { from: -112, to: 111, left: down(-G), right: side(1, G, -1), number: ["6", "7"], roofs: [[-106, 105, "wing"]], stairs: [[-44, -30, -1], [24, 10, -1]] },
         ],
+        under: { s: [-27, 7], wall: "#c9ccca", faces: [-1], canopy: true, rise: 0.22 }, // 反対側は大師線の線路
       }],
       ["八丁畷", 3653, {
         open: "left", down: 0, doors: null, crowd: 26,
@@ -196,6 +198,7 @@ const SPECS = {
           { from: -110, to: 59, left: 9, right: up(G), number: ["1"], roofs: [[-104, 54, "slope"]], stairs: [[-52, -38, -1], [18, 4, -1]] },
           { from: -73, to: 92, left: down(-G), right: side(2, G, -1), number: ["2", "3"], roofs: [[-68, 86, "wing"]], stairs: [[-40, -26, -1], [30, 16, -1]] },
         ],
+        under: { s: [-24, 2], wall: "#cfcdc6", faces: [1, -1], canopy: true },
       }],
     ],
   },

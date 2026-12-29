@@ -45,7 +45,9 @@ uv run --no-project --with numpy --with scipy --with pillow --with shapely --wit
 blender -b --factory-startup -P scripts/build_odakyu_train.py -- e233-nambu-6cars.glb odakyu-4000.glb
 ```
 
-## 京急線
+## 京浜電鉄（京急線）
+
+画面に出す会社と路線の名前は「京浜電鉄」とし、京急のロゴは入れない。駅名（京急川崎・京急鶴見）は実際のまま残す。駅名標・番線案内・入口の白い看板の絵は `app/keikyu.js`、入口のガラスのひさしは `app/entrances.js` の `canopy`。
 
 京急川崎〜京急鶴見の線路は、`build_keikyu.py` が、小田原線まで入れた `lines.json`（`git show 1f362d9:app/data/lines.json`）と OpenStreetMap から作る。取り方は、スクリプトの先頭にある。線路と周りの街の重なりは、`app/city.js` が開いたときに避けるので、`build_city.py` は走らせなくてよい。
 
@@ -59,7 +61,7 @@ uv run --no-project --with numpy python -I -X utf8 scripts/build_keikyu.py 元�
 blender -b --factory-startup -P scripts/build_keikyu_train.py -- e233-nambu-6cars.glb keikyu-1000.glb
 ```
 
-車両の長さ・台車・扉・座席の位置は、路線ごとに `app/stock.js` に書く（ほかの路線は、どれも 20 m・4扉）。駅名標は `app/keikyu.js`。発車メロディーは鳴らさない。
+車両の長さ・台車・扉・座席の位置は、路線ごとに `app/stock.js` に書く（ほかの路線は、どれも 20 m・4扉）。陰影の絵の名前 `sheet` も、車両ごとにここへ書く。発車メロディーは鳴らさない。
 
 ## 東海道新幹線
 
@@ -97,13 +99,13 @@ blender -b --factory-startup -P scripts/slim_cars.py -- 元のGLBのフォルダ
 uv run --no-project --with numpy --with scipy --with pillow python -I -X utf8 scripts/pack_cars.py 軽くした車のフォルダー app
 ```
 
-### 自動車・スクーター・自動販売機・踏切の陰影
+### 自動車・スクーター・自動販売機・踏切・ホームドア・駅名標の陰影
 
-すき間と足元の暗さは `bake_vehicles.py` で計算し、信号機は `signal-foot.jpg`（柱の足元）と `signal-shade.bin`、ほかは `app/textures/` の `cars-shade.jpg`・`vending-shade.jpg`・`contact.jpg`（地面に落ちる陰り）・`crossing-shade.jpg`（踏切の溝と、警報機の足元）と、`app/data/` の `scooter-shade.bin`・`crossing-shade.bin` に焼いてある。画面に重ねるのは `app/shade.js`。`app/data/cars.bin`、スクーターの形、踏切の警報機と遮断機の形（`app/crossings.js` の `gear`）、信号機の形（`app/lamps.js` の `signalGear`）、自動販売機の正面の絵の配置のどれかを変えたら焼き直し、`app/shade.js` の `VERSION` を上げる。自動販売機の凹凸は、スクリプトの `relief` に、絵と同じ画素の位置で書いてある。
+すき間と足元の暗さは `bake_vehicles.py` で計算し、信号機は `signal-foot.jpg`（柱の足元）と `signal-shade.bin`、ほかは `app/textures/` の `cars-shade.jpg`・`vending-shade.jpg`・`contact.jpg`（地面に落ちる陰り）・`crossing-shade.jpg`（踏切の溝と、警報機の足元）と、`app/data/` の `scooter-shade.bin`・`crossing-shade.bin` に焼いてある。画面に重ねるのは `app/shade.js`。`app/data/cars.bin`、スクーターの形、踏切の警報機と遮断機の形（`app/crossings.js` の `gear`）、信号機の形（`app/lamps.js` の `signalGear`）、自動販売機の正面の絵の配置のどれかを変えたら焼き直し、`app/shade.js` の `VERSION` を上げる。ホームドアと駅名標は `fixture-shade.jpg`（面の陰り）・`fixture-dim.jpg`（床・天井・板の際に重ねる陰り）・`gate-shade.bin`（扉）に焼いてあり、絵の升は `app/fixtures.js` の `SHEETS` にある。`app/gates.js` か駅名標の断面を変えたら、`fixture` を付けて焼き直す。自動販売機の凹凸は、スクリプトの `relief` に、絵と同じ画素の位置で書いてある。
 
 ```powershell
 python scripts/export_scooter.py 書き出しのフォルダー  # http://localhost:8771/ を開き、「書き出しました」と出たら Ctrl+C で止める
-blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app  # 末尾に crossing か signal を付けると、踏切か信号機だけを焼く
+blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app  # 末尾に crossing・signal・fixture を付けると、踏切・信号機・ホームドアと駅名標だけを焼く
 ```
 
 ## 踏切の坂
@@ -150,16 +152,19 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 - 駅名標は、原則として上から吊るす（`app/stations.js` の `plates`）。38 m おきを目安に近くの天井の下へ寄せ、天井がどこにも無い所だけホームに立てる。ほかのファイルで作る床の下に吊るすときは、駅のデータの `floors` に下面の高さを書く。
 - 小田原線の駅名標と番線の数字は `app/numerals.js` と `app/stations.js`。時計・券売機・自販機・ホームドア・スクーターには、会社の標章を入れない。
 - 券売機は `app/sellers.js`、自動販売機は `app/drinks.js`。
-- 改札機は `app/wickets.js`。各駅は、並べる場所を渡すだけにする。
+- 改札機は `app/wickets.js`。各駅は、並べる場所を渡すだけにする。改札は絵で済ませず、必ず立体にする（手本は宿河原駅）。建物の入口の奥は `app/entrances.js` の `gateRoom` が床・壁・改札機ごと作り、建物の側は `hollow` で開口をあける。奥のエレベーターの前まで歩くと、ホームへ上がる（`app/main.js` の `takeLift`）。
 - 道路標識は `app/roadsigns.js`。絵と板の輪郭は `app/sign-shapes.js` にあり、手元のサーバーで `/scripts/trace_signs.html` を開いて、標準図（Wikimedia Commons）から測り直せる。立てる場所は道路のデータから決めていて、実際の標識の位置ではない。
 
 ## 車内
 
-- ドアの上の画面（南武線・京浜東北線・横須賀線・京急線）は `app/doorheads.js`。左右とも駅の案内で、片方が日本語のとき、もう片方は英語にする。京急線だけは写真のとおり、左が日本語・右が英語で入れ替わらず、路線図が左から右へ続く（絵は `app/keikyu.js`）。
-- 車内の明かりは `bake_cabin.py` で計算し、`app/textures/cabin.webp` に焼いてある。全路線で同じものを使う。車内の形を変えたら焼き直し、`app/bake.js` の `cabin.webp?v=` を上げる。
+- ドアの上の画面（南武線・京浜東北線・横須賀線・京浜電鉄）は `app/doorheads.js`。左右とも駅の案内で、片方が日本語のとき、もう片方は英語にする。京浜電鉄だけは写真のとおり、左が日本語・右が英語で入れ替わらず、路線図が左から右へ続く（絵は `app/keikyu.js`）。
+- 車内の明かりは `bake_cabin.py` で計算し、車両ごとに `app/textures/` へ焼いてある（E233系は `cabin.webp`、ほかは `cabin-e235.webp` のように名前が付く）。車内の形を変えたら焼き直し、`app/bake.js` の `cabin${sheet}.webp?v=` を上げる。N700S とグリーン車には車内が無い。
 
 ```powershell
 blender -b --factory-startup -P scripts/bake_cabin.py -- e233-nambu-6cars.glb app/textures
+blender -b --factory-startup -P scripts/bake_cabin.py -- e235-yokosuka.glb app/textures e235
+blender -b --factory-startup -P scripts/bake_cabin.py -- odakyu-4000.glb app/textures odakyu
+blender -b --factory-startup -P scripts/bake_cabin.py -- keikyu-1000.glb app/textures keikyu
 ```
 
 - つり革の輪は `round_rings.py` で滑らかにしてある。直した車両に走らせても変わらない。
@@ -196,10 +201,15 @@ uv run --no-project --with numpy --with scipy --with pillow python scripts/pack_
 - 外側の街まで合わせると795区画あり、どちらも1時間以上かかる。末尾に `0/2` と `1/2` を付けると分担して焼き、途中で止めても続きから焼ける。`-3,4 -3,5` のように番号を書くと、その区画だけを焼く。
 - 一部の区画だけ焼いたときは、その `.webp` だけを `app/light/`（`app/near/`）へ写し、`tiles.json` は上書きしない。
 
-- 車両を変えたら、`app/textures/train.jpg` を作り直す。
+- 車両の外側を変えたら、その車両の `app/textures/train*.jpg` を作り直し、`app/bake.js` の `train${sheet}.jpg?v=` を上げる。側面・屋根・正面を1枚に収めてある。グリーン車の形（`green.bin`）は、`export_scooter.py` が書き出す。
 
 ```powershell
 blender -b --factory-startup -P scripts/bake_train.py -- e233-nambu-6cars.glb app/textures
+blender -b --factory-startup -P scripts/bake_train.py -- e235-yokosuka.glb app/textures e235
+blender -b --factory-startup -P scripts/bake_train.py -- odakyu-4000.glb app/textures odakyu
+blender -b --factory-startup -P scripts/bake_train.py -- keikyu-1000.glb app/textures keikyu
+blender -b --factory-startup -P scripts/bake_train.py -- n700s.glb app/textures n700s
+blender -b --factory-startup -P scripts/bake_train.py -- 書き出しのフォルダー/green.bin app/textures green
 ```
 
 ## 公開の手順
@@ -211,7 +221,7 @@ blender -b --factory-startup -P scripts/bake_train.py -- e233-nambu-6cars.glb ap
 配信元の Cloudflare は、js・css・データを長くキャッシュする。`no-cache` を付けても効かないので、URL の `?v=` を変えて新しいファイルを読ませる。
 
 - js か css を1つでも変えたら、`app/*.js` のすべての import と `index.html` の `?v=` を、同じ新しい番号にそろえる。
-- `app/data/` を変えたら `app/route.js` の、`app/data/city/` を変えたら `app/city.js` の、`app/logos/` を変えたら `app/plaza.js` の、`app/textures/` を変えたら `app/surface.js`（`train.jpg` と `cabin.webp` は `app/bake.js`）の、`app/light/` を変えたら `app/bake.js` の、`models/` を変えたら `app/avatar.js` の `?v=` を、直下の `.glb` を変えたら `app/main.js`・`app/rides.js` の `?v=` を上げる。`models/ningen-web.vrm` は、元の `models/ningen.vrm` から `scripts/slim_avatar.py` で作る。
+- `app/data/` を変えたら `app/route.js` の、`app/data/city/` を変えたら `app/city.js` の、`app/logos/` を変えたら `app/plaza.js` の、`app/textures/` を変えたら `app/surface.js`（`train*.jpg` と `cabin*.webp` は `app/bake.js`、`fixture-*.jpg` は `app/shade.js`）の、`app/light/` を変えたら `app/bake.js` の、`models/` を変えたら `app/avatar.js` の `?v=` を、直下の `.glb` を変えたら `app/main.js`・`app/rides.js` の `?v=` を上げる。`models/ningen-web.vrm` は、元の `models/ningen.vrm` から `scripts/slim_avatar.py` で作る。
 
 ### 2. S3 へ上げる
 

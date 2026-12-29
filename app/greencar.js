@@ -96,7 +96,7 @@ function paint() {
 
 export function greenMaterial() {
   const [map, gloss] = paint();
-  return Object.assign(new THREE.MeshStandardMaterial({ map, roughnessMap: gloss, metalnessMap: gloss, roughness: 1, metalness: 1 }), { name: "green" });
+  return Object.assign(new THREE.MeshStandardMaterial({ map, roughnessMap: gloss, metalnessMap: gloss, roughness: 1, metalness: 1 }), { name: "green", userData: { sheet: "-green" } });
 }
 
 /** 車体の形。number は号車の数字。大きな窓の側が +z を向く。 */
@@ -154,5 +154,6 @@ export function greenCar(number) {
   for (let x = -0.9; x <= 0.91; x += 0.3) box(x, 3.93 + (0.9 - Math.abs(x)) * 0.05, 0, 0.05, 0.05, DECK * 2, "cooler"); // 屋根の補強の筋
   const shape = new THREE.BufferGeometry();
   for (const [name, list, n] of [["position", position, 3], ["normal", normal, 3], ["uv", uv, 2]]) shape.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
+  shape.setAttribute("spot", new THREE.Float32BufferAttribute(Array.from({ length: position.length / 3 }, (_, i) => [...position.slice(i * 3, i * 3 + 3), 0]).flat(), 4)); // 焼いた陰影を引く位置 (bake.js)
   return shape;
 }

@@ -1,54 +1,89 @@
 // 駅の入口。地上の駅舎の開口と改札、橋上駅舎や高架駅の出入口、駅名の看板。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。形は駅前から見た姿をもとにし、寸法は推定。
 import * as THREE from "three";
-import { STEEL, flight } from "./plaza.js?v=65";
-import { wickets } from "./wickets.js?v=65";
-import { WIDTH, sellers } from "./sellers.js?v=65";
-import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=65";
+import { STEEL, flight } from "./plaza.js?v=66";
+import { wickets } from "./wickets.js?v=66";
+import { gateWidth } from "./lines.js?v=66";
+import { WIDTH, sellers } from "./sellers.js?v=66";
+import { keikyuFront } from "./keikyu.js?v=66";
+import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=66";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08, CEIL = GROUND + 3.1;
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', GLASS = "#4c5d67", LIGHT = "#f3f1ea";
 
-const nameSign = (name, wide) => panel(Math.round(160 * wide), 160, (g, w, h) => {
+const nameSign = (name, wide, high = 160) => panel(Math.round(high * wide), high, (g, w, h) => {
+  if (keikyuFront(g, w, h, name)) return;
   g.fillStyle = "#f7f8f5"; g.fillRect(0, 0, w, h);
   g.fillStyle = "#f0c400"; g.fillRect(0, h - 14, w, 14); // 南武線の色の帯
   write(g, `${name}駅`, w / 2, 74, `bold 96px ${GOTHIC}`, "#1f2524", "center", w - 40);
 });
 
-/** 入口の奥に見える、明るいコンコースの絵。改札機が並ぶ。 */
-export const concourse = (ratio) => panel(Math.round(384 * ratio), 384, (g, w, h) => {
-  const x0 = w * 0.16, x1 = w * 0.84, y0 = h * 0.24, y1 = h * 0.72;
-  const quad = (fill, ...p) => { g.fillStyle = fill; g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); };
-  quad("#d9d8d0", [0, 0], [w, 0], [x1, y0], [x0, y0]);
-  quad("#85847e", [0, h], [w, h], [x1, y1], [x0, y1]);
-  quad("#b9b5a9", [0, 0], [x0, y0], [x0, y1], [0, h]);
-  quad("#b9b5a9", [w, 0], [x1, y0], [x1, y1], [w, h]);
-  g.fillStyle = "#cbc7ba"; g.fillRect(x0, y0, x1 - x0, y1 - y0);
-  for (const t of [0.3, 0.7]) quad("#fffdf0", [w * (t - 0.03), 0], [w * (t + 0.03), 0], [x0 + (x1 - x0) * (t + 0.015), y0], [x0 + (x1 - x0) * (t - 0.015), y0]);
-  quad("#d9ab1e", [w * 0.485, h], [w * 0.515, h], [w * 0.505, y1], [w * 0.495, y1]);
-  g.fillStyle = "#2c3032"; g.fillRect(w * 0.3, y0 + 8, w * 0.4, 38);
-  write(g, "改札口　Ticket gates", w / 2, y0 + 28, `bold 24px ${GOTHIC}`, "#fff", "center", w * 0.38);
-  const n = Math.max(3, Math.round(ratio * 2.4));
-  for (let i = 0; i <= n; i++) {
-    const x = w * 0.27 + (w * 0.46 * i) / n;
-    g.fillStyle = "#a9adae"; g.fillRect(x - 9, y1 - 46, 18, 60);
-    g.fillStyle = "#26282b"; g.fillRect(x - 7, y1 - 42, 14, 56);
-    g.fillStyle = "#2147e8"; g.fillRect(x - 5, y1 - 41, 10, 5);
-    g.fillStyle = "#e2c43a"; g.fillRect(x - 5, y1 - 33, 10, 4);
-    g.fillStyle = i % 3 === 1 ? "#e0321f" : "#7fe02a"; g.fillRect(x - 4, y1 - 23, 8, 8);
-    if (i < n) { g.fillStyle = "#1f9a55"; g.fillRect(x + 9, y1 - 26, 5, 15); }
-  }
-  for (const x of [x0 + 6, x1 - 44]) { g.fillStyle = "#2f8a57"; g.fillRect(x, y0 + 50, 38, 80); g.fillStyle = "#cfe1e8"; g.fillRect(x + 6, y0 + 60, 26, 30); }
+const notice = (text, wide, high) => panel(Math.round(150 * (wide / high)), 150, (g, w, h) => {
+  g.fillStyle = "#f4f5f3"; g.fillRect(0, 0, w, h);
+  write(g, text, w / 2, h / 2 + 4, `bold 78px ${GOTHIC}`, "#26302c", "center", w - 50);
 });
 
-/** 壁に付ける入口。x は壁の面、out は表の向き（＋1 か −1）、y は床。両脇の柱と庇、前に敷く点字ブロックも作る。 */
-export function portal(b, hang, { x, z, out, y = GROUND, w, h, depth = 1.8, trim = "#d9dcda" }) {
-  hang(concourse(w / h), w, h, x + out * 0.05, y + h / 2 + 0.02, z, [out, 0]);
+/**
+ * 改札の部屋。建物の開口の奥に、床・壁・天井・明かり・改札機を立体で作る。宿河原駅の改札口に合わせてある。
+ * 通る向きは along（"x" か "z"）で、face が開口の面、out がその表の向き、middle が開口の中心。y は床、w と h は開口の幅と高さ、deep は奥行き。bays は改札機の列の数。
+ */
+export function gateRoom(b, hang, { along = "x", face, out, middle, y, w, h, deep, wall = "#e4e1d6", bays = 1 }) {
+  const turn = along === "x", spot = (t, s) => (turn ? [face - out * t, middle + s] : [middle + s, face - out * t]), facing = turn ? [out, 0] : [0, out];
+  /** 開口から奥へ t0〜t1、床から y0〜y1、横 s0〜s1 の箱。 */
+  const box = (t0, t1, y0, y1, s0, s1, tint, kind) => { const [x, z] = spot((t0 + t1) / 2, (s0 + s1) / 2), t = t1 - t0, s = s1 - s0; b.box(x, y + y0, z, turn ? t : s, y1 - y0, turn ? s : t, tint, kind); };
+  const floor = (t0, t1, s0, s1, high, kind, size) => { const [x0, z0] = spot(t0, s0), [x1, z1] = spot(t1, s1); mat(b, Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), y + high, kind, size); };
+  const put = (skin, wide, high, t, up, s) => { const [x, z] = spot(t, s); hang(skin, wide, high, x, y + up, z, facing); };
+  const half = w / 2, start = Math.max(0.5, Math.min(1.5, (deep - 1.6) * 0.42)), pitch = w / bays;
+  floor(0, deep, -half, half, 0.012, "pavers", 2.4);
+  box(0, deep, h - 0.06, h, -half, half, LIGHT);
+  for (const s of [-1, 1]) box(0, deep, 0, h, s > 0 ? half - 0.06 : -half, s > 0 ? half : -half + 0.06, wall);
+  box(deep - 0.08, deep, 0, h, -half, half, wall);
+  box(deep - 0.1, deep - 0.08, 0, 0.12, -half, half, "#8b8a84"); // 幅木
+  for (let i = 0; i < bays; i++) {
+    const s = (i + 0.5 - bays / 2) * pitch, s0 = s - pitch / 2 + (i ? 0.1 : 0.08), s1 = s + pitch / 2 - (i < bays - 1 ? 0.1 : 0.08);
+    wickets(b, { along, from: spot(start, 0)[turn ? 0 : 1], dir: -out, across: [middle + s0, middle + s1], y: y + 0.012, guide: middle + s, lanes: 8 });
+    floor(0, start - 0.3, s - 0.15, s + 0.15, 0.02, turn ? "guideX" : "guideZ", 0.3);
+    floor(start - 0.3, start, s - 0.15, s + 0.15, 0.022, "tactile", 0.3);
+    if (deep - start - 1.6 > 0.7) floor(start + 1.6, deep - 0.4, s - 0.15, s + 0.15, 0.02, turn ? "guideX" : "guideZ", 0.3);
+    for (const t of [start * 0.5, start + 2.2]) if (t < deep - 0.3) box(t - 0.07, t + 0.07, h - 0.13, h - 0.06, s0 + 0.5, s1 - 0.5, "#ffffff", "tube");
+    // 改札機の上の案内板
+    const wide = Math.min(3.6, pitch - 0.6), high = wide * 0.139, top = h - 0.12;
+    box(start + 0.2, start + 0.28, top - high, top, s - wide / 2, s + wide / 2, "#d5d8d7");
+    put(notice("改札口　Ticket gates", wide, high), wide, high, start + 0.19, top - high / 2, s);
+    // 奥の壁。ホームへ上がるエレベーターと案内
+    const lift = s - pitch * 0.22, back = deep - 0.08;
+    box(back - 0.05, back, 0, 2.25, lift - 0.62, lift + 0.62, "#8f9598");
+    for (const q of [-1, 1]) box(back - 0.07, back - 0.05, 0.02, 2.12, lift + (q < 0 ? -0.5 : 0.006), lift + (q < 0 ? -0.006 : 0.5), "#c3c7c9", "brushed");
+    { const [x, z] = spot(back - 0.6, lift); (b.lifts ??= []).push([x, y, z]); } // 歩いて前に立つと、ホームへ上がる
+    if (h > 2.75) put(notice("ホーム　Platforms", 2, 0.28), 2, 0.28, back - 0.03, 2.47, s);
+    for (const q of [0.12, 0.32]) { box(back - 0.03, back, 0.85, 2.05, s + pitch * q - 0.44, s + pitch * q + 0.44, "#7f8688"); box(back - 0.035, back - 0.03, 0.89, 2.01, s + pitch * q - 0.4, s + pitch * q + 0.4, q < 0.2 ? "#d9e4e8" : "#efe3c4"); } // 掲示板
+  }
+}
+
+/** x0〜x1・z0〜z1・y0〜y1 の箱に、[o0, o1]・高さ h の開口をあける。holes は [表の向き, 奥行き]。 */
+export function hollow(b, [x0, x1], [z0, z1], [y0, y1], [o0, o1], h, holes, tint, kind, bay) {
+  const put = (xa, xb, za, zb, ya, yb) => { // 線路のカーブに沿わせるため、長いものは分ける
+    if (xb - xa < 0.01 || zb - za < 0.01 || yb - ya < 0.01) return;
+    const n = Math.max(1, Math.round((zb - za) / 5)), l = (zb - za) / n;
+    for (let i = 0; i < n; i++) b.box((xa + xb) / 2, ya, za + (i + 0.5) * l, xb - xa, yb - ya, l, tint, kind, bay);
+  };
+  const deep = (out) => holes.find(([side]) => side === out)?.[1] ?? 0;
+  put(x0, x1, z0, o0, y0, y1);
+  put(x0, x1, o1, z1, y0, y1);
+  put(x0, x1, o0, o1, h, y1);
+  put(x0 + deep(-1), x1 - deep(1), o0, o1, y0, h);
+}
+
+/** 壁の開口と、その奥の改札。x は壁の面、out は表の向き（＋1 か −1）、y は床。rise は、周りの地面が駅の足元より高い分。両脇の柱と庇、前に敷く点字ブロックも作る。壁の側は hollow であけておく。 */
+export function portal(b, hang, { x, z, out, y = GROUND, w, h, deep, depth = 1.8, trim = "#d9dcda", wall, rise = 0 }) {
+  const lift = y > GROUND ? 0 : 0.06 + rise;
+  gateRoom(b, hang, { face: x, out, middle: z, y: y + lift, w, h: h - lift, deep, wall });
+  if (lift) b.box(x - (out * deep) / 2, y, z, deep, lift, w, "#b5b4ae");
   for (const s of [-1, 1]) b.box(x + out * 0.18, y, z + s * (w / 2 + 0.15), 0.36, h, 0.3, trim);
   b.box(x + (out * depth) / 2, y + h, z, depth, 0.22, w + 1.2, trim);
   b.box(x + (out * depth) / 2, y + h - 0.04, z, depth - 0.2, 0.04, w + 0.8, LIGHT);
   if (y > GROUND) return;
-  mat(b, Math.min(x, x + out * depth), Math.max(x, x + out * depth), z - 0.15, z + 0.15, y + 0.06, "guideX", 0.3);
+  mat(b, Math.min(x, x + out * depth), Math.max(x, x + out * depth), z - 0.15, z + 0.15, y + lift, "guideX", 0.3);
 }
 
 /** 外壁の駅名。 */
@@ -126,16 +161,16 @@ export function groundHouse(b, hang, name, h) {
     mat(b, at(D - inner / 2) - 0.15, at(D - inner / 2) + 0.15, line - 1.9, line - 1, FLOOR + 0.014, "tactile", 0.3);
     sell = [D - 0.15, o0 + 0.4, line - 1.2];
   } else {
-    const line = h.way === "wall" ? D : D - 3.6, m = (g0 + g1) / 2;
-    if (h.way === "wall") portal(b, hang, { x: at(D - 0.2), z: m, out, y: FLOOR, w: g1 - g0, h: 2.5, depth: 0.5 });
+    const line = D - 3.6, m = (g0 + g1) / 2;
+    if (h.way === "wall") gateRoom(b, hang, { face: at(line - 1), out, middle: m, y: FLOOR, w: g1 - g0, h: CEIL - FLOOR - 0.03, deep: 4.45, wall });
     else {
       wickets(b, { along: "x", from: at(line - 1.4), dir: -out, across: [g0, g1], y: FLOOR, guide: m });
       if (h.way !== "flat") flight(b, [at(D - 3.1), m], [at(D - 0.1), m], g1 - g0 - 0.2, FLOOR, TOP);
     }
     // 改札の脇の壁
-    const back = h.way === "wall" ? D - 0.15 : line;
+    const back = line;
     for (const [z0, z1] of [[o0, g0], [g1, o1]]) if (z1 - z0 > 0.1) box(back, D, GROUND, CEIL, z0, z1, wall);
-    if (h.way === "wall") box(back, D, GROUND, CEIL, g0, g1, wall);
+    if (h.way === "wall") box(D - 0.15, D, GROUND, CEIL, g0, g1, wall);
     mat(b, Math.min(at(-deep), at(line - 1.3)), Math.max(at(-deep), at(line - 1.3)), m - 0.15, m + 0.15, FLOOR + 0.012, "guideX", 0.3);
     if (g0 - o0 < o1 - g1) sell = [back, g1 + 0.3, o1 - 0.4];
     else sell = [back, o0 + 0.4, g0 - 0.3];
@@ -157,28 +192,46 @@ export function groundHouse(b, hang, name, h) {
 /** 地上へ降りる棟。1階に入口、片側の角にガラスの階段室がある。 */
 export function stairBlock(b, hang, name, { x0, x1, z, len, height, wall, open }) {
   const out = Math.sign(x0 + x1), face = out > 0 ? x1 : x0, cx = (x0 + x1) / 2, w = x1 - x0, pane = Math.min(3.6, len * 0.35);
-  b.box(cx, GROUND, z - pane / 2, w, height, len - pane, wall);
+  const m = z - pane / 2, half = (len - pane) / 2, wide = Math.min(5.4, half * 2 - 1), deep = Math.min(5, w - 0.2);
+  if (open) hollow(b, [x0, x1], [m - half, m + half], [GROUND, GROUND + height], [m - wide / 2, m + wide / 2], GROUND + 2.8, [[out, deep]], wall);
+  else b.box(cx, GROUND, m, w, height, half * 2, wall);
   b.box(cx, GROUND, z + (len - pane) / 2, w - 0.2, height, pane, "#ffffff", "glass", [1.8, 2.4]);
   if (!open) return;
-  portal(b, hang, { x: face, z: z - pane / 2, out, w: Math.min(5.4, len - pane - 1), h: 2.8 });
+  portal(b, hang, { x: face, z: m, out, w: wide, h: 2.8, deep });
 }
 
-/** 高架下の改札口。両側に入口と駅名がある。low は橋げたの下面の高さ。 */
-export function underpass(b, hang, name, { left, right, z0, z1, low, wall }) {
-  const z = (z0 + z1) / 2;
-  b.box((left + right) / 2, GROUND, z, left - right, low - GROUND, z1 - z0, wall);
+/** 入口の前に張り出した、柱で支えるガラスのひさしと、その上に立つ駅名の看板。京急川崎駅の写真に合わせてある。 */
+function canopy(b, hang, name, x, z, out, w) {
+  const deep = 3.4, y = GROUND + 3.45, m = x + (out * deep) / 2, far = x + out * deep, pipe = "#c3c8ca", half = w / 2 + 0.9;
+  for (const s of [-1, 1]) b.tube([x + out * (deep - 0.7), GROUND, z + s * (half - 0.9)], [x + out * (deep - 0.7), y, z + s * (half - 0.9)], 0.2, "#d3d6d6", 14);
+  b.box(x + out * (deep - 0.7), y - 0.22, z, 0.2, 0.22, half * 2, pipe); // 柱の上の梁
+  for (let i = 0, n = Math.round(half); i <= n; i++) b.box(m, y, z - half + (half * 2 * i) / n, deep, 0.13, 0.07, pipe);
+  b.box(m, y + 0.13, z, deep + 0.3, 0.03, half * 2 + 0.3, "#ffffff", "jade");
+  for (const [at, r] of [[far, 0.06], [x + out * 0.1, 0.05]]) b.tube([at, y + 0.2, z - half - 0.15], [at, y + 0.2, z + half + 0.15], r, pipe);
+  const wide = Math.min(6.6, half * 2 - 0.6), high = wide / 4.76, foot = y + 0.42, face = far - out * 0.5; // 看板
+  b.box(face, foot, z, 0.14, high, wide, "#2b2d33");
+  hang(nameSign(name, wide / high, 288), wide, high, face + out * 0.1, foot + high / 2, z, [out, 0]);
+  for (const t of [-0.42, -0.14, 0.14, 0.42]) { b.box(face, y + 0.13, z + wide * t, 0.09, 0.32, 0.09, pipe); b.tube([face - out * 1.1, y + 0.16, z + wide * t], [face - out * 0.08, foot + high * 0.6, z + wide * t], 0.035, pipe, 6); }
+}
+
+/** 高架下の改札口。faces の側（左が 1、右が -1）に入口と駅名がある。low は橋げたの下面の高さ。 */
+export function underpass(b, hang, name, { left, right, z0, z1, low, wall, faces = [1, -1], canopy: roofed = false, rise }) {
+  const z = (z0 + z1) / 2, w = gateWidth([z0, z1]), deep = Math.min(5.4, (left - right) / faces.length - 0.2);
+  hollow(b, [right, left], [z0, z1], [GROUND, low], [z - w / 2, z + w / 2], GROUND + 3, faces.map((out) => [out, deep]), wall);
   for (const [x, out] of [[left, 1], [right, -1]]) {
-    portal(b, hang, { x, z, out, w: Math.min(10, z1 - z0 - 4), h: 3, depth: 0.9 });
-    nameplate(hang, name, x, low - 1.1, z, out);
+    if (!faces.includes(out)) continue;
+    portal(b, hang, { x, z, out, w, h: 3, deep, depth: 0.9, rise });
+    if (roofed) canopy(b, hang, name, x, z, out, w);
+    else nameplate(hang, name, x, low - 1.1, z, out);
     for (const s of [-1, 1]) b.box(x + out * 0.03, GROUND + 1, z + s * ((z1 - z0) / 2 - 1), 0.06, 1.5, 1.1, "#e8e2d0"); // 掲示板
   }
 }
 
 /** 地上から屋根まで続く駅ビルの正面。中央に広い入口、その上に張り出したバルコニーと窓。 */
 export function frontage(b, hang, name, { x, inner, z0, z1, top, wall }) {
-  const z = (z0 + z1) / 2, len = z1 - z0, w = 10.6;
-  b.box((x + inner) / 2, GROUND, z, x - inner, top - GROUND, len, wall);
-  portal(b, hang, { x, z, out: 1, w, h: 5, depth: 2.6, trim: "#8f9899" });
+  const z = (z0 + z1) / 2, len = z1 - z0, w = 10.6, deep = Math.min(6, x - inner - 0.2);
+  hollow(b, [inner, x], [z0, z1], [GROUND, top], [z - w / 2, z + w / 2], GROUND + 5, [[1, deep]], wall);
+  portal(b, hang, { x, z, out: 1, w, h: 5, deep, depth: 2.6, trim: "#8f9899" });
   b.box(x + 1.1, GROUND + 5.7, z, 2.2, 3.4, w + 0.6, "#c6cccc"); // バルコニー
   b.box(x + 0.04, GROUND + 9.3, z, 0.08, 3, w, GLASS);
   for (let i = 0; i <= 6; i++) b.box(x + 0.08, GROUND + 9.3, z - w / 2 + (w * i) / 6, 0.12, 3, 0.12, "#cfd5d4");

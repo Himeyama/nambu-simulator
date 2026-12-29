@@ -3,26 +3,26 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { markCars } from "./bake.js?v=65";
-import { LAYERS, LIVERIES, split, WHEELS } from "./e233.js?v=65";
-import { doorways } from "./gates.js?v=65";
-import { greenCar, greenMaterial } from "./greencar.js?v=65";
-import { SUN, tuneTrain } from "./light.js?v=65";
-import { JR, KEIKYU } from "./stock.js?v=65";
-import { Post } from "./post.js?v=65";
-import { destination, endLamps, hidden, shadowBox } from "./trains.js?v=65";
+import { markCars } from "./bake.js?v=66";
+import { LAYERS, LIVERIES, split, WHEELS } from "./e233.js?v=66";
+import { doorways } from "./gates.js?v=66";
+import { greenCar, greenMaterial } from "./greencar.js?v=66";
+import { SUN, tuneTrain } from "./light.js?v=66";
+import { E235, JR, KEIKYU, N700S, ODAKYU } from "./stock.js?v=66";
+import { Post } from "./post.js?v=66";
+import { destination, endLamps, hidden, shadowBox } from "./trains.js?v=66";
 
 const E233 = "e233-nambu-6cars.glb?v=2";
 const BANDS = ["band_yellow", "band_orange", "band_brown", "band_top"];
-/** cars は両数、long は1両の長さ (m)、pans はモデルのパンタグラフ付きの車両を使う位置、greens は2階建てのグリーン車の位置。stock は、20 m・4扉でない車両の寸法 (stock.js)、cabin は、車内も作ってあるか。 */
+/** cars は両数、long は1両の長さ (m)、pans はモデルのパンタグラフ付きの車両を使う位置、greens は2階建てのグリーン車の位置。stock は、E233系でない車両の寸法と、陰影の絵 (stock.js)、cabin は、車内も作ってあるか。 */
 const TRAINS = [
   { id: "nambu", name: "E233系 8000番台", line: "南武線", color: "#ffd400", url: E233, cars: 6, note: "6両編成・片側4扉・1両の長さ 約20 m", cabin: true },
   { id: "keihin", name: "E233系 1000番台", line: "京浜東北線", color: "#00a7e3", url: E233, cars: 10, bands: LIVERIES.sky.bands, board: ["各停", "大船"], note: "10両編成・片側4扉・1両の長さ 約20 m", cabin: true },
-  { id: "yokosuka", name: "E235系 1000番台", line: "横須賀線", color: "#1f5aa8", url: "e235-yokosuka.glb?v=3", cars: 11, board: ["普通", "千葉"], note: "11両編成・片側4扉・1両の長さ 約20 m", cabin: true },
+  { id: "yokosuka", name: "E235系 1000番台", line: "横須賀線", color: "#1f5aa8", url: "e235-yokosuka.glb?v=3", stock: E235, cars: 11, board: ["普通", "千葉"], note: "11両編成・片側4扉・1両の長さ 約20 m", cabin: true },
   { id: "tokaido", name: "E233系 3000番台", line: "東海道線", color: "#f0862b", url: E233, cars: 10, bands: LIVERIES.citrus.bands, board: ["普通", "熱海"], greens: [3, 4], note: "10両編成・4号車と5号車は2階建てのグリーン車", cabin: true },
-  { id: "odakyu", name: "4000形", line: "小田原線", color: "#2b86dc", url: "odakyu-4000.glb?v=2", cars: 10, board: ["各停", "新宿"], note: "10両編成・片側4扉・1両の長さ 約20 m", cabin: true },
-  { id: "keikyu", name: "1000形 1600番台", line: "京急線", color: "#c8142b", url: "keikyu-1000.glb?v=1", cars: 6, stock: KEIKYU, long: KEIKYU.long, board: ["普通", "浦賀"], note: "6両編成・片側3扉・1両の長さ 約18 m", cabin: true },
-  { id: "n700s", name: "N700S", line: "東海道新幹線", color: "#1d4f9c", url: "n700s.glb?v=1", cars: 16, long: 25, pans: LIVERIES.express.pans, note: "16両編成・1両の長さ 約25 m（先頭車 約27 m）" },
+  { id: "odakyu", name: "4000形", line: "小田原線", color: "#2b86dc", url: "odakyu-4000.glb?v=2", stock: ODAKYU, cars: 10, board: ["各停", "新宿"], note: "10両編成・片側4扉・1両の長さ 約20 m", cabin: true },
+  { id: "keikyu", name: "1000形 1600番台", line: "京浜電鉄", color: "#c8142b", url: "keikyu-1000.glb?v=1", cars: 6, stock: KEIKYU, long: KEIKYU.long, board: ["普通", "浦賀"], note: "6両編成・片側3扉・1両の長さ 約18 m", cabin: true },
+  { id: "n700s", name: "N700S", line: "東海道新幹線", color: "#1d4f9c", url: "n700s.glb?v=1", stock: N700S, cars: 16, long: 25, pans: LIVERIES.express.pans, note: "16両編成・1両の長さ 約25 m（先頭車 約27 m）" },
 ];
 const GROUND = "#8f979b", AIR = "#b7c4cc";
 const EYE = 2.62; // 車内を見るときの目の高さ (m)。レールの上から
@@ -122,7 +122,7 @@ export class Gallery {
     if (this.shown) this.shown.root.visible = false;
     this.shown = null;
     try {
-      if (!this.files.has(train.url)) this.files.set(train.url, new GLTFLoader().loadAsync(train.url).then(({ scene }) => { markCars(scene, train.stock?.stretch); scene.updateMatrixWorld(true); return scene; }));
+      if (!this.files.has(train.url)) this.files.set(train.url, new GLTFLoader().loadAsync(train.url).then(({ scene }) => { markCars(scene, train.stock); scene.updateMatrixWorld(true); return scene; }));
       const model = await this.files.get(train.url);
       if (!this.built.has(train)) this.built.set(train, this.#build(train, model));
     } catch (error) {
@@ -222,7 +222,7 @@ export class Gallery {
     const { cars, long = 20 } = train, middle = car === null ? 0 : ((cars - 1) / 2 - car) * long;
     shown.nodes.forEach((node, i) => (node.visible = car === null || i === car));
     const span = (car === null ? cars * long : long) + 14;
-    for (const [i, rail] of this.rails.entries()) { rail.position.x = (i ? -1 : 1) * (train.stock?.gauge ?? (train.pans ? KEIKYU : JR).gauge); rail.scale.z = span; rail.position.z = middle; }
+    for (const [i, rail] of this.rails.entries()) { rail.position.x = (i ? -1 : 1) * (train.stock ?? JR).gauge; rail.scale.z = span; rail.position.z = middle; }
     const n = Math.min(720, Math.floor(span / 0.6)), m = new THREE.Matrix4();
     for (let i = 0; i < n; i++) this.sleepers.setMatrixAt(i, m.makeTranslation(0, -0.255, middle + (i - (n - 1) / 2) * 0.6));
     this.sleepers.count = n;

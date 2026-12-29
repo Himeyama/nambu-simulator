@@ -1,16 +1,18 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=65";
-import { fujitsu, nakahara } from "./nakahara.js?v=65";
-import { drinks } from "./drinks.js?v=65";
-import { noborito } from "./noborito.js?v=65";
-import { shukugawara } from "./shukugawara.js?v=65";
-import { kawasaki } from "./plaza.js?v=65";
-import { kashimada, shitte, yako } from "./houses.js?v=65";
-import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=65";
-import { BLOCK, EDGE } from "./blocks.js?v=65";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=65";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=65";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=66";
+import { fujitsu, nakahara } from "./nakahara.js?v=66";
+import { drinks } from "./drinks.js?v=66";
+import { noborito } from "./noborito.js?v=66";
+import { shukugawara } from "./shukugawara.js?v=66";
+import { kawasaki } from "./plaza.js?v=66";
+import { kashimada, shitte, yako } from "./houses.js?v=66";
+import { frontage, groundHouse, hollow, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=66";
+import { nameBoard } from "./fixtures.js?v=66";
+import { BLOCK, EDGE } from "./blocks.js?v=66";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=66";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=66";
+import { inGate } from "./lines.js?v=66";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -190,6 +192,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     }
     signs.push(mesh);
   };
+  const { draw, width: long, frame } = look?.sign ?? { draw: stationSign, width: SIGN.width, frame: "#2c3032" }; // 駅名標の絵・幅・枠の色
   const own = (material) => (materials.push(material), material);
   const covers = [...(station.halls ?? []), ...(station.bridges ?? [])];
   const under = (z, pad = 0) => covers.some((h) => z > h.s[0] - pad && z < h.s[1] + pad);
@@ -242,7 +245,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       b.ribbon(-1.7, 1.12, p.from, p.to, (z) => l(z) + 0.2, (z) => r(z) - 0.2, "#b3b5b3", { under: true });
       for (let z = p.from + 6; z < p.to; z += 15) {
         const x = (l(z) + r(z)) / 2, s = middle + z, at = route.at(s), angle = route.angle(s);
-        if (!land.hasRoad(at.x + Math.cos(angle) * x, at.z - Math.sin(angle) * x)) ground.box(x, GROUND, z, 1.2, at.deck - 1.7 - GROUND, 1.2, "#aaaba6");
+        if (!inGate(station, z) && !land.hasRoad(at.x + Math.cos(angle) * x, at.z - Math.sin(angle) * x)) ground.box(x, GROUND, z, 1.2, at.deck - 1.7 - GROUND, 1.2, "#aaaba6");
       }
     }
     // 端の柵
@@ -266,17 +269,17 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     const eaves = (shape) => ["left", "right"].map((side) => (shape === "slope" ? (isTrack(p[side]) ? hi + 0.1 : lo) : hi));
     /** m を中心とする 5 m に屋根が無いか。駅舎の下と、階段が突き抜ける所は空いている。 */
     const gap = (m) => under(m, -1) || stairs.some(([a, c, way = 1]) => way > 0 && m > Math.min(a, c) - 1 && m < Math.max(a, c) + 1 && Math.abs(m - a) > Math.abs(c - a) * 0.12);
-    /** 看板を吊るせる天井の高さ。屋根か、駅舎・跨線橋の床の下面。無ければ null。 */
-    const ceiling = (x, z) => {
+    /** 看板を吊るせる天井の高さ。屋根か、駅舎・跨線橋の床の下面。無ければ null。below なら、屋根の板の下の面。 */
+    const ceiling = (x, z, below = false) => {
       let best = null;
-      const found = (y) => { best = best === null ? y : Math.min(best, y); };
+      const found = (y, thick = 0) => { const at = below ? y - thick - 0.008 : y; best = best === null ? at : Math.min(best, at); };
       for (const [from, to, shape] of p.roofs) {
         if (z < from + 0.1 || z > to - 0.1) continue;
         const start = from + Math.floor((z - from) / 5) * 5;
         if (gap((start + Math.min(to, start + 5)) / 2)) continue;
         const [a, c] = [outL(z), outR(z)], [yL, yR] = eaves(shape), m = spine(z);
         if (x > a || x < c) continue;
-        found(shape !== "wing" ? yR + ((yL - yR) * (x - c)) / (a - c) : x > m ? lo + ((yL - lo) * (x - m)) / (a - m) : lo + ((yR - lo) * (m - x)) / (m - c));
+        found(shape !== "wing" ? yR + ((yL - yR) * (x - c)) / (a - c) : x > m ? lo + ((yL - lo) * (x - m)) / (a - m) : lo + ((yR - lo) * (m - x)) / (m - c), shape === "flat" ? 0.22 : 0.1);
       }
       for (const h of covers) if (!h.elsewhere && z > h.s[0] + 0.1 && z < h.s[1] - 0.1 && x > h.d[0] + 0.1 && x < h.d[1] - 0.1) found(h.y?.[0] ?? 6.4);
       for (const [from, to, y] of station.floors ?? []) if (z > from + 0.1 && z < to - 0.1) found(y);
@@ -294,7 +297,8 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     const hangs = (z) => faces.every(([track, edge, inward]) => !track || [-1.3, 1.3].every((dz) => (ceiling(plateX(edge, inward, z), z + dz) ?? 0) >= HUNG + SIGN.height / 2 + 0.02));
     p.standing = []; // 立てた駅名標。人がよける (people.js)
     for (let at = p.from + 20; at < p.to - 12; at += 38) {
-      const free = (z) => z > p.from + 3 && z < p.to - 3 && !onStairs(z, 3) && plates.every((v) => Math.abs(v - z) > 15);
+      const clash = (z) => { const off = (z - p.from - 19 + 230) % 23; return Math.min(off, 23 - off) < long / 2 + 0.4 && faces.some(([track, edge, inward]) => track && Math.abs(plateX(edge, inward, z) - spine(z)) < 0.5); }; // 非常停止ボタンの表示灯に当たるか
+      const free = (z) => z > p.from + 3 && z < p.to - 3 && !onStairs(z, 3) && !clash(z) && plates.every((v) => Math.abs(v - z) > 15);
       const z = Array.from({ length: 39 }, (_, i) => at + (i % 2 ? 1 : -1) * Math.ceil(i / 2)).find((z) => free(z) && hangs(z));
       if (z !== undefined) plates.push(z);
       else if (free(at)) { plates.push(at); p.standing.push(at); }
@@ -457,8 +461,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       const up = way === "川崎方面" && station.name !== "川崎"; // 川崎では、どの番線も立川方面へ折り返す
       const { ways } = look ?? {}, beyond = spec[0] === "side", to = beyond ? spec[3] : ours ? 1 : -1; // beyond は、列車を走らせていない線路
       const board = own(look ? departures(number, ways[to][2] ?? look.name, ways[to][0], beyond ? [] : lines.coming(station, to, minutes)) : departures(number, NAMBU.name, up ? way : station.i === 0 || station.name === "川崎" ? "立川方面" : "登戸・立川方面", list));
-      const ends = look?.toward, sign = ends ? null : own(look ? numberSign(number, { ...look, name: ways[to][2] ?? look.name }, [[ways[to][0]], ways[to][1]]) : numberSign(number, NAMBU, toward(station.i, up)));
-      const { draw, width: long, frame } = look?.sign ?? { draw: stationSign, width: SIGN.width, frame: "#2c3032" }; // 駅名標の絵・幅・枠の色
+      const ends = look?.toward, sign = ends ? null : own(look?.sign?.number ? look.sign.number(number, [ways[to][0], ways[to][1], ways[to][3], ways[to][4]]) : look ? numberSign(number, { ...look, name: ways[to][2] ?? look.name }, [[ways[to][0]], ways[to][1]]) : numberSign(number, NAMBU, toward(station.i, up)));
       const names = [own(draw(station.name, before, next, "right", look)), own(draw(station.name, next, before, "left", look))];
       const taken = [];
       for (const at of [-34, 26]) nearby(at, taken, (z) => {
@@ -489,7 +492,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       for (const z of plates) {
         const x = plateX(edge, inward, z), hung = !p.standing.includes(z), y = hung ? HUNG : TOP + 1.3;
         if (hung) suspend([-1.3, 1.3].map((dz) => [x, z + dz]), HUNG + SIGN.height / 2 + 0.02);
-        b.box(x, y - 0.48, z, 0.12, SIGN.height + 0.04, long + 0.06, frame);
+        nameBoard(b, { x, y, z, long, high: SIGN.height, frame, rods: hung ? [-1.3, 1.3] : [], soffit: hung ? (px, pz) => ceiling(px, pz, true) : undefined });
         if (!hung) for (const dz of [-1.3, 1.3]) b.box(x, TOP, z + dz, 0.08, 1, 0.08, "#2c3032");
         const out = -inward; // 線路の側
         // 線路から見て、左の線路側（+x 向き）の板と右の線路側では、進む向きが逆に見える
@@ -545,6 +548,8 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       const x = island ? (l + r) / 2 : track(p.left) ? r + half + 0.25 : l - half - 0.25;
       return [z0, z1, Math.max(d0, x - half - 0.3), Math.min(d1, x + half + 0.3)];
     })).filter(([z0, z1, x0, x1]) => z1 - z0 > 0.05 && x1 > x0);
+    const porch = h.porch && { deep: 5, open: [h.porch[0] - h.porch[1] / 2, h.porch[0] + h.porch[1] / 2] }; // 歩行者デッキからの入口
+    if (porch) holes.push([...porch.open, d1 - porch.deep, d1]);
     const cuts = [...new Set([a, c, ...holes.flatMap(([z0, z1]) => [z0, z1])])].sort((p, q) => p - q);
     for (let i = 1; i < cuts.length; i++) {
       const [z0, z1] = [cuts[i - 1], cuts[i]], mid = (z0 + z1) / 2;
@@ -555,8 +560,15 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       }
     }
     if (!h.shell) {
-    b.box(cx, y0 + 0.5, cz, w - 0.1, 1, len - 0.1, h.wall);
-    b.box(cx, y0 + 1.5, cz, w - 0.35, 1.9, len - 0.35, "#ffffff", "office", [3.4, 1.9]);
+    if (porch) {
+      const cut = (inset, low, high, ...look) => hollow(b, [d0 + inset, d1 - inset], [a + inset, c - inset], [low, high], porch.open, high, [[1, porch.deep - inset]], ...look);
+      cut(0.05, y0 + 0.5, y0 + 1.5, h.wall);
+      cut(0.175, y0 + 1.5, y0 + 3.4, "#ffffff", "office", [3.4, 1.9]);
+      b.box(d1 - 0.1, y0 + 2.9, h.porch[0], 0.15, 0.5, h.porch[1], h.wall);
+    } else {
+      b.box(cx, y0 + 0.5, cz, w - 0.1, 1, len - 0.1, h.wall);
+      b.box(cx, y0 + 1.5, cz, w - 0.35, 1.9, len - 0.35, "#ffffff", "office", [3.4, 1.9]);
+    }
     b.box(cx, y0 + 3.4, cz, w - 0.1, y1 - y0 - 3.4, len - 0.1, h.wall, y1 - y0 > 7.5 ? "office" : "plain", [4.5, 3.8]);
     b.box(cx, y1, cz, w + 0.7, 0.35, len + 0.7, h.roof);
     b.box(cx + w * 0.15, y1 + 0.35, cz, w * 0.3, 1.5, len * 0.3, "#b7bcbb");
@@ -579,7 +591,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       stairBlock(ground, hang, station.name, { x0: m - w, x1: m + w, z: cz, len: Math.min(len - 1, 12), height: y0 + level - GROUND, wall: h.wall, open: h.doors?.includes(Math.sign(x)) });
     }
     if (h.name) for (const [x, out] of [[d0, -1], [d1, 1]]) nameplate(hang, station.name, x, level + (y0 + 3.4 + y1) / 2, cz, out);
-    if (h.porch) portal(ground, hang, { x: d1, z: h.porch[0], out: 1, y: level + y0 - 0.1, w: h.porch[1], h: 3, depth: 1.4 }); // 歩行者デッキからの入口
+    if (h.porch) portal(ground, hang, { x: d1, z: h.porch[0], out: 1, y: level + y0 - 0.1, w: h.porch[1], h: 3, deep: porch.deep, depth: 1.4 });
     if (h.grounded) frontage(ground, hang, station.name, { x: d1 + 0.4, inner: lines.bounds(middle + cz).left + 0.8, z0: a, z1: c, top: y1 + level + 0.4, wall: h.wall });
   }
   // 跨線橋・自由通路
@@ -647,7 +659,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
   // 高架下の改札口
   if (station.under) {
     const [z0, z1] = station.under.s, e = lines.bounds(middle + (z0 + z1) / 2);
-    underpass(ground, hang, station.name, { left: e.left - 0.6, right: e.right + 0.6, z0, z1, low: level - 1.72, wall: station.under.wall });
+    underpass(ground, hang, station.name, { left: e.left - 0.6, right: e.right + 0.6, z0, z1, low: level - 1.72, ...station.under });
   }
 
   if (station.logos) {
@@ -657,6 +669,8 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     for (const [x, y, z, width, ...facing] of station.logos) hang(logo, width, width * 0.4865, x, y, z, facing);
   }
 
+  const lifts = (group.userData.lifts = []), raise = (list = []) => { for (const [x, y, z] of list) { const p = route.at(middle + z), a = route.angle(middle + z); lifts.push({ x: p.x + Math.cos(a) * x, y: p.g + y, z: p.z - Math.sin(a) * x }); } }; // 改札の奥のエレベーターの前
+  raise(ground.lifts);
   const all = b.bend(route, middle, origin, true).take(ground.bend(route, middle, origin, false)).build();
   group.add(...all.children);
   for (const mesh of signs) group.add(mesh);
@@ -678,6 +692,8 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       const built = part.bend(route, middle, origin, false).build();
       group.add(...built.children, ...signs.splice(0));
       part.parts = {};
+      raise(part.lifts);
+      part.lifts = [];
       if (done) return;
       yield;
     }

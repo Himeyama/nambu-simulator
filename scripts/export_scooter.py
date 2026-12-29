@@ -1,10 +1,12 @@
-"""スクーターと、踏切の警報機・遮断機と、交差点の信号機の形を、scripts/bake_vehicles.py で焼くために書き出す。
+"""スクーター・踏切の警報機と遮断機・交差点の信号機・ホームドア・駅名標の形を、scripts/bake_vehicles.py で焼くために書き出す。
 
 使い方: python scripts/export_scooter.py 出力のフォルダー
 続けて http://localhost:8771/ をブラウザーで開き、「書き出しました」と表示されたら Ctrl+C で止める。
 
-形は app/scooter.js・app/crossings.js・app/lamps.js がブラウザーの中で作るので、部品の順と頂点の順を変えずに、そのまま受け取る。
-出力 scooter.bin・crossing.bin・signal.bin は、見出し (JSON) の長さ、見出し、部品ごとの頂点の位置 (float32) と三角形の番号 (uint32)。
+形は app/scooter.js・app/crossings.js・app/lamps.js・app/gates.js・app/fixtures.js がブラウザーの中で作るので、部品の順と頂点の順を変えずに、そのまま受け取る。
+出力 scooter.bin・crossing.bin・signal.bin・gate.bin（扉）は、見出し (JSON) の長さ、見出し、部品ごとの頂点の位置 (float32) と三角形の番号 (uint32)。
+green.bin は、東海道線の2階建てのグリーン車で、scripts/bake_train.py で焼く。
+fixtures.json は、ホームドアの動かない部分と駅名標の見本で、焼く面と、さえぎる物に分けてある。
 """
 
 import sys
@@ -19,6 +21,24 @@ import * as THREE from "three";
 import { Scooter } from "/app/scooter.js";
 import { gear } from "/app/crossings.js";
 import { signalGear } from "/app/lamps.js";
+import { gateSample, leaves } from "/app/gates.js";
+import { nameBoard, SHEETS } from "/app/fixtures.js";
+import { Builder } from "/app/scenery.js";
+import { greenCar } from "/app/greencar.js";
+/** 焼くのは、z が from から 0 までの面だけ。反対側は、絵の同じ所を使う。 */
+function sample(name, b, more, from, base) {
+  const out = { name, base, shade: { position: [], uv: [] }, dim: { position: [], uv: [] }, block: more.flatMap((g) => Array.from(g.attributes.position.array)) };
+  for (const [kind, { position: p, uv }] of Object.entries(b.parts)) for (let i = 0; i < p.length; i += 9) {
+    const middle = (p[i + 2] + p[i + 5] + p[i + 8]) / 3, points = p.slice(i, i + 9), k = (i / 3) * 2, to = { fixture: out.shade, fixtureDim: out.dim }[kind];
+    if (to && middle > from && middle < 0) { to.position.push(...points); to.uv.push(...uv.slice(k, k + 6)); }
+    else if (kind === "fixture" || kind === "plain") out.block.push(...points);
+  }
+  return out;
+}
+const board = new Builder();
+nameBoard(board, { x: 0, y: 0, z: 0, long: 3, high: 0.92, frame: "#000000", rods: [-0.9, 0.9], soffit: () => 0.99, lift: 0.066 });
+for (const z of [-0.9, 0.9]) board.box(0, 0.48, z, 0.05, 0.51, 0.05, "#000000");
+const fixtures = { sheets: SHEETS, samples: [...["wall", "bar", "panel"].map((kind) => { const [b, more] = gateSample(kind); return sample(kind, b, more, -2.47, 1.1); }), sample("sign", board, [], -9, null)] };
 const scooter = new Scooter(), v = new THREE.Vector3();
 scooter.root.updateMatrixWorld(true);
 async function send(name, parts) {
@@ -34,7 +54,7 @@ text += " ".repeat((4 - (new TextEncoder().encode(text).length % 4)) % 4);
 const bytes = new TextEncoder().encode(text), sent = await fetch(name, { method: "POST", body: new Blob([new Uint32Array([bytes.length]), bytes, ...body]) });
 return sent.ok;
 }
-const done = [await send("/scooter.bin", scooter.parts), ...await Promise.all(Object.entries({ crossing: gear(), signal: signalGear() }).map(([name, list]) => send(`/${name}.bin`, list.map((geometry) => ({ mesh: new THREE.Mesh(geometry), wheel: 0 })))))];
+const done = [await send("/scooter.bin", scooter.parts), ...await Promise.all(Object.entries({ crossing: gear(), signal: signalGear(), gate: Object.values(leaves()).map(([solid]) => solid), green: [greenCar(4)] }).map(([name, list]) => send(`/${name}.bin`, list.map((geometry) => ({ mesh: new THREE.Mesh(geometry), wheel: 0 }))))), (await fetch("/fixtures.json", { method: "POST", body: JSON.stringify(fixtures) })).ok];
 document.title = done.every(Boolean) ? "書き出しました" : "失敗しました";
 document.body.append(document.title);
 </script>"""
@@ -55,7 +75,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        (OUT / {f"/{n}.bin": f"{n}.bin" for n in ("scooter", "crossing", "signal")}[self.path]).write_bytes(self.rfile.read(int(self.headers["Content-Length"])))
+        (OUT / {f"/{n}": n for n in ("scooter.bin", "crossing.bin", "signal.bin", "gate.bin", "green.bin", "fixtures.json")}[self.path]).write_bytes(self.rfile.read(int(self.headers["Content-Length"])))
         self.send_response(204)
         self.end_headers()
 

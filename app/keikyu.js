@@ -1,44 +1,80 @@
-// 京急線の駅名標と、車内のドアの上の画面。会社の標章は入れない。
+// 京浜電鉄（京急川崎〜京急鶴見）の駅名標・番線の案内・入口の看板と、車内のドアの上の画面。会社の標章は入れない。
 import * as THREE from "three";
 
-const BLUE = "#00a0c8", INK = "#1d2023", GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', LATIN = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
+const NAVY = "#1d2078", BACK = "#17154c", AZURE = "#2f8fe6", GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', LATIN = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
 
-/** 駅名標。白い地に、下は水色の帯。駅番号は、水色の角の丸い枠の中に書く。引数は scenery.js の stationSign と同じ。 */
+/** 駅名標。紺の地に白い文字で、番号は青い縁の白い丸。下の段に、進む向きの隣の駅を矢印と一緒に書く。割り付けは、京急川崎駅・京急鶴見駅の写真から測った。引数は scenery.js の stationSign と同じ。 */
 export function keikyuSign(name, left, right, forward, { mark, names }) {
-  const W = 1360, H = 420, BAND = 288, canvas = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = canvas.getContext("2d");
-  const write = (text, x, y, font, fill, align = "left", width = 900) => { Object.assign(g, { font, fillStyle: fill, textAlign: align, textBaseline: "alphabetic" }); g.fillText(text, x, y, width); };
+  const W = 1360, H = 379, canvas = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = canvas.getContext("2d");
+  const write = (text, x, y, font, align = "left", width = 900, fill = "#ffffff") => { Object.assign(g, { font, fillStyle: fill, textAlign: align, textBaseline: "middle" }); g.fillText(text, x, y, width); };
   const wide = (text, font) => { g.font = font; return g.measureText(text).width; };
-  const badge = (number, x, y, size, back = "#ffffff") => {
-    for (const [r, fill] of [[size / 2, BLUE], [size * 0.41, back]]) { g.fillStyle = fill; g.beginPath(); g.roundRect(x - r, y - r, r * 2, r * 2, r * 0.45); g.fill(); }
-    write(mark, x, y - size * 0.05, `bold ${size * 0.3}px ${LATIN}`, INK, "center");
-    write(number, x, y + size * 0.31, `bold ${size * 0.42}px ${LATIN}`, INK, "center");
+  const badge = (number, x, y, r) => {
+    for (const [size, fill] of [[r, AZURE], [r * 0.87, "#ffffff"]]) { g.fillStyle = fill; g.beginPath(); g.arc(x, y, size, 0, 7); g.fill(); }
+    write(mark, x, y - r * 0.44, `bold ${r * 0.42}px ${LATIN}`, "center", r * 2, NAVY);
+    write(number, x, y + r * 0.22, `bold ${r * 0.92}px ${LATIN}`, "center", r * 2, NAVY);
   };
-  g.fillStyle = "#fbfbf9";
-  g.fillRect(0, 0, W, H);
-  g.fillStyle = BLUE;
-  g.fillRect(0, BAND, W, H - BAND);
-  const [number, kana, roman, chinese, korean] = names[name], big = `bold 122px ${GOTHIC}`, middle = W / 2 + 40, half = Math.min(640, wide(name, big)) / 2;
-  write(name, middle, 150, big, INK, "center", 640);
-  write(kana, middle, 200, `bold 36px ${GOTHIC}`, INK, "center", 640);
-  write(roman, middle, 262, `bold 54px ${LATIN}`, INK, "center", 640);
-  badge(number, middle - half - 110, 130, 150);
-  write(chinese, W - 30, 226, `bold 30px "Microsoft YaHei", ${GOTHIC}`, INK, "right", 260);
-  write(korean, W - 30, 266, `bold 30px "Malgun Gothic", ${GOTHIC}`, INK, "right", 260);
-  const way = forward === "left" ? -1 : 1, y = (BAND + H) / 2;
+  g.fillStyle = BACK; g.fillRect(0, 0, W, H);
+  g.fillStyle = AZURE; g.fillRect(0, H * 0.655, W, H * 0.03);
+  g.fillStyle = "#ffffff"; g.fillRect(0, H * 0.685, W, H * 0.027);
+  const [number, kana, roman, chinese, korean] = names[name], big = `bold 116px ${GOTHIC}`, half = Math.min(620, wide(name, big)) / 2, middle = W * 0.51;
+  badge(number, Math.min(W * 0.185, middle - half - 90), H * 0.31, H * 0.155);
+  write(kana, middle, H * 0.1, `bold 39px ${GOTHIC}`, "center", 620);
+  write(name, middle, H * 0.345, big, "center", 620);
+  // ローマ字・中国語・韓国語を、1行に並べて中央に置く
+  const words = [[roman, `bold 48px ${LATIN}`, 26], [chinese, `bold 32px "Microsoft YaHei", ${GOTHIC}`, 30], [korean, `bold 32px "Malgun Gothic", ${GOTHIC}`, 0]], sizes = words.map(([text, font]) => wide(text, font));
+  let x = middle - (sizes.reduce((n, v) => n + v, 0) + 56) / 2;
+  words.forEach(([text, font, gap], i) => { write(text, x, H * (i ? 0.585 : 0.575), font); x += sizes[i] + gap; });
+  const way = forward === "left" ? -1 : 1, y = H * 0.855;
+  g.strokeStyle = "#ffffff"; g.lineWidth = 13; g.lineJoin = "miter"; // 進む向きの矢印
+  g.beginPath(); g.moveTo(W / 2 - way * 36, y); g.lineTo(W / 2 + way * 30, y); g.moveTo(W / 2 + way * 5, y - 30); g.lineTo(W / 2 + way * 34, y); g.lineTo(W / 2 + way * 5, y + 30); g.stroke();
   for (const [other, side] of [[left, -1], [right, 1]]) {
     if (!other) continue;
-    const ahead = side === way, edge = side < 0 ? 26 : W - 26, start = edge - side * (ahead ? 76 : 0), align = side < 0 ? "left" : "right";
-    if (ahead) { // 進む向きの三角
-      g.fillStyle = "#ffffff";
-      g.beginPath(); g.moveTo(edge, y); g.lineTo(edge - side * 50, y - 36); g.lineTo(edge - side * 50, y + 36); g.fill();
-    }
-    write(other, start, y + 4, `bold 50px ${GOTHIC}`, "#ffffff", align, 420);
-    write(`${mark}${names[other][0]}  ${names[other][2]}`, start, y + 46, `bold 30px ${LATIN}`, "#ffffff", align, 420);
+    const ahead = side === way, [no, , latin] = names[other], fonts = [`bold ${ahead ? 44 : 36}px ${GOTHIC}`, `bold ${ahead ? 30 : 25}px ${LATIN}`], room = Math.min(380, Math.max(wide(other, fonts[0]), wide(latin, fonts[1]))), from = side < 0 ? (ahead ? 116 : 26) : W - 26 - room;
+    if (ahead) badge(no, from - 50, y, H * 0.115);
+    write(other, from, y - 19, fonts[0], "left", 380);
+    write(latin, from, y + 26, fonts[1], "left", 380);
   }
+  return shining(canvas);
+}
+/** 中から光る看板。日陰でも明るい。 */
+function shining(canvas) {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
-  return new THREE.MeshBasicMaterial({ map }); // 中から光る看板なので、日陰でも明るい
+  return new THREE.MeshBasicMaterial({ map });
+}
+
+/** 番線の案内。左に大きな番号、縦の帯の右に4か国語の行き先。lines は [日本語, 英語, 中国語, 韓国語]。割り付けは、京急川崎駅5番線の写真から測った。 */
+export function keikyuTrack(number, lines) {
+  const W = 1024, H = 256, canvas = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = canvas.getContext("2d");
+  const write = (text, x, y, font, align = "left") => { Object.assign(g, { font, fillStyle: "#ffffff", textAlign: align, textBaseline: "middle" }); g.fillText(text, x, y, W - x - 24); };
+  g.fillStyle = BACK; g.fillRect(0, 0, W, H);
+  write(number, 104, 136, `bold 190px ${LATIN}`, "center");
+  g.fillStyle = AZURE; g.fillRect(200, 22, 14, 212);
+  g.fillStyle = "#ffffff"; g.fillRect(214, 22, 11, 212);
+  const [name] = lines[0].split(/ ?方面$/), big = `bold 72px ${GOTHIC}`;
+  write(name, 254, 60, big);
+  write("方面", 254 + g.measureText(name).width + 14, 66, `bold 48px ${GOTHIC}`);
+  write(lines[1], 254, 126, `bold 46px ${LATIN}`);
+  write(lines[2], 254, 175, `bold 31px "Microsoft YaHei", ${GOTHIC}`);
+  write(lines[3], 254, 217, `bold 31px "Malgun Gothic", ${GOTHIC}`);
+  return shining(canvas);
+}
+
+/** 駅の入口の看板を描く。白い地に紺の駅名、水色と紺の線、ローマ字。この会社の駅でなければ false を返す。 */
+export function keikyuFront(g, W, H, name) {
+  const stop = STOPS.find(([, title]) => title === name);
+  if (!stop) return false;
+  const write = (text, x, y, size, width, font, fill) => { Object.assign(g, { font: `bold ${size}px ${font}`, fillStyle: fill, textAlign: "center", textBaseline: "middle" }); g.fillText(text, x, y, width); };
+  g.fillStyle = "#2b2d33"; g.fillRect(0, 0, W, H);
+  const e = H * 0.02;
+  g.fillStyle = "#fbfbfa"; g.fillRect(e, e, W - e * 2, H - e * 2);
+  write("京浜電鉄", W * 0.1, H * 0.2, H * 0.13, W * 0.17, GOTHIC, NAVY);
+  write(`${name}駅`, W * 0.58, H * 0.32, H * 0.44, W * 0.7, GOTHIC, NAVY);
+  g.fillStyle = "#3fb4e0"; g.fillRect(e, H * 0.57, W - e * 2, H * 0.045);
+  g.fillStyle = NAVY; g.fillRect(e, H * 0.615, W - e * 2, H * 0.045);
+  write(`${stop[2]} Station`, W * 0.58, H * 0.81, H * 0.19, W * 0.75, LATIN, NAVY);
+  return true;
 }
 
 // ---------- ドアの上の画面 ----------

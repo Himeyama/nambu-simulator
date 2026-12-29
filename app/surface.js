@@ -1,7 +1,7 @@
 // 材質の質感。のっぺりした面に、汚れ・むら・窓ごとの違い・谷間の暗さを足す。
 import * as THREE from "three";
-import { CARVE, CAVES, holes, RECESS } from "./facades.js?v=65";
-import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=65";
+import { CARVE, CAVES, holes, RECESS } from "./facades.js?v=66";
+import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=66";
 
 /** 午後の、西南西からの日差しの向き（x = 東、z = 南）。街の陰影も、この向きで焼いてある。 */
 export const SUN_AT = [-0.74, 0.56, 0.44].map((v) => v / Math.hypot(-0.74, 0.56, 0.44));

@@ -2,15 +2,16 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=65";
-import { WALLS, wallTexture } from "./facades.js?v=65";
-import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=65";
-import { SIGHT, SUN } from "./light.js?v=65";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=65";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=65";
-import { Turnouts } from "./turnouts.js?v=65";
-import { Skyline } from "./skyline.js?v=65";
-import { DEEP } from "./water.js?v=65";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=66";
+import { WALLS, wallTexture } from "./facades.js?v=66";
+import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=66";
+import { SIGHT, SUN } from "./light.js?v=66";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=66";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=66";
+import { Turnouts } from "./turnouts.js?v=66";
+import { Skyline } from "./skyline.js?v=66";
+import { DEEP } from "./water.js?v=66";
+import { inGate } from "./lines.js?v=66";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -594,7 +595,7 @@ function buildChunk(town, index) {
       if (cut && !lines.split(start + z - 5)) track.box((cut[0] + cut[1]) / 2, -1.7, z - 2.5, cut[0] - cut[1], 2.5, 0.16, "#c0c4c6"); // 橋げたが分かれ始める所
       if (cut) for (const k of [0, 1]) track.ribbon(-0.6, 1.4, z - 2.5, z + 2.5, (t) => inner(t, k) + 0.08, (t) => inner(t, k) - 0.08, "#c0c4c6");
       if (z % 10 === 2.5) for (const x of cut ? [left - 2.2, (cut[0] + left) / 2 - 0.9, (cut[1] + right) / 2 + 0.9, right + 2.2] : Array.from({ length: Math.max(2, Math.round(width / 7)) }, (_, k) => right + 2.2 + ((width - 4.4) * k) / (Math.max(2, Math.round(width / 7)) - 1))) {
-        if (hits(x, z, GROUND - h, -1.6, 2.2)) continue; // 下を通る線路の上には立てない
+        if (inGate(station, start + z - station?.middle) || hits(x, z, GROUND - h, -1.6, 2.2)) continue; // 高架下の改札の中と、 下を通る線路の上には立てない
         const p = clear.at(start + z, x), foot = water.at(p.x, p.z) ? DEEP : 0; // 川の中では水底から立てる
         land.box(x, GROUND - foot, z, 1.1, h - 1 + foot, 1.1, "#a9a7a0");
       }

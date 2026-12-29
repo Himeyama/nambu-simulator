@@ -1,9 +1,9 @@
 // 空・太陽・環境光。空と同じ光を車体やガラスへ映り込ませる。
 import * as THREE from "three";
 import { CSM } from "three/addons/csm/CSM.js";
-import { cabinLight, wear, wears } from "./bake.js?v=65";
-import { NOISE, SUN_AT } from "./surface.js?v=65";
-import { FINEST, skyPhoto } from "./photos.js?v=65";
+import { cabinLight, wear, wears } from "./bake.js?v=66";
+import { NOISE, SUN_AT } from "./surface.js?v=66";
+import { FINEST, skyPhoto } from "./photos.js?v=66";
 
 export const SUN = new THREE.Vector3(...SUN_AT);
 const HAZE = new THREE.Color("#b9cfe0");
@@ -219,9 +219,11 @@ const STEEL = {
     reflectedLight.indirectSpecular *= mix(1.0, front_, town_) * mix(1.0, 0.95, road_) * (1.0 + 0.3 * smoothstep(0.12, 0.4, bounce_.y) * smoothstep(0.95, 0.4, bounce_.y));`,
 };
 
-/** 1枚の絵に、ステンレスも帯も窓も入っている材質。金属の所だけ、ほかの車両のステンレスと同じ筋・歪み・映り込みを付ける。0.82 は、ほかの車両に焼いた陰と汚れの平均。 */
+/** 1枚の絵に、ステンレスも帯も窓も入っている材質。金属の所だけ、ほかの車両のステンレスと同じ筋・歪み・映り込みを付け、焼いた陰と汚れも重ねる。 */
 function blend(material) {
+  const worn = wear(material).onBeforeCompile;
   material.onBeforeCompile = (shader) => {
+    worn(shader);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${STEEL.vertex}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\n${STEEL.begin}`);
@@ -229,7 +231,7 @@ function blend(material) {
       .replace("#include <common>", `#include <common>\n${STEEL.pars}`)
       .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\nfloat metal_ = smoothstep(0.6, 0.9, metalnessFactor);\nif (metal_ > 0.5) {${STEEL.rough}}`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nif (metal_ > 0.5) {${STEEL.normal}}`)
-      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\nif (metal_ > 0.5) {${STEEL.shade}\nreflectedLight.indirectSpecular *= 0.82; reflectedLight.directSpecular *= 0.82;} else reflectedLight.indirectSpecular *= 0.5; // 帯は、映り込みを弱める`);
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\nif (metal_ > 0.5) {${STEEL.shade}} else reflectedLight.indirectSpecular *= 0.5; // 帯は、映り込みを弱める`);
   };
   material.customProgramCacheKey = () => "green";
 }

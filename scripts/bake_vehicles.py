@@ -1,7 +1,7 @@
-"""自動車・スクーター・自動販売機・踏切の、すき間や足元の暗さを Blender (Cycles) で計算して焼き込む。
+"""自動車・スクーター・自動販売機・踏切・信号機・ホームドア・駅名標の、すき間や足元の暗さを Blender (Cycles) で計算して焼き込む。
 
-使い方: blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app [crossing = 踏切だけ、signal = 信号機だけ]
-書き出しのフォルダーは、scripts/export_scooter.py の出力 (scooter.bin・crossing.bin・signal.bin)。自動車の形は app/data/cars.bin を使う。
+使い方: blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app [crossing = 踏切だけ、signal = 信号機だけ、fixture = ホームドアと駅名標だけ]
+書き出しのフォルダーは、scripts/export_scooter.py の出力 (scooter.bin・crossing.bin・signal.bin・gate.bin・fixtures.json)。自動車の形は app/data/cars.bin を使う。
 
 - textures/cars-shade.jpg     自動車。textures/cars.jpg と同じ並びで、明るいほど開けた所
 - textures/vending-shade.jpg  自動販売機。左から、JR の駅の正面、ほかの正面、側面
@@ -10,6 +10,9 @@
 - data/crossing-shade.bin     警報機と遮断機。app/crossings.js の gear の順に、頂点ごとに1バイト
 - textures/signal-foot.jpg    信号機の柱の足元。1.2 m 四方
 - data/signal-shade.bin       信号機。app/lamps.js の signalGear の順に、頂点ごとに1バイト
+- textures/fixture-shade.jpg  ホームドアの箱と柱。升の並びは app/fixtures.js の SHEETS
+- textures/fixture-dim.jpg    ホームドアの足元と、駅名標の枠の際・吊り具の根元・上の天井。明るいほど暗い
+- data/gate-shade.bin         ホームドアの扉。app/gates.js の leaves の順に、頂点ごとに1バイト
 - data/scooter-shade.bin      スクーター。app/scooter.js の部品の順に、頂点ごとに1バイト
 """
 
@@ -389,11 +392,56 @@ def signal():
     save("signal-foot", (1 - bake(foot, size, size, 0.9)) * edge * edge * (3 - 2 * edge), 92)
 
 
+def fixture():
+    """ホームドアと駅名標。長さの違う物にも使えるように、端からの距離で引く絵にする。"""
+    data = json.loads((SOURCE / "fixtures.json").read_text("utf-8"))
+    sheets = {k: np.full(v["size"][::-1], float(k == "shade"), np.float32) for k, v in data["sheets"].items()}
+    # 升ごとの、さえぎる物を探す距離 (m) と、陰りを消す側（左・右・上・下）
+    reach = {"signFace": (0.08, ""), "signTop": (0.12, ""), "signCeil": (1.0, "左上下"), **{f"{k}Floor": (0.7, "下") for k in ("wall", "bar", "panel")}}
+    for sample in data["samples"]:
+        def place(part):
+            points = np.array(part["position"], np.float32).reshape(-1, 3) - (0, sample["base"] or 0, 0)
+            return solid(points, np.arange(len(points)).reshape(-1, 3), np.array(part["uv"]).reshape(-1, 2) if part.get("uv") else None)
+
+        for kind, sheet in sheets.items():
+            if not sample[kind]["position"]:
+                continue
+            high, wide = sheet.shape
+            for name, (x, y, w, h) in data["sheets"][kind]["cells"].items():
+                if not name.startswith(sample["name"]):
+                    continue
+                clear()
+                place({"position": sample["block"]})
+                if kind == "dim" and sample["shade"]["position"]:
+                    place(sample["shade"])
+                target = place(sample[kind])
+                if kind == "shade":
+                    ground()
+                far, sides = reach.get(name, (0.5, ""))
+                cell = bake(target, wide, high, far, 3)[y : y + h, x : x + w]
+                if kind == "dim":
+                    u, v = np.meshgrid((np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h)
+                    away = np.min([np.ones_like(u), *({"左": u, "右": 1 - u, "上": v, "下": 1 - v}[s] / 0.35 for s in sides)], 0)
+                    cell = (1 - cell) ** (0.65 if name.endswith("Floor") else 1) * away * away * (3 - 2 * away)  # ホームの床は明るいので、薄い陰りを強める
+                sheet[y : y + h, x : x + w] = cell
+                print(name, "平均", round(float(cell.mean()), 3), "最小", round(float(cell.min()), 3), "最大", round(float(cell.max()), 3), flush=True)
+    for kind, sheet in sheets.items():
+        save(f"fixture-{kind}", sheet, 92)
+    out = []
+    for points, faces in parts_of("gate.bin"):
+        clear()
+        shape = solid(points, faces)
+        ground()
+        out.append(bake_points(shape, 0.2))
+    flat = np.concatenate(out)
+    (APP / "data/gate-shade.bin").write_bytes((np.clip(flat, 0, 1) * 255).round().astype("u1").tobytes())
+    print("扉", len(flat), "点 平均", round(float(flat.mean()), 3), flush=True)
+
+
 setup()
-if "signal" not in ONLY:
-    crossing()
-if "crossing" not in ONLY:
-    signal()
+for name, work in (("crossing", crossing), ("signal", signal), ("fixture", fixture)):
+    if not ONLY or name in ONLY:
+        work()
 if ONLY:
     sys.exit()
 marks = np.zeros((MARK[1] * MARKS[1], MARK[0] * MARKS[0]), np.float32)
