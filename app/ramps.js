@@ -1,8 +1,8 @@
 // 踏切へ上がる坂と、レール脇の溝。車と歩く人が走る路面の高さも、ここで決める。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=72";
-import { crossingShade } from "./shade.js?v=72";
-import { JR } from "./stock.js?v=72";
+import { Builder, MATERIALS } from "./scenery.js?v=73";
+import { crossingShade } from "./shade.js?v=73";
+import { JR } from "./stock.js?v=73";
 
 MATERIALS.groove = crossingShade;
 

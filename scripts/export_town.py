@@ -2,7 +2,7 @@
 
 使い方: python scripts/export_town.py 出力のフォルダー
 続けて http://localhost:8770/ をブラウザーで開いたままにする。街を端から端まで組み立て、数分で「書き出しました」と表示する。終わったら Ctrl+C で止める。
-http://localhost:8770/?city を開くと、外側の街 (city_*) だけを書き出す。
+http://localhost:8770/?city を開くと、外側の街 (city_*) だけを、?deck を開くと、床の高さ (deck) だけを書き出す。
 
 街はブラウザーの中で組み立てるので、配るときにだけ app/main.js の末尾へ書き出しの処理を足す。元のファイルは変えない。
 
@@ -10,11 +10,12 @@ http://localhost:8770/?city を開くと、外側の街 (city_*) だけを書き
   chunk_* station_* rail_* over_*  三角形の頂点
   city_*   外側の街の建物の、三角形の頂点
   trees    木の x, y, z, 半径, 高さ
-  deck     高架の床の x, z, 高さ。後に並ぶものほど優先する
+  deck     高架とラゾーナの広場の床の x, z, 高さ。後に並ぶものほど優先する
   line     南武線の x, z
   terrain  地面の高さ
 """
 
+import re
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
@@ -45,6 +46,24 @@ EXPORT = r"""
     lists.reduce((n, l) => (all.set(l, n), n + l.length), 0);
     return all;
   };
+  // 床の高さ。ラゾーナの広場、高架の道路、ほかの線路、南武線の順
+  const deck = [];
+  { const { PLAZA } = await import("./lazona.js?v=VERSION"), { inside } = await import("./plaza.js?v=VERSION"), t = lines.stations.find((v) => v.name === "川崎"), xs = PLAZA.map((p) => p[0]), zs = PLAZA.map((p) => p[1]);
+    for (let z = Math.min(...zs); z < Math.max(...zs); z += 0.7) for (let x = Math.min(...xs); x < Math.max(...xs); x += 0.7) if (inside([x, z], PLAZA)) { const q = route.at(t.middle + z), n = route.angle(t.middle + z); deck.push(q.x + Math.cos(n) * x, q.z - Math.sin(n) * x, q.g + 6.4); } }
+  const along = (p, q, reach, down) => {
+    const dx = q[0] - p[0], dz = q[2] - p[2], far = Math.hypot(dx, dz) || 1, count = Math.ceil(far);
+    for (let i = 0; i < count; i++) for (let d = -reach; d <= reach; d++) { const t = i / count; deck.push(p[0] + dx * t + (dz / far) * d, p[2] + dz * t - (dx / far) * d, p[1] + (q[1] - p[1]) * t - down); }
+  };
+  for (const chain of overpasses.chains) for (let i = 1; i < chain.pts.length; i++) along(chain.pts[i - 1], chain.pts[i], chain.reach, 0);
+  for (const f of lines.tracks) for (let i = 3; i < f.length; i += 3) along(f.slice(i - 3, i), f.slice(i, i + 3), 2.5, 0.6);
+  for (let s = 0; s <= route.end + 3; s++) {
+    const p = route.at(s);
+    if (p.deck < 0.3) continue;
+    const angle = route.angle(s), bounds = lines.bounds(s), split = lines.split(s);
+    for (let d = bounds.right; d <= bounds.left; d++) if (!split || d >= split[0] || d <= split[1]) deck.push(p.x + Math.cos(angle) * d, p.z - Math.sin(angle) * d, p.h - 0.6);
+  }
+  await send("deck", new Float32Array(deck));
+  if (location.search === "?deck") return void (document.title = "書き出しました");
   // 外側の街。全部の区画を組み立ててから送る
   while (!city.names) await pause();
   for (const all = () => city.names.every(({ name }) => city.tiles.get(name)?.group); !all(); ) { city.update({ x: 0, z: 0 }, { x: 0, z: 0 }, 1e9, false); await pause(); }
@@ -88,21 +107,6 @@ EXPORT = r"""
   }
   await send("trees", new Float32Array(trees));
 
-  // 床の高さ。高架の道路、ほかの線路、南武線の順
-  const deck = [];
-  const along = (p, q, reach, down) => {
-    const dx = q[0] - p[0], dz = q[2] - p[2], far = Math.hypot(dx, dz) || 1, count = Math.ceil(far);
-    for (let i = 0; i < count; i++) for (let d = -reach; d <= reach; d++) { const t = i / count; deck.push(p[0] + dx * t + (dz / far) * d, p[2] + dz * t - (dx / far) * d, p[1] + (q[1] - p[1]) * t - down); }
-  };
-  for (const chain of overpasses.chains) for (let i = 1; i < chain.pts.length; i++) along(chain.pts[i - 1], chain.pts[i], chain.reach, 0);
-  for (const f of lines.tracks) for (let i = 3; i < f.length; i += 3) along(f.slice(i - 3, i), f.slice(i, i + 3), 2.5, 0.6);
-  for (let s = 0; s <= route.end + 3; s++) {
-    const p = route.at(s);
-    if (p.deck < 0.3) continue;
-    const angle = route.angle(s), bounds = lines.bounds(s), split = lines.split(s);
-    for (let d = bounds.right; d <= bounds.left; d++) if (!split || d >= split[0] || d <= split[1]) deck.push(p.x + Math.cos(angle) * d, p.z - Math.sin(angle) * d, p.h - 0.6);
-  }
-  await send("deck", new Float32Array(deck));
   const line = [];
   for (let s = 0; s <= route.end; s += 5) { const p = route.at(s); line.push(p.x, p.z); }
   await send("line", new Float32Array(line));
@@ -125,7 +129,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if urlparse(self.path).path != "/app/main.js":
             return super().do_GET()
-        body = ((ROOT / "app/main.js").read_text("utf-8") + EXPORT).encode()
+        code = (ROOT / "app/main.js").read_text("utf-8")
+        body = (code + EXPORT.replace("VERSION", re.search(r"\?v=(\d+)", code)[1])).encode()  # 同じ番号で読まないと、別の物になる
         self.send_response(200)
         self.send_header("Content-Type", "text/javascript; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

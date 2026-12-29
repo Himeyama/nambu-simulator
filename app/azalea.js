@@ -3,11 +3,11 @@
 // 店の名前は館内図のとおりだが、店の中は、業種ごとの共通の作り。閉じた所は、シャッターで塞いである。
 // 座標は [m, z]。m は横位置だが、通路がまっすぐになるように曲がりを戻してある（shift）。z は駅の中心からの距離。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=72";
-import { bar, flight, gap, lerp } from "./plaza.js?v=72";
-import { panel, write } from "./shukugawara.js?v=72";
-import { escalator } from "./escalators.js?v=72";
-import { HEAD, LOW, MAIN, STAIRS, VOID } from "./underground.js?v=72";
+import { Builder, MATERIALS } from "./scenery.js?v=73";
+import { bar, flight, gap, lerp } from "./plaza.js?v=73";
+import { panel, write } from "./shukugawara.js?v=73";
+import { escalator } from "./escalators.js?v=73";
+import { HEAD, LOW, MAIN, STAIRS, VOID } from "./underground.js?v=73";
 
 const GROUND = -0.6, CEIL = LOW + HEAD, OPEN = 2.45; // OPEN は、店の口の高さ
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif';
@@ -346,11 +346,11 @@ export function* azalea(town, lamplit, hang, special) {
     const f = (p, q) => frame(p, q), h = TOP - LOW;
     for (const [p, q] of [[[x1, z0], [x0, z0]], [[x0, z1], [x1, z1]]]) { const s = f(q, p); plate(b, s, 0, s.l, 0, h, 0, "#efece4"); for (let k = 1.5; k < s.l; k += 3) plate(b, s, k, k + 0.012, 0, h, 0.003, "#b9b3a6"); }
     { const s = f([x1, z0], [x1, z1]); plate(b, s, 0, s.l, 0, h - 0.02, 0, "#efece4"); }
-    // 奥の壁。下が地下街の口で、上に黒い楕円の看板
+    // 奥の壁。下が地下街の口で、上に、黒い板に載った白い楕円の看板
     const s = f([x0, z1], [x0, z0]), m = s.l / 2;
     box(b, s, 0, s.l, HEAD, h, -0.25, 0, "#efece4");
     plate(b, s, 0, s.l, HEAD, HEAD + 0.16, 0.012, "#ffd95a", "glow");
-    const at = s.at(m, 0.03), logo = panel(1024, 420, (g) => { g.clearRect(0, 0, 1024, 420); g.fillStyle = "#c9cfd2"; g.beginPath(); g.ellipse(512, 210, 508, 206, 0, 0, 7); g.fill(); g.fillStyle = "#121414"; g.beginPath(); g.ellipse(512, 210, 490, 190, 0, 0, 7); g.fill(); write(g, "Azalea", 512, 222, "italic 250px Georgia, 'Times New Roman', serif", "#7fd08a", "center", 860); }, { transparent: true });
+    const at = s.at(m, 0.03), logo = panel(1024, 420, (g) => { g.clearRect(0, 0, 1024, 420); g.fillStyle = "#121414"; g.fillRect(0, 0, 1024, 420); g.fillStyle = "#fbfbf8"; g.beginPath(); g.ellipse(512, 210, 440, 176, 0, 0, 7); g.fill(); write(g, "Azalea", 512, 222, "italic 220px Georgia, 'Times New Roman', serif", "#2f8f4c", "center", 760); }, { transparent: true });
     hang(logo, 5.2, 2.13, at[0], LOW + HEAD + 1.75, at[1], s.n);
     for (const k of [2.2, s.l - 2.2]) { box(b, s, k - 1.3, k + 1.3, HEAD + 0.6, HEAD + 2.9, 0, 0.05, "#3a3d40"); plate(b, s, k - 1.22, k + 1.22, HEAD + 0.68, HEAD + 2.82, 0.055, k < 4 ? "#f0dcc6" : "#cfe5ea", "glow"); }
     // 口から通路までの、両脇の壁と天井

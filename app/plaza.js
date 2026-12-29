@@ -2,16 +2,16 @@
 // ルフロン・ラゾーナ・川崎タワーへ続く歩行者デッキ、北口の通路とバス乗り場の屋根。ラゾーナの建物は lazona.js で作る。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は OSM と航空写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { Charts } from "./roomlight.js?v=72";
-import { PLAZA, lazona } from "./lazona.js?v=72";
-import { hollow } from "./entrances.js?v=72";
-import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=72";
-import { WELL } from "./concourse.js?v=72";
-import { FLOOR as INNER, SLAB, CHARTED, interior, lamplit } from "./kawasaki.js?v=72";
-import { MAIN, STAIRS, VOID } from "./underground.js?v=72";
-import { azalea } from "./azalea.js?v=72";
-import { escalator } from "./escalators.js?v=72";
-import shape from "./plaza-data.js?v=72";
+import { Charts } from "./roomlight.js?v=73";
+import { PLAZA, lazona } from "./lazona.js?v=73";
+import { hollow } from "./entrances.js?v=73";
+import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=73";
+import { WELL } from "./concourse.js?v=73";
+import { FLOOR as INNER, SLAB, CHARTED, interior, lamplit } from "./kawasaki.js?v=73";
+import { MAIN, STAIRS, VOID } from "./underground.js?v=73";
+import { azalea } from "./azalea.js?v=73";
+import { escalator } from "./escalators.js?v=73";
+import shape from "./plaza-data.js?v=73";
 
 const GROUND = -0.6, DECK = 6.4, ROOF = 3.4; // ROOF はバス乗り場の上屋の高さ
 export const STEEL = "#e3e7e7", STONE = "#c3c4bf", FRAME = "#d9dedd";
@@ -497,6 +497,11 @@ export function* kawasaki(b, sign, plate, onRoad) {
   for (const [x0, x1, z] of [[-83, -18.6, 87], [-8.4, 7, 87], [-83, 7, 97]]) glazing(b, [x0, z], [x1, z], INNER, 10.4, 2.5);
   for (let x = -80; x < 6; x += 5) b.box(x, 10.32, 92, 2.4, 0.06, 0.3, "#ffffff", "tube");
   prism(b, rectangle(-84, 8, 86.4, 97.6), 10.4, 10.8, "#dfe3e2");
+  // 階段を上がった所。通路と同じ床と屋根が続く
+  prism(b, rectangle(-90.5, -84, 84.2, 97.6), 10.4, 10.8, "#dfe3e2");
+  prism(b, rectangle(-90.5, -83, 76, 97), DECK - 0.02, DECK + 0.015, "#a9a69f", { kind: "pavers", sideKind: "plain", side: "#d8dad7", size: 2.4, under: false });
+  for (const [p, q] of [[[-90.4, 85.6], [-90.4, 97]], [[-90.4, 97], [-83, 97]]]) glazing(b, p, q, DECK, 10.4, 2.5);
+  for (const x of [-88.5, -85.5]) b.box(x, 10.32, 92, 2.4, 0.06, 0.3, "#ffffff", "tube");
   yield* northGate(b, sign, atre, onRoad);
   // ラゾーナへの橋の屋根と、途中の丸いガラス屋根
   shape.north.slice(1).forEach((q, i) => {

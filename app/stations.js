@@ -1,18 +1,19 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=72";
-import { fujitsu, nakahara } from "./nakahara.js?v=72";
-import { drinks } from "./drinks.js?v=72";
-import { noborito } from "./noborito.js?v=72";
-import { shukugawara } from "./shukugawara.js?v=72";
-import { kawasaki } from "./plaza.js?v=72";
-import { kashimada, shitte, yako } from "./houses.js?v=72";
-import { frontage, groundHouse, hollow, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=72";
-import { nameBoard } from "./fixtures.js?v=72";
-import { BLOCK, EDGE } from "./blocks.js?v=72";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=72";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=72";
-import { inGate } from "./lines.js?v=72";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=73";
+import { fujitsu, nakahara } from "./nakahara.js?v=73";
+import { drinks } from "./drinks.js?v=73";
+import { noborito } from "./noborito.js?v=73";
+import { shukugawara } from "./shukugawara.js?v=73";
+import { kawasaki } from "./plaza.js?v=73";
+import { kashimada, shitte, yako } from "./houses.js?v=73";
+import { frontage, groundHouse, hollow, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=73";
+import { nameBoard } from "./fixtures.js?v=73";
+import { BLOCK, EDGE } from "./blocks.js?v=73";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=73";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=73";
+import { inGate } from "./lines.js?v=73";
+import { keikyuKawasaki } from "./keikyu-kawasaki.js?v=73";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -164,7 +165,7 @@ function slab(b, a, c, d, e, tint, kind = "plain", thick = 0.12, uv = null) {
   });
 }
 
-const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara, 宿河原: shukugawara, 登戸: noborito, 矢向: yako, 鹿島田: kashimada, 尻手: shitte }; // 駅前まで作り込んだ駅
+const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara, 宿河原: shukugawara, 登戸: noborito, 矢向: yako, 鹿島田: kashimada, 尻手: shitte, 京急川崎: keikyuKawasaki }; // 駅前まで作り込んだ駅
 
 export function buildStation(route, lines, minutes, station, before, next, land) {
   const b = new Builder(), ground = new Builder();
@@ -207,7 +208,17 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     const faces = [[isTrack(p.left), l, -1, p.left], [isTrack(p.right), r, 1, p.right]]; // [線路に面するか, 端, 端から内側への向き, 指定]
     const island = faces.every(([track]) => track);
     // 本体と床。線路側の下は待避できるように少し引っ込んで見える色にする
-    b.ribbon(-0.6, 1.7, p.from, p.to, l, r, "#c9c7c0", { skin: "floor", size: 2.4, side: "#8f8f8a", caps: true });
+    /** ホームの幅いっぱいの板。中まで作る駅では、下から上がる階段の所に穴をあける。 */
+    const body = (y, h, tint, options, pad = 0) => {
+      const holes = station.around ? (p.stairs ?? []).map(([a, c]) => [Math.min(a, c), Math.max(a, c)]).sort((s, t) => s[0] - t[0]) : [], left = (z) => l(z) - pad, right = (z) => r(z) + pad;
+      let from = p.from;
+      for (const [a, c] of [...holes, [p.to, p.to]]) {
+        b.ribbon(y, h, from, a, left, right, tint, options);
+        if (c > a) { const m = (z) => (l(z) + r(z)) / 2; b.ribbon(y, h, a, c, left, (z) => m(z) + 1.56, tint, options); b.ribbon(y, h, a, c, (z) => m(z) - 1.56, right, tint, options); }
+        from = c;
+      }
+    };
+    body(-0.6, 1.7, "#c9c7c0", { skin: "floor", size: 2.4, side: "#8f8f8a", caps: true });
     for (const [track, edge, inward, spec] of faces) {
       const strip = (from, to, h, tint, options) => {
         const [near, far] = [(z) => edge(z) + inward * from, (z) => edge(z) + inward * to];
@@ -242,10 +253,10 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       }
     }
     if (look && level > 3) { // 高架の駅は、ホームの下も床で支える
-      b.ribbon(-1.7, 1.12, p.from, p.to, (z) => l(z) + 0.2, (z) => r(z) - 0.2, "#b3b5b3", { under: true });
+      body(-1.7, 1.12, "#b3b5b3", { under: true }, -0.2);
       for (let z = p.from + 6; z < p.to; z += 15) {
         const x = (l(z) + r(z)) / 2, s = middle + z, at = route.at(s), angle = route.angle(s);
-        if (!inGate(station, z) && !land.hasRoad(at.x + Math.cos(angle) * x, at.z - Math.sin(angle) * x)) ground.box(x, GROUND, z, 1.2, at.deck - 1.7 - GROUND, 1.2, "#aaaba6");
+        if (!inGate(station, z) && !(station.around && z > -31 && z < 46) && !land.hasRoad(at.x + Math.cos(angle) * x, at.z - Math.sin(angle) * x)) ground.box(x, GROUND, z, 1.2, at.deck - 1.7 - GROUND, 1.2, "#aaaba6");
       }
     }
     // 端の柵
@@ -677,7 +688,8 @@ export function buildStation(route, lines, minutes, station, before, next, land)
   for (const mesh of signs) group.add(mesh);
   group.position.set(origin.x, 0, origin.z);
   group.userData.materials = materials;
-  if (!look && AROUND[station.name]) group.userData.later = surroundings();
+  const around = (!look || station.around) && AROUND[station.name];
+  if (around) group.userData.later = surroundings();
   return group;
 
   /** 駅の周り。呼ばれるたびに一区切りずつ作って足す。 */
@@ -688,7 +700,8 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       const p = route.at(middle + z), angle = route.angle(middle + z);
       return land.hasRoad(p.x + Math.cos(angle) * x, p.z - Math.sin(angle) * x);
     };
-    for (const work = AROUND[station.name](part, hang, plate, onRoad, (z) => lines.bounds(middle + z)); ;) {
+    const places = { center: (i, z) => { const p = station.platforms[i]; return (lines.edge(p.left, middle + z) + lines.edge(p.right, middle + z)) / 2; }, deck: (z) => { const p = route.at(middle + z); return p.h - p.g + TOP; } }; // ホームの中心の横位置と、床の高さ
+    for (const work = around(part, hang, plate, onRoad, (z) => lines.bounds(middle + z), places); ;) {
       const { done } = work.next();
       part.charts?.add(part.parts);
       const built = part.bend(route, middle, origin, false).build();

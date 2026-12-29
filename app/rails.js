@@ -1,15 +1,15 @@
 // 南武線と並んだり交わったりする、ほかの路線。線路・高架橋・ホームと、その上を走る列車。
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // 東海道新幹線は N700S (scripts/build_n700s.py)。ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
-import { block, Rows } from "./piers.js?v=72";
+import { block, Rows } from "./piers.js?v=73";
 import * as THREE from "three";
-import { mast } from "./catenary.js?v=72";
-import { Builder } from "./scenery.js?v=72";
-import { E233 } from "./e233.js?v=72";
-import { Journey } from "./motion.js?v=72";
-import { DEEP } from "./water.js?v=72";
-import { SIGHT } from "./light.js?v=72";
-import { BROAD, Junctions } from "./turnouts.js?v=72";
+import { mast } from "./catenary.js?v=73";
+import { Builder } from "./scenery.js?v=73";
+import { E233 } from "./e233.js?v=73";
+import { Journey } from "./motion.js?v=73";
+import { DEEP } from "./water.js?v=73";
+import { SIGHT } from "./light.js?v=73";
+import { BROAD, Junctions } from "./turnouts.js?v=73";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
@@ -295,7 +295,7 @@ export class Rails {
         if (y - terrain.at(x, z) <= 3.2) continue;
         const free = (d) => { const [px, pz] = spot(d); return !clear.hit(px, pz, floor(px, pz), y - 1.6, 2.6) && !hasRoad(px, pz); };
         const legs = [[0], [-2.9, 2.9], [-4.6, 4.6], [-6.4, 6.4]].find((list) => list.every(free)); // 下を線路や車道が通る所では、両側に立ててまたぐ
-        if (!legs) continue;
+        if (!legs || !dodge(x, z) || legs.some((d) => !dodge(...spot(d)))) continue; // 駅の中には立てない
         const b = cell(x, z), wide = Math.max(4.2, legs.at(-1) * 2 + 1.4), beam = y - 2.5;
         for (const d of legs) {
           const [px, pz] = spot(d), foot = floor(px, pz) - (water.at(px, pz) ? DEEP : 0.3); // 川の中では水底から立てる

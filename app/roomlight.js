@@ -1,51 +1,54 @@
-// 川崎駅の中の面を、1枚の絵に並べる。絵 textures/room.webp には、scripts/bake_room.py が焼いた明るさが入る。
+// 川崎駅と京急川崎駅の中の面を、駅ごとに1枚の絵に並べる。絵 textures/room.webp と room2.webp には、scripts/bake_room.py が焼いた明るさが入る。
 // 並べ方は形だけから決まり、焼くときと描くときで同じになる。形を変えたら焼き直す。
 import * as THREE from "three";
 
-export const ATLAS = [4096, 4096]; // 絵の大きさ
-const VERSION = 3; // textures/room.webp を変えたら上げる
+export const ATLASES = [[4096, 4096], [2048, 2048]]; // 絵の大きさ。順に、川崎駅と京急川崎駅
+const FILES = ["room", "room2"], VERSION = 4; // textures/room*.webp を変えたら上げる
 const FINE = 6, DEEP = 4, COARSE = 2; // 1 m あたりの画素。DEEP は地下街、COARSE は、床下の裏の面
 const NONE = 204; // 焼いた絵が届くまでの値。明るさ 1
 
 export const moved = { value: 0 }; // エスカレーターの踏段 (escalators.js) が、次の段の位置へどれだけ進んだか (0〜1)
 
 /** 焼いた明るさの絵。値 204 が明るさ 1 で、天井の灯りだけのときと同じ。 */
-export const shade = { value: new THREE.DataTexture(new Uint8Array([NONE, NONE, NONE, 255]), 1, 1) };
-shade.value.needsUpdate = true;
-let asked = false;
-function load() {
-  if (asked) return;
-  asked = true;
-  new THREE.TextureLoader().load(new URL(`textures/room.webp?v=${VERSION}`, import.meta.url).href, (map) => {
+const blank = new THREE.DataTexture(new Uint8Array([NONE, NONE, NONE, 255]), 1, 1);
+blank.needsUpdate = true;
+export const shade = { value: blank }, shade2 = { value: blank };
+const asked = [false, false];
+function load(room) {
+  if (asked[room]) return;
+  asked[room] = true;
+  const name = FILES[room], ATLAS = ATLASES[room];
+  new THREE.TextureLoader().load(new URL(`textures/${name}.webp?v=${VERSION}`, import.meta.url).href, (map) => {
     Object.assign(map, { flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    if (map.image.width === ATLAS[0] && map.image.height === ATLAS[1]) shade.value = map;
-    else console.error("room.webp: 大きさが違う");
-  }, undefined, () => { asked = false; console.error("room.webp を読めませんでした"); });
+    if (map.image.width === ATLAS[0] && map.image.height === ATLAS[1]) [shade, shade2][room].value = map;
+    else console.error(`${name}.webp: 大きさが違う`);
+  }, undefined, () => { asked[room] = false; console.error(`${name}.webp を読めませんでした`); });
 }
 
 THREE.ShaderChunk.uv_pars_vertex += "\n#ifdef CHARTED\nattribute vec2 chart; varying vec2 vChart;\n#endif";
 THREE.ShaderChunk.uv_vertex += "\n#ifdef CHARTED\nvChart = chart;\n#endif";
-THREE.ShaderChunk.uv_pars_fragment += "\n#ifdef CHARTED\nvarying vec2 vChart; uniform sampler2D roomShade;\n#endif";
+THREE.ShaderChunk.uv_pars_fragment += "\n#ifdef CHARTED\nvarying vec2 vChart; uniform sampler2D roomShade, roomShade2;\n#ifdef ROOM2\n#define ROOM_SHADE roomShade2\n#else\n#define ROOM_SHADE roomShade\n#endif\n#endif";
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export class Charts {
+  static room = 0; // 焼く部屋の番号
   static keep = null; // 焼くときだけ、面の並びと形をここへ残す
-  constructor(kinds) { Object.assign(this, { kinds: new Set(kinds), rows: new Map(), top: 0, full: false }); load(); }
+  constructor(kinds, room = 0) { Object.assign(this, { kinds: new Set(kinds), rows: new Map(), top: 0, full: false, room, atlas: ATLASES[room] }); load(room); }
 
   /** 横 w・縦 h 画素の場所を取る。縦の同じものを1段に並べる。 */
   #room(w, h) {
     let row = this.rows.get(h);
-    if (!row || row.x + w > ATLAS[0]) { this.rows.set(h, (row = { x: 0, y: this.top })); this.top += h; }
+    if (!row || row.x + w > this.atlas[0]) { this.rows.set(h, (row = { x: 0, y: this.top })); this.top += h; }
     row.x += w;
-    if (this.top > ATLAS[1] && !this.full) { this.full = true; console.error("room.webp に入りきらない"); }
+    if (this.top > this.atlas[1] && !this.full) { this.full = true; console.error(`${FILES[this.room]}.webp に入りきらない`); }
     Charts.high = this.top;
     return [row.x - w, row.y];
   }
 
   /** 部材の並び parts の、灯りの下の面に、絵の中の位置を付ける。線路に沿って曲げる前に呼ぶ。 */
   add(parts) {
-    Charts.keep?.parts.push(structuredClone(Object.fromEntries(Object.entries(parts).map(([kind, { position, color }]) => [kind, { position, color }]))));
+    if (Charts.room === this.room) Charts.keep?.parts.push(structuredClone(Object.fromEntries(Object.entries(parts).map(([kind, { position, color }]) => [kind, { position, color }]))));
     for (const [kind, part] of Object.entries(parts)) if (this.kinds.has(kind)) part.chart = this.#lay(part);
   }
 
@@ -65,13 +68,13 @@ export class Charts {
       const span = (axis) => { let low = Infinity, high = -Infinity; for (let k = i; k < end; k++) { const v = dot(axis, at(k)); low = Math.min(low, v); high = Math.max(high, v); } return [low, high - low]; };
       let [u, w] = span(a), [v, h] = span(c);
       if (h > w) [a, c, u, w, v, h] = [c, a, v, h, u, w];
-      const dense = p[1] < -1.5 ? DEEP : n[1] < -0.9 && p[1] < 6 ? COARSE : FINE, pixels = (s) => (s < 0.12 ? 1 : Math.max(2, Math.round(s * dense) + 1)), nx = Math.min(ATLAS[0], pixels(w)), ny = pixels(h), [x, y] = this.#room(nx, ny);
+      const dense = p[1] < -1.5 ? DEEP : n[1] < -0.9 && p[1] < 6 ? COARSE : FINE, pixels = (s) => (s < 0.12 ? 1 : Math.max(2, Math.round(s * dense) + 1)), nx = Math.min(this.atlas[0], pixels(w)), ny = pixels(h), [x, y] = this.#room(nx, ny);
       for (let k = i; k < end; k++) {
         const q = at(k);
-        chart[k * 2] = (x + 0.5 + (nx > 1 ? ((dot(a, q) - u) / w) * (nx - 1) : 0)) / ATLAS[0];
-        chart[k * 2 + 1] = (y + 0.5 + (ny > 1 ? ((dot(c, q) - v) / h) * (ny - 1) : 0)) / ATLAS[1];
+        chart[k * 2] = (x + 0.5 + (nx > 1 ? ((dot(a, q) - u) / w) * (nx - 1) : 0)) / this.atlas[0];
+        chart[k * 2 + 1] = (y + 0.5 + (ny > 1 ? ((dot(c, q) - v) / h) * (ny - 1) : 0)) / this.atlas[1];
       }
-      if (Charts.keep) { Charts.keep.charts.push(...a.map((s, k) => s * u + c[k] * v + n[k] * base), ...a, ...c, ...n, w, h, x, y, nx, ny); }
+      if (Charts.keep && Charts.room === this.room) { Charts.keep.charts.push(...a.map((s, k) => s * u + c[k] * v + n[k] * base), ...a, ...c, ...n, w, h, x, y, nx, ny); }
       i = end;
     }
     return chart;

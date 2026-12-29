@@ -204,7 +204,23 @@ blender -b --factory-startup -P scripts/bake_room.py -- 形のフォルダー ap
 ```
 
 - 地下街の明るさも同じ `room.webp` に焼く。
+- ラゾーナの側は、ガラスの扉の外の通路を `app/kawasaki.js` の `lazonaGate` が作る。扉の開いた所は3か所で、ほかのガラスは通れない。東口の外の舗装は `forecourt`、大屋根の下の明るさは `app/bake.js` の `porch_`。
+- ラゾーナの広場は地面より高いので、`scripts/export_town.py` が `app/lazona.js` の `PLAZA` を「床」として書き出す。床の高さだけなら `http://localhost:8770/?deck` で書き直せる。
 - 川崎駅の形を変えたら、`4,4 4,5 5,4 5,5` の区画の陰影を焼き直す。
+
+## 京急川崎駅の中
+
+1階の改札と大師線のホーム（3番・1番）、大階段、中2階、本線の2つのホームへの階段とエスカレーターは `app/keikyu-kawasaki.js`。並びと見た目は駅の中を歩く動画から決め、高さと細かい寸法は推定。
+
+- ホームへの階段の位置は、`app/rides.js` の京急川崎の `stairs` にも書く。駅の中には、高架の柱（`app/rails.js`）と、大師線の粗いホーム（`app/main.js`）を置かない。
+- 灯りの下に置く材質は、川崎駅の `Lit` に対して `Kk` が付く。明るさは `app/textures/room2.webp` に焼き、灯りの下に入る範囲は `app/bake.js` の `inRoom2_`。形・改札機・券売機・`app/kawasaki.js` の店やロッカーを変えたら焼き直し、`app/roomlight.js` の `VERSION` を上げる。
+
+```powershell
+python -X utf8 scripts/export_room.py 形のフォルダー keikyu
+blender -b --factory-startup -P scripts/bake_room.py -- 形のフォルダー app/textures keikyu
+```
+
+- 形を変えたら、`5,4 5,5` の区画の陰影も焼き直す。
 
 ## 車内
 

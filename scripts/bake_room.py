@@ -1,6 +1,6 @@
-"""川崎駅の中の明るさを Blender (Cycles) で計算し、app/textures/room.webp に焼き込む。
+"""川崎駅か京急川崎駅の中の明るさを Blender (Cycles) で計算し、app/textures/room.webp か room2.webp に焼き込む。
 
-使い方: blender -b --factory-startup -P scripts/bake_room.py -- 形のフォルダー app/textures [again = 前に計算した値 (room.npz) から、絵だけを作り直す]
+使い方: blender -b --factory-startup -P scripts/bake_room.py -- 形のフォルダー app/textures [keikyu = 京急川崎駅] [again = 前に計算した値 (room.npz) から、絵だけを作り直す]
 
 形は scripts/export_room.py で書き出す。天井の灯り・光る天井・天窓・店の明かりが壁や床で照り返した明るさに、
 3 m 以内のすき間の暗さを掛けて、面ごとに 1 m あたり約6画素で持つ。値 204 が明るさ 1（天井の灯りだけのとき）。
@@ -17,6 +17,7 @@ OFF, RIM = 0.004, 0.03  # 点を面から浮かせる長さと、面の端から
 GLOW, LAMP, SKY = 3.0, 22.0, 0.35  # 光る天井・灯り・開いた所から入る空の強さ
 NEAR = 3.0  # すき間の暗さを調べる範囲 (m)
 ONE = 204  # 明るさ 1 の値
+NAME, FLOORS = ("room2", (-0.36, 1.9)) if "keikyu" in sys.argv else ("room", (6.42,))  # 絵の名前と、明るさの基準にする床の高さ
 
 
 def setup():
@@ -184,7 +185,7 @@ def save(light, tight, c):
     for i in range(len(c)):
         cut = np.s_[y[i] : y[i] + ny[i], x[i] : x[i] + nx[i]]
         used[cut] = True
-        floor[cut] = c[i, 10] > 0.9 and abs(c[i, 1] - 6.42) < 0.05 and min(nx[i], ny[i]) > 8
+        floor[cut] = c[i, 10] > 0.9 and min(abs(c[i, 1] - f) for f in FLOORS) < 0.05 and min(nx[i], ny[i]) > 8
     middle = np.median(light[floor & (tight > 0.8)])
     print("charts", len(c), "used", used.mean().round(3), "floor", middle, "percentiles", np.percentile(light[used], [2, 10, 50, 90, 98]).round(3), flush=True)
     value = np.clip((np.maximum(light, 1e-4) / middle) ** 0.42, 0.42, 1.12) * np.clip(tight * 1.12, 0, 1) ** 0.8
@@ -195,7 +196,7 @@ def save(light, tight, c):
     done.colorspace_settings.name = "Non-Color"
     done.pixels.foreach_set(sheet.ravel())
     done.file_format = "WEBP"
-    done.save(filepath=str(OUT / "room.webp"), quality=88)
+    done.save(filepath=str(OUT / f"{NAME}.webp"), quality=88)
 
 
 main()

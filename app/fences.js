@@ -1,7 +1,7 @@
 // 地上の線路の両側に立てる、金網の柵。南武線と、ほかのすべての路線に付ける。
 // 高架と盛土には壁があるので、立てるのは地面の高さの所だけ。隣の線路との間・踏切と道・ホームと駅舎・川の上は空ける。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=72";
+import { Builder, MATERIALS } from "./scenery.js?v=73";
 
 const GROUND = -0.6;
 const STEP = 1.25, PANEL = 2; // 調べる間隔 (m) と、柱から柱までの、その数

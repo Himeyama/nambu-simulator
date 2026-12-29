@@ -2,12 +2,13 @@
 // 部屋と階段の並びは JR 東日本の構内図、壁・天井・案内の見た目は駅の中を歩く動画と写真から。高さと細かい寸法は推定。
 // 座標は plaza.js と同じで、x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離（＋が東京寄り）。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=72";
-import { wickets } from "./wickets.js?v=72";
-import { escalator } from "./escalators.js?v=72";
-import { sellers } from "./sellers.js?v=72";
-import { mat, panel, write } from "./shukugawara.js?v=72";
-import { clockTower, fingerpost, gateBand, stationBand, westHall } from "./concourse.js?v=72";
+import { Builder, MATERIALS } from "./scenery.js?v=73";
+import { wickets } from "./wickets.js?v=73";
+import { escalator } from "./escalators.js?v=73";
+import { sellers } from "./sellers.js?v=73";
+import { mat, panel, write } from "./shukugawara.js?v=73";
+import { MAIN } from "./underground.js?v=73";
+import { clockTower, fingerpost, gateBand, stationBand, westHall } from "./concourse.js?v=73";
 
 const GROUND = -0.6;
 export const FLOOR = 6.42, SLAB = 5.5; // 改札階の床と、その下の面
@@ -20,19 +21,20 @@ MATERIALS.glow = new THREE.MeshBasicMaterial({ vertexColors: true }); // 光る�
 MATERIALS.smooth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }); // 中の壁・天井・柱。コンクリートの肌を付けない
 /** 灯りの下に置く材質。元の材質を写し、外の陰の代わりに天井の灯りで照らす（bake.js の LAMPLIT）。 */
 const LAMPLIT = ["smooth", "plain", "pavers", "ribs", "wicket", "seller", "brushed", "enamel", "guideZ", "guideX", "tactile", "comb", "notice", "flap", "tread", "marble", "lattice", "chrome"];
-export const CHARTED = LAMPLIT.filter((kind) => kind !== "flap" && kind !== "tread").map((kind) => `${kind}Lit`); // 明るさを焼いた絵 (roomlight.js) を持つ材質
+const charted = (tail) => LAMPLIT.filter((kind) => kind !== "flap" && kind !== "tread").map((kind) => kind + tail);
+export const CHARTED = charted("Lit"), CHARTED2 = charted("Kk"); // 明るさを焼いた絵 (roomlight.js) を持つ材質。Kk は京急川崎駅 (keikyu-kawasaki.js)
 /** main.js が、材質に影を渡す前に呼ぶ。 */
 export function lampMaterials() {
-  for (const kind of LAMPLIT) {
+  for (const tail of ["Lit", "Kk"]) for (const kind of LAMPLIT) {
     const from = MATERIALS[kind], own = from.clone();
     if (Object.hasOwn(from, "onBeforeCompile")) Object.assign(own, { onBeforeCompile: from.onBeforeCompile, customProgramCacheKey: from.customProgramCacheKey });
-    own.defines = { ...own.defines, LAMPLIT: "", ...(kind === "flap" || kind === "tread" ? {} : { CHARTED: "" }) };
+    own.defines = { ...own.defines, LAMPLIT: "", ...(kind === "flap" || kind === "tread" ? {} : { CHARTED: "" }), ...(tail === "Kk" ? { ROOM2: "" } : {}) };
     own.userData = { ...from.userData };
-    MATERIALS[`${kind}Lit`] = own;
+    MATERIALS[kind + tail] = own;
   }
 }
 /** 同じ所へ積むが、灯りの下の材質を使う Builder。 */
-export const lamplit = (b) => Object.assign(Object.create(b), { part: (kind) => { const own = kind === "plain" ? "smooth" : kind; return b.part(MATERIALS[`${own}Lit`] ? `${own}Lit` : kind); } });
+export const lamplit = (b, tail = "Lit") => Object.assign(Object.create(b), { part: (kind) => { const own = kind === "plain" ? "smooth" : kind; return b.part(MATERIALS[own + tail] ? own + tail : kind); } });
 
 // ---------- 階段の並び ----------
 /** ホームごとの、中心の横位置 [距離, 横位置]、床の高さ [距離, 高さ]、階段の幅の半分、線路の側で見せる案内。値は、線路とホームのデータから測った。 */
@@ -73,7 +75,7 @@ function pointer(g, x, y, size, way, tint) {
   g.restore();
 }
 /** 横長の案内板。parts は [矢印 か null, 日本語, 英語, 幅の割合, 地の色] で、左から並べる。 */
-const board = (parts, wide, high, base = YELLOW, ink = "#1b1b1b") => panel(Math.min(2048, Math.round((160 * wide) / high)), 160, (g, w, h) => {
+export const board = (parts, wide, high, base = YELLOW, ink = "#1b1b1b") => panel(Math.min(2048, Math.round((160 * wide) / high)), 160, (g, w, h) => {
   const total = parts.reduce((n, p) => n + (p[3] ?? 1), 0);
   let x = 0;
   for (const [way, text, latin, share = 1, back = base] of parts) {
@@ -107,7 +109,7 @@ const LINES = {
 
 // ---------- 部品 ----------
 /** x が動く向きの板や棒。za では [xa0, xa1]・[ya0, ya1]、zb では [xb0, xb1]・[yb0, yb1] の断面になる。 */
-function incline(b, za, [xa0, xa1], [ya0, ya1], zb, [xb0, xb1], [yb0, yb1], tint, kind = "plain") {
+export function incline(b, za, [xa0, xa1], [ya0, ya1], zb, [xb0, xb1], [yb0, yb1], tint, kind = "plain") {
   const up = Math.sign(zb - za), a = [[xa0, ya0, za], [xa1, ya0, za], [xa1, ya1, za], [xa0, ya1, za]], c = [[xb0, yb0, zb], [xb1, yb0, zb], [xb1, yb1, zb], [xb0, yb1, zb]], tilt = Math.hypot(yb1 - ya1, zb - za), run = Math.abs(zb - za);
   const quad = (p, q, r, s, n) => {
     const e = q.map((v, i) => v - p[i]), f = r.map((v, i) => v - p[i]), out = (e[1] * f[2] - e[2] * f[1]) * n[0] + (e[2] * f[0] - e[0] * f[2]) * n[1] + (e[0] * f[1] - e[1] * f[0]) * n[2] > 0;
@@ -122,10 +124,10 @@ function incline(b, za, [xa0, xa1], [ya0, ya1], zb, [xb0, xb1], [yb0, yb1], tint
   quad(c[0], c[1], c[2], c[3], [0, 0, up]);
 }
 /** z の向きに長い箱。線路の曲がりに沿うように、6 m ごとに分ける。 */
-const long = (b, x0, x1, y0, y1, z0, z1, tint, kind) => { const n = Math.max(1, Math.round((z1 - z0) / 6)), l = (z1 - z0) / n; for (let i = 0; i < n; i++) b.box((x0 + x1) / 2, y0, z0 + (i + 0.5) * l, x1 - x0, y1 - y0, l, tint, kind); };
-const block = (b, x0, x1, y0, y1, z0, z1, tint, kind, bay) => b.box((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, tint, kind, bay);
+export const long = (b, x0, x1, y0, y1, z0, z1, tint, kind) => { const n = Math.max(1, Math.round((z1 - z0) / 6)), l = (z1 - z0) / n; for (let i = 0; i < n; i++) b.box((x0 + x1) / 2, y0, z0 + (i + 0.5) * l, x1 - x0, y1 - y0, l, tint, kind); };
+export const block = (b, x0, x1, y0, y1, z0, z1, tint, kind, bay) => b.box((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, tint, kind, bay);
 /** 四角い範囲を、穴を避けて小さな四角に分ける。 */
-function* cells([x0, x1], [z0, z1], holes) {
+export function* cells([x0, x1], [z0, z1], holes) {
   const cuts = [...new Set([z0, z1, ...holes.flatMap(([a, c]) => [a, c]).filter((z) => z > z0 && z < z1)])].sort((p, q) => p - q);
   for (let i = 1; i < cuts.length; i++) {
     const n = Math.max(1, Math.round((cuts[i] - cuts[i - 1]) / 6)), l = (cuts[i] - cuts[i - 1]) / n;
@@ -156,7 +158,7 @@ function ribbed(b, [px, pz], [qx, qz], y0, y1, n, tint) {
   b.face("ribs", order.map((i) => f[i]), [n[0], 0, n[1]], order.map((i) => uv[i]), tint);
 }
 /** 奥へ out の向きに開いた店の正面。along は壁の伸びる向き、at は壁の面、from〜to はその範囲。中が明るい。 */
-function shopfront(b, along, at, out, from, to, { y = FLOOR, high = 2.7, tint = "#4a3d33", light = "#fff1d6", look = Math.abs(Math.round(from / 3)) % 3, goods = ["#a4683f", "#d9b36a", "#8c9a5b", "#c95a4a", "#e8dcc2", "#6d8fa8"] } = {}) {
+export function shopfront(b, along, at, out, from, to, { y = FLOOR, high = 2.7, tint = "#4a3d33", light = "#fff1d6", look = Math.abs(Math.round(from / 3)) % 3, goods = ["#a4683f", "#d9b36a", "#8c9a5b", "#c95a4a", "#e8dcc2", "#6d8fa8"] } = {}) {
   const box = (s0, s1, y0, y1, d0, d1, color, kind) => (along === "x" ? block(b, s0, s1, y + y0, y + y1, Math.min(at + out * d0, at + out * d1), Math.max(at + out * d0, at + out * d1), color, kind) : block(b, Math.min(at + out * d0, at + out * d1), Math.max(at + out * d0, at + out * d1), y + y0, y + y1, s0, s1, color, kind));
   const n = Math.max(1, Math.round((to - from) / 2.4)), w = (to - from) / n;
   box(from, to, 0.1, high, -0.9, -0.86, light, "glow"); // 奥の明るい壁
@@ -187,7 +189,7 @@ function shopfront(b, along, at, out, from, to, { y = FLOOR, high = 2.7, tint = 
   else b.face("pane", [[at, y + 0.12, from], [at, y + 0.12, to], [at, y + high, to], [at, y + 0.12, from], [at, y + high, to], [at, y + high, from]], [out, 0, 0], null, "#ffffff");
 }
 /** コインロッカーの列。x に沿って並び、out が表の z の向き。 */
-function lockers(b, x0, x1, z, out, tint, y = FLOOR) {
+export function lockers(b, x0, x1, z, out, tint, y = FLOOR) {
   const w = 0.62, n = Math.floor((x1 - x0) / w), face = z + out * 0.5;
   block(b, x0, x0 + n * w, y, y + 2, Math.min(z, face), Math.max(z, face), "#3b4543");
   for (let i = 0; i < n; i++) {
@@ -199,9 +201,9 @@ function lockers(b, x0, x1, z, out, tint, y = FLOOR) {
   }
 }
 /** 券売機。もとの形は x の向きを向いているので、z の向き out に回して置く。 */
-function ticketing(b, x, z, out, count) {
+export function ticketing(b, x, z, out, count, y = FLOOR) {
   const own = new Builder();
-  sellers(own, { x: 0, out: 1, y: FLOOR, z: 0, count });
+  sellers(own, { x: 0, out: 1, y, z: 0, count });
   for (const [kind, part] of Object.entries(own.parts)) {
     const to = b.part(kind), turn = (list, dx, dz) => { for (let i = 0; i < list.length; i += 3) [list[i], list[i + 2]] = [dx - out * list[i + 2], dz + out * list[i]]; };
     turn(part.position, x, z); turn(part.normal, 0, 0);
@@ -294,6 +296,62 @@ function lift(b, hang, name, z, face) {
   }
 }
 
+// ---------- 境目 ----------
+const flat = (b, points, n, tint, kind = "plain") => { // 凸な多角形の板。表は n の側
+  const [p, q, r] = points, e = q.map((v, i) => v - p[i]), f = r.map((v, i) => v - p[i]), out = (e[1] * f[2] - e[2] * f[1]) * n[0] + (e[2] * f[0] - e[0] * f[2]) * n[1] + (e[0] * f[1] - e[1] * f[0]) * n[2] > 0;
+  for (let i = 2; i < points.length; i++) b.face(kind, out ? [p, points[i - 1], points[i]] : [p, points[i], points[i - 1]], n, null, tint);
+};
+/** 丸い天井の通路と、ラゾーナ寄りの板張りの天井との境。天井が一段下がる、白い垂れ壁。 */
+function portal(b, x, arch) {
+  const X0 = x - 0.35, X1 = x + 0.3, HEM = [[-23.3, 9.42], [-22.2, 9.7], [-20.4, 10.35], [-18, 11.2], [-15.2, 12.1], [-11, 12.1]], TOP = arch.at(-1)[1] + 0.3, white = "#f1f0eb";
+  for (const flip of [false, true]) for (let i = 1; i < HEM.length; i++) {
+    const [[za, ya], [zb, yb]] = [HEM[i - 1], HEM[i]].map(([z, y]) => [flip ? -22 - z : z, y]);
+    for (const [at, n] of [[X0, -1], [X1, 1]]) flat(b, [[at, ya, za], [at, yb, zb], [at, TOP, zb], [at, TOP, za]], [n, 0, 0], white);
+    const l = Math.hypot(zb - za, yb - ya); flat(b, [[X0, ya, za], [X1, ya, za], [X1, yb, zb], [X0, yb, zb]], [0, -Math.abs(zb - za) / l, ((yb - ya) / l) * Math.sign(zb - za)], "#dcdad3");
+  }
+}
+/** 中央東口の外。大屋根の下の、濃い灰色の舗装と、地下街アゼリアの降り口へまっすぐ向かう誘導ブロック。 */
+function forecourt(b, y0, onRoad) {
+  const { x0, x1, z0, z1 } = MAIN, y = y0 - 0.012;
+  for (const [xs, zs] of [[[x1 + 0.02, -129.9], [-32, 15.5]], [[-161, x1 + 0.02], [-32, z0 - 0.22]], [[-161, x1 + 0.02], [z1 + 0.22, 15.5]], [[-161, x0 - 0.22], [z0 - 0.22, z1 + 0.22]]]) for (const [a, c, p, q] of cells(xs, zs, [])) if (!onRoad((a + c) / 2, (p + q) / 2)) mat(b, a, c, p, q, y, "marble", 0.9, "#7d7f80");
+  block(b, -130.02, -129.84, y0 - 0.02, y0 + 0.006, -24, 2, STEEL, "brushed"); // 床の境目の金物
+  mat(b, x1 + 0.35, x1 + 0.95, z0 + 0.6, z1 - 0.6, y0 + 0.004, "tactile", 0.3, "#ffffff"); // 降り口の前の点状ブロック
+  mat(b, x1 + 1.5, x1 + 3.1, -9.9, -7.9, y0 + 0.003, "smooth", 1, "#4f9fc4"); mat(b, x1 + 1.6, x1 + 3, -9.8, -7.98, y0 + 0.006, "smooth", 1, "#eef4f6"); // 床の案内
+  for (const z of [z0 - 1.5, z1 + 1.5]) { // 白い段の植え込みと、橙の垂れ幕
+    block(b, x1 - 0.2, x1 + 1.6, y0, y0 + 0.42, z - 0.85, z + 0.85, "#f1f0eb"); block(b, x1 + 0.05, x1 + 1.35, y0 + 0.42, y0 + 0.78, z - 0.6, z + 0.6, "#f1f0eb"); block(b, x1 + 0.13, x1 + 1.27, y0 + 0.78, y0 + 1.02, z - 0.52, z + 0.52, "#5d7f3c");
+    for (const u of [-0.36, 0.36]) b.box(x1 + 0.7, y0 + 0.78, z + u, 0.05, 1.9, 0.05, "#aeb4b7", "brushed");
+    block(b, x1 + 0.68, x1 + 0.72, y0 + 1.15, y0 + 2.62, z - 0.34, z + 0.34, "#e07a2c");
+  }
+}
+/** ガラスの扉の外から、ラゾーナの広場へ抜ける通路。駅の床が途切れずに続き、低い天井の両側に店が並ぶ。 */
+function* lazonaGate(b, onRoad) {
+  const EDGE = (z) => 54.2 - (5.5 * (z + 23)) / 24, [N, S] = [0.9, -22.9], [A, C] = [-3.15, -19.75], X = 61, END = 81.5, LID = 10.78, y = FLOOR + 0.035, slab = (points, h, tint, kind) => flat(b, points.map(([u, z]) => [u, h, z]), [0, 1, 0], tint, kind);
+  for (let i = 0; i < 6; i++) { // 扉の前。床の石は、扉の線で切る
+    const [p, q] = [S + ((N - S) * i) / 6, S + ((N - S) * (i + 1)) / 6], x0 = Math.max(EDGE(p), EDGE(q)) + 0.36; // 端は、茶色い帯の下に隠れる
+    mat(b, x0, X, p, q, FLOOR + 0.03, "pavers", 2.4, "#dcd7cc");
+    slab([[EDGE(p) + 0.35, p], [EDGE(p) + 1.75, p], [EDGE(q) + 1.75, q], [EDGE(q) + 0.35, q]], y, "#8d6a50"); // 茶色い石の帯
+    slab([[EDGE(p) - 0.3, p], [EDGE(p) + 0.36, p], [EDGE(q) + 0.36, q], [EDGE(q) - 0.3, q]], y - 0.003, "#d6d2c8"); // 扉の下の石
+    slab([[EDGE(p) + 0.12, p], [EDGE(p) + 0.3, p], [EDGE(q) + 0.3, q], [EDGE(q) + 0.12, q]], y + 0.004, STEEL, "brushed"); // 金属の敷居
+    flat(b, [[EDGE(p) - 0.05, LID, p], [X, LID, p], [X, LID, q], [EDGE(q) - 0.05, LID, q]], [0, -1, 0], "#f1f0eb");
+    flat(b, [[EDGE(p) - 0.05, LID + 0.12, p], [X, LID + 0.12, p], [X, LID + 0.12, q], [EDGE(q) - 0.05, LID + 0.12, q]], [0, 1, 0], "#b9b6ae");
+  }
+  for (const [z, x0, x1] of [[N, 49, 60.2], [S, 54.6, 60.6]]) block(b, x0, x1, LID - 0.75, LID + 0.14, z - 0.1, z + 0.1, "#ebe9e3"); // 屋根の縁
+  for (const [x0, x1, z0, z1] of cells([X, END], [C, A], [])) { mat(b, x0, x1, z0, z1, FLOOR + 0.03, "pavers", 2.4, "#dcd7cc"); block(b, x0, x1, LID, LID + 0.08, z0, z1, "#f1f0eb"); }
+  block(b, END, END + 0.2, 9.6, LID + 0.1, C, A, "#ebe9e3");
+  yield;
+  // 天井の明るい筋と、丸い灯りの代わりの小さな灯り
+  for (let x = 63; x < END - 1; x += 4.4) b.box(x + 1.4, LID - 0.04, -11.45, 2.9, 0.05, 3.2, "#fbfaf4", "glow");
+  for (let x = 57; x < END; x += 3.2) for (const z of [-17.4, -5.5]) b.box(x, LID - 0.03, z, 0.3, 0.04, 0.3, "#ffffff", "tube");
+  // 両側の店。上は白い壁
+  for (const [z, out] of [[C + 0.95, 1], [A - 0.95, -1]]) {
+    for (const [x0, x1, look, tint] of [[61.4, 67.6, 2, "#e7e5de"], [68.2, 74.4, 0, "#33413a"], [75, 81.2, 2, "#5b3a2c"]]) shopfront(b, "x", z, out, x0, x1, { look, tint, high: 2.9 });
+    block(b, 61, END, 9.66, LID, Math.min(z, z - out * 0.9), Math.max(z, z - out * 0.9), "#f1f0eb");
+    for (const x of [61.2, 67.9, 74.7, 81.35]) block(b, x - 0.18, x + 0.18, FLOOR, LID, Math.min(z + out * 0.1, z - out * 0.9), Math.max(z + out * 0.1, z - out * 0.9), "#f1f0eb");
+  }
+  for (const z of [-17.8, -4.2]) guideX(b, z + (z < -11 ? 1 : -1.6), 49.6, 60.5, FLOOR + 0.03);
+  void onRoad;
+}
+
 // ---------- 組み立て ----------
 export const SOUTH = [-65.7, -23], NORTH = [3, 87]; // 改札内の、南と北の範囲
 const EAST = -46; // 改札内の東の壁
@@ -333,6 +391,11 @@ export function* interior(town, hang, onRoad) {
     for (const z of [-20, -2]) b.box((x + e) / 2, 12.12, z, 0.32, 0.05, 0.32, "#ffffff", "tube");
   }
   westHall(b, hang, WEST, FLOOR);
+  portal(b, WEST, arch);
+  yield* lazonaGate(b, onRoad);
+  // 通路と改札・店のあいだの、低い天井
+  for (const [a, c, p, q] of cells([FAR, WEST], [1.3, 3.04], [])) block(b, a, c, 9.14, 9.22, p, q, "#e9e6df");
+  for (const x of [-20.6, -16.6, -12.6, -8.6, -4, 1]) b.box(x, 9.11, 1.9, 0.3, 0.04, 0.3, "#ffffff", "tube");
   guideX(b, -10.6, -96, 5);
   guideZ(b, 5.15, -17.65, -4.35);
   for (const z of [-17.8, -4.2]) guideX(b, z, 5, 49.5);
@@ -546,7 +609,8 @@ export function* interior(town, hang, onRoad) {
 
   // ---- 中央東口。地上の広間から、大階段とエスカレーターで中央通路へ上がる ----
   const [Z0, Z1, SIDE] = [-24, 2, -5.2], FOOT = -117.4, HEAD = -104.4, y0 = GROUND + 0.04, PALE = "#e6e4de";
-  for (let x = -129.9; x < FOOT; x += 6.3) mat(b, x, Math.min(x + 6.3, -103), Z0, Z1, y0, "pavers", 2.4, "#cfcac0");
+  for (const [x0, x1, z0, z1] of cells([-129.9, -103], [Z0, Z1], [])) mat(b, x0, x1, z0, z1, y0, "marble", 1.8, "#d9c9b0"); // 大判の、ベージュの石
+  forecourt(town, y0, onRoad);
   block(b, HEAD, -92, FLOOR - 0.4, FLOOR, -23, 1, "#c9c5bb");
   mat(b, HEAD, -92, -23, 1, FLOOR + 0.006, "pavers", 2.4, "#dcd7cc");
   const flightX = (z0, z1, tint, moving) => { // x の向きに上がる段
@@ -588,7 +652,7 @@ export function* interior(town, hang, onRoad) {
     for (const u of [-0.29, 0.29]) b.box(x - 0.02, y0 + 0.03, -1.6 + u, 0.05, 2.1, 0.56, "#d5dadc", "brushed");
     hang(board([[null, "エレベーター", "Elevator"]], 1.7, 0.36, "#1d2b52", "#ffffff"), 1.7, 0.36, x - 0.05, y0 + 2.6, -1.6, [-1, 0]);
   }
-  guideX(b, -7, -133, FOOT - 0.5, y0);
+  guideX(b, -5.5, -133.2, FOOT - 0.5, y0 + 0.004);
   guideX(b, -7, HEAD + 1, -96, FLOOR);
   for (const [x, z, yaw] of [[-124, -14, 1.6], [-119.6, -8, -1.5], [-123.6, -2, 1.4], [-127.6, -9, 1.5], [-120.2, -19.4, -1.6]]) stand(x, z, yaw, y0);
 }

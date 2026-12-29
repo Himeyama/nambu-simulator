@@ -1,12 +1,12 @@
 // 駅の入口。地上の駅舎の開口と改札、橋上駅舎や高架駅の出入口、駅名の看板。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。形は駅前から見た姿をもとにし、寸法は推定。
 import * as THREE from "three";
-import { STEEL, flight } from "./plaza.js?v=72";
-import { wickets } from "./wickets.js?v=72";
-import { gateWidth } from "./lines.js?v=72";
-import { WIDTH, sellers } from "./sellers.js?v=72";
-import { keikyuFront } from "./keikyu.js?v=72";
-import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=72";
+import { STEEL, flight } from "./plaza.js?v=73";
+import { wickets } from "./wickets.js?v=73";
+import { gateWidth } from "./lines.js?v=73";
+import { WIDTH, sellers } from "./sellers.js?v=73";
+import { keikyuFront } from "./keikyu.js?v=73";
+import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=73";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08, CEIL = GROUND + 3.1;
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', GLASS = "#4c5d67", LIGHT = "#f3f1ea";
@@ -201,7 +201,7 @@ export function stairBlock(b, hang, name, { x0, x1, z, len, height, wall, open }
 }
 
 /** 入口の前に張り出した、柱で支えるガラスのひさしと、その上に立つ駅名の看板。京急川崎駅の写真に合わせてある。 */
-function canopy(b, hang, name, x, z, out, w) {
+export function canopy(b, hang, name, x, z, out, w) {
   const deep = 3.4, y = GROUND + 3.45, m = x + (out * deep) / 2, far = x + out * deep, pipe = "#c3c8ca", half = w / 2 + 0.9;
   for (const s of [-1, 1]) b.tube([x + out * (deep - 0.7), GROUND, z + s * (half - 0.9)], [x + out * (deep - 0.7), y, z + s * (half - 0.9)], 0.2, "#d3d6d6", 14);
   b.box(x + out * (deep - 0.7), y - 0.22, z, 0.2, 0.22, half * 2, pipe); // 柱の上の梁
