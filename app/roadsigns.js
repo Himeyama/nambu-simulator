@@ -4,7 +4,7 @@
 // 絵と板の輪郭は、標準図と実物の写真から測ったもの（sign-shapes.js）。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { SIGNS } from "./sign-shapes.js?v=60";
+import { SIGNS } from "./sign-shapes.js?v=61";
 
 const GROUND = -0.6;
 const SHOWN = 360, MOST = 400; // 描く距離 (m) と、種類ごとの上限

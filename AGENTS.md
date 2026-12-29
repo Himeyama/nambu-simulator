@@ -81,6 +81,15 @@ blender -b --factory-startup -P scripts/slim_cars.py -- 元のGLBのフォルダ
 uv run --no-project --with numpy --with scipy --with pillow python -I -X utf8 scripts/pack_cars.py 軽くした車のフォルダー app
 ```
 
+### 自動車・スクーター・自動販売機の陰影
+
+すき間と足元の暗さは `bake_vehicles.py` で計算し、`app/textures/` の `cars-shade.jpg`・`vending-shade.jpg`・`contact.jpg`（地面に落ちる陰り）と、`app/data/scooter-shade.bin` に焼いてある。画面に重ねるのは `app/shade.js`。`app/data/cars.bin`、スクーターの形、自動販売機の正面の絵の配置のどれかを変えたら焼き直し、`app/shade.js` の `VERSION` を上げる。自動販売機の凹凸は、スクリプトの `relief` に、絵と同じ画素の位置で書いてある。
+
+```powershell
+python scripts/export_scooter.py 書き出しのフォルダー  # http://localhost:8771/ を開き、「書き出しました」と出たら Ctrl+C で止める
+blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app
+```
+
 ## 空と表面の写真
 
 空と、壁・屋根・舗装・草の写真（CC0）は、ページが Poly Haven から直接読む。素材の一覧は `app/photos.js`、復号は `app/photo-worker.js`（別スレッド）にある。届かないときは、計算で描いた空と、模様のない面で動く。

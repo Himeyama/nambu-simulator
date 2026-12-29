@@ -2,6 +2,7 @@
 // 形は、真横から撮った写真の輪郭を画素で測り、断面をつないで作る。縮尺は前後の車輪の間隔 1.18 m で決めた。
 // 座標は x = 左、y = 上、z = 前（メートル）。原点は、足元の地面の、乗る人の真下。
 import * as THREE from "three";
+import { baked, contact, MARK, markShape, SCOOTER, shadePoints } from "./shade.js?v=61";
 
 export const BASE = 1.18; // 前後の車輪の間隔
 const PX = BASE / 878; // 写真1画素の長さ。車輪の中心は (253, 767) と (1131, 767)
@@ -91,7 +92,7 @@ function band(top, low) {
 
 export class Scooter {
   constructor() {
-    const look = (color, roughness, metalness = 0, more = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, side: THREE.DoubleSide, ...more });
+    const look = (color, roughness, metalness = 0, more = {}) => shadePoints(new THREE.MeshStandardMaterial({ color, roughness, metalness, side: THREE.DoubleSide, ...more }));
     const paint = look("#a80d12", 0.16), dark = look("#1d1e20", 0.62), seat = look("#202123", 0.5), black = look("#0e0f10", 0.28), chrome = look("#d5d8da", 0.12, 1), tire = look("#161718", 0.92), gray = look("#8b8c8d", 0.35, 0.3);
     const glass = look("#e9eef0", 0.06, 0.2, { emissive: "#fff4dc", emissiveIntensity: 0.9 }), red = look("#8c0f12", 0.15, 0, { emissive: "#ff1a12", emissiveIntensity: 0.3 }), amber = look("#e6952a", 0.2), plate = look("#f4f5f2", 0.5), mirror = look("#b9c3c9", 0.04, 1);
     this.red = red;
@@ -181,13 +182,31 @@ export class Scooter {
     this.steer.add(this.wheels[0]);
     this.wheels[1].position.set(0, REAR[1], REAR[0]);
     this.root.add(this.wheels[1]);
+    // 焼いた暗さ。部品の順と頂点の順は、scripts/export_scooter.py が書き出すときと同じ。wheel は 1 = 前の車輪、2 = 後ろの車輪
+    this.parts = [];
+    this.root.traverse((mesh) => { if (mesh.isMesh) this.parts.push({ mesh, wheel: this.wheels.indexOf(mesh.parent) + 1 }); });
+    for (const { mesh: { geometry } } of this.parts) geometry.setAttribute("shade", new THREE.BufferAttribute(new Uint8Array(geometry.attributes.position.count).fill(255), 1, true));
+    this.#shade().catch((error) => { console.error(error); });
+    // 地面の陰り。車体を傾けても、地面に付けたままにする
+    this.mark = new THREE.Mesh(markShape(MARK.scooter, SCOOTER), contact);
+    this.mark.geometry.translate(0, 0, SCOOTER[2]);
+    this.root.add(this.mark);
     this.root.visible = false;
   }
 
+  async #shade() {
+    const response = await fetch(baked("data/scooter-shade.bin"));
+    if (!response.ok) throw new Error(`scooter-shade.bin: ${response.status}`);
+    const all = new Uint8Array(await response.arrayBuffer());
+    if (all.length !== this.parts.reduce((n, { mesh }) => n + mesh.geometry.attributes.shade.count, 0)) throw new Error("scooter-shade.bin: 形を変えたら焼き直す");
+    let at = 0;
+    for (const { mesh: { geometry: { attributes: { shade } } } } of this.parts) { shade.array.set(all.subarray(at, (at += shade.count))); shade.needsUpdate = true; }
+  }
   /** went は進んだ距離 (m)、angle はハンドルを切った角度（左が正）、braking はブレーキをかけているか。 */
   update(went, angle, braking) {
     for (const w of this.wheels) w.rotation.x = (w.rotation.x + went / WHEEL) % (Math.PI * 2);
     this.steer.rotation.y = angle;
+    this.mark.rotation.z = -this.root.rotation.z;
     this.red.emissiveIntensity = braking ? 3 : 0.3;
   }
 }

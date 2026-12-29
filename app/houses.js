@@ -1,12 +1,12 @@
 // 矢向・鹿島田・尻手の駅舎と駅前。形と色は駅前と空からの写真に合わせ、寸法は写真の人や柱から見積もったもの。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。会社の標章は入れない。
 import * as THREE from "three";
-import { STEEL, bar, flight, glazing, lerp, logo, prism, rectangle, upright, write } from "./plaza.js?v=60";
-import { concourse } from "./entrances.js?v=60";
-import { drinks } from "./drinks.js?v=60";
-import { sellers } from "./sellers.js?v=60";
-import { mat } from "./shukugawara.js?v=60";
-import { wickets } from "./wickets.js?v=60";
+import { STEEL, bar, flight, glazing, lerp, logo, prism, rectangle, upright, write } from "./plaza.js?v=61";
+import { concourse } from "./entrances.js?v=61";
+import { drinks } from "./drinks.js?v=61";
+import { sellers } from "./sellers.js?v=61";
+import { mat } from "./shukugawara.js?v=61";
+import { wickets } from "./wickets.js?v=61";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08;
 const DARK = "#3c4a52";
@@ -97,7 +97,7 @@ export function* yako(b, sign) {
   box(-23.4, -22.4, GROUND + 0.7, GROUND + 1.75, 58.6, 59.7, "#cf2a23");
   box(-23.1, -22.7, GROUND, GROUND + 0.7, 58.95, 59.35, "#2b2e30");
   box(-23.42, -23.4, GROUND + 1.42, GROUND + 1.5, 58.8, 59.5, "#2b2e30");
-  drinks(b, (face, w, h, x, y, z) => sign(face, w, h, x, y, z, [-1, 0]), -20.55, GROUND, 57.15, "x-", "red");
+  drinks(b, (face, w, h, x, y, z, facing) => sign(face, w, h, x, y, z, { "x-": [-1, 0], "z+": [0, 1], "z-": [0, -1] }[facing]), -20.55, GROUND, 57.15, "x-", "red");
   for (let k = 0; k < 12; k++) box(-21.05, -21.03, GROUND + 0.95 + (k % 3) * 0.27, GROUND + 1.12 + (k % 3) * 0.27, 56.76 + Math.floor(k / 3) * 0.21, 56.88 + Math.floor(k / 3) * 0.21, ["#c8382f", "#2f6fb0", "#e0a526", "#2f8a57"][k % 4]);
 }
 

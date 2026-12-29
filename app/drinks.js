@@ -1,16 +1,35 @@
 // 自動販売機。JR の駅は、白い機械に青緑の曲線の塗り分け。ほかは、よくある赤い機械と青い機械。色と並びは写真に合わせ、会社や商品の標章は入れない。
 import * as THREE from "three";
-import "./blocks.js?v=60"; // 塗装の材質 enamel
-import { MATERIALS } from "./scenery.js?v=60";
-import { panel } from "./shukugawara.js?v=60";
+import "./blocks.js?v=61"; // 塗装の材質 enamel
+import { MATERIALS } from "./scenery.js?v=61";
+import { baked, contact, MARK, markCorners } from "./shade.js?v=61";
+import { panel as flat } from "./shukugawara.js?v=61";
 
 const TEAL = "#0f7487";
 const SIZE = [1.05, 1.75, 0.75]; // 幅・高さ・奥行き (m)
 
+MATERIALS.contact = contact;
+/** 焼いた暗さの絵。左から、JR の駅の正面・ほかの正面・側面 (scripts/bake_vehicles.py)。 */
+const shade = new Image();
+shade.src = baked("textures/vending-shade.jpg");
+const arrived = shade.decode().catch((error) => { console.error("vending-shade.jpg", error); return Promise.reject(error); });
+/** 絵を描き、暗さの絵の、左から left 画素の所を重ねる。 */
+function panel(width, height, left, draw) {
+  let pen = null;
+  const material = flat(width, height, (g) => { pen = g; draw(g); });
+  arrived.then(() => {
+    pen.globalCompositeOperation = "multiply";
+    pen.drawImage(shade, left, 0, width, height, 0, 0, width, height);
+    pen.globalCompositeOperation = "source-over";
+    material.map.needsUpdate = true;
+  }, () => {});
+  return material;
+}
+
 /** 角の丸い四角を塗る関数を返す。 */
 const painter = (g) => (color, x, y, w, h, r = 0) => { g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
 /** JR の駅の機械の正面。中から光る。 */
-const station = panel(512, 892, (g) => {
+const station = panel(512, 892, 0, (g) => {
   const rect = painter(g);
   rect("#eceae7", 0, 0, 512, 892);
   // 左下から右へ上がる、青緑の塗り分け
@@ -52,7 +71,7 @@ const station = panel(512, 892, (g) => {
 });
 
 /** ほかの機械の正面。coat は塗装の色、poster は掲示の色、dial は、支払いの機械をまとめた黒い板があるか。 */
-const plain = ({ coat, edge, poster, dial }) => panel(512, 892, (g) => {
+const plain = ({ coat, edge, poster, dial }) => panel(512, 892, 512, (g) => {
   const rect = painter(g);
   rect(coat, 0, 0, 512, 892);
   rect(edge, 0, 0, 512, 6); rect(edge, 0, 0, 5, 892); rect(edge, 507, 0, 5, 892); rect(edge, 340, 440, 2, 250);
@@ -94,26 +113,30 @@ const plain = ({ coat, edge, poster, dial }) => panel(512, 892, (g) => {
 });
 
 /** JR の駅の機械の側面。白地に、青緑の縦長の丸い形。 */
-const { map } = panel(256, 597, (g) => {
+const flank = (draw) => new THREE.MeshStandardMaterial({ map: panel(256, 597, 1024, draw).map, roughness: 0.5 });
+const curve = (MATERIALS.flank = flank((g) => {
   g.fillStyle = "#e9e7e4"; g.fillRect(0, 0, 256, 597);
   g.fillStyle = TEAL;
   g.beginPath(); g.moveTo(24, 180); g.quadraticCurveTo(120, 130, 226, 142); g.bezierCurveTo(232, 280, 200, 470, 130, 478); g.bezierCurveTo(50, 474, 14, 300, 24, 180); g.fill();
-});
-const flank = (MATERIALS.flank = new THREE.MeshStandardMaterial({ map, roughness: 0.5 }));
+}));
+/** 1色の側面。 */
+const coated = (name, tint) => (MATERIALS[name] = flank((g) => { g.fillStyle = tint; g.fillRect(0, 0, 256, 597); }));
 
 /** 機械の種類。coat は塗装の色、side は側面の絵。 */
 const KINDS = {
-  station: { face: station, coat: "#e9e7e4", side: flank },
-  red: { face: plain({ coat: "#cf1f1c", edge: "#a51614", poster: "#e23a2e", dial: true }), coat: "#cf1f1c" },
-  blue: { face: plain({ coat: "#2a35a8", edge: "#1d2680", poster: "#c62a25", dial: false }), coat: "#2a35a8" },
+  station: { face: station, coat: "#e9e7e4", side: curve },
+  red: { face: plain({ coat: "#cf1f1c", edge: "#a51614", poster: "#e23a2e", dial: true }), coat: "#cf1f1c", side: coated("flankRed", "#cf1f1c") },
+  blue: { face: plain({ coat: "#2a35a8", edge: "#1d2680", poster: "#c62a25", dial: false }), coat: "#2a35a8", side: coated("flankBlue", "#2a35a8") },
 };
 
 /** (x, z) に1台置く。top は床の高さ、facing は正面の向き（"x+" か "x-"）、put は看板を貼る関数 (stations.js)、kind は KINDS の名前。 */
 export function drinks(b, put, x, top, z, facing, kind) {
   const { face, coat, side } = KINDS[kind], [wide, tall, deep] = SIZE, y = top + 0.08 + tall / 2;
+  const [p, q, r, s] = markCorners(MARK.vending, [deep, wide]), corners = [p, q, r, p, r, s];
+  b.face("contact", corners.map(([dx, dz]) => [x + dx, top + 0.012, z + dz]), [0, 1, 0], corners.map(([, , u, v]) => [u, v]), "#ffffff"); // 足元の陰り
   b.box(x, top, z, deep + 0.05, 0.02, wide + 0.03, "#1b1c1e"); // 黒い敷板に、4本の足で立つ
   for (const dx of [-0.3, 0.3]) for (const dz of [-0.45, 0.45]) b.box(x + dx, top, z + dz, 0.06, 0.08, 0.06, "#8d9294");
   b.box(x, top + 0.08, z, deep, tall, wide, coat, "enamel");
   put(face, wide, tall, x + (facing === "x+" ? 1 : -1) * (deep / 2 + 0.005), y, z, facing);
-  if (side) for (const s of [1, -1]) put(side, deep, tall, x, y, z + s * (wide / 2 + 0.005), s > 0 ? "z+" : "z-");
+  for (const s of [1, -1]) put(side, deep, tall, x, y, z + s * (wide / 2 + 0.005), s > 0 ? "z+" : "z-");
 }
