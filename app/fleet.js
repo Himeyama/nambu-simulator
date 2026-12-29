@@ -1,7 +1,7 @@
 // 自動車の形と材質。走る車 (cars.js) と、駐車中の車 (props.js) で共通に使う。
 // 元のモデルは mint.gg の CC0 の8点。scripts/slim_cars.py と scripts/pack_cars.py で、軽くして1つにまとめてある。
 import * as THREE from "three";
-import { baked, contact, darken, markShape } from "./shade.js?v=68";
+import { baked, contact, darken, markShape } from "./shade.js?v=69";
 
 const VERSION = 1; // data/cars.bin と textures/cars*.jpg を変えたら上げる
 const REACH = [32, 130]; // 細かい形・中ほどの形を使う距離 (m)。これより遠くは簡単な形

@@ -2,7 +2,8 @@
 // 壁の際・建物のすき間・屋上・高架の下の細かい陰影は scripts/bake_near.py で作り、近くだけに重ねる（NearShade）。
 // 街は、空の見える割合・照り返し・日なたを、2 m 間隔の点と高さごとの値で持ち、面のある場所と向きに合わせて読む。
 import * as THREE from "three";
-import { couple } from "./couplers.js?v=68";
+import { couple } from "./couplers.js?v=69";
+import { shade } from "./roomlight.js?v=69";
 
 const TILE = 512, PIXELS = 256, SLOTS = 8; // 1区画の大きさ (m) と画素、縦横に持っておく区画の数
 const WINDOW = TILE * SLOTS, SIZE = PIXELS * SLOTS;
@@ -14,7 +15,7 @@ const FINE = { size: 1024, slots: 4, near: 500, far: 740 }; // 細かい陰影�
 const SUNLIGHT = "vec3(1.0, 0.93, 0.83) * 5.2"; // light.js の太陽の色と強さ
 
 const NEAR_VERSION = 3; // near/ を変えたら上げる
-const uniforms = { townView: { value: new THREE.Matrix4() }, townCenter: { value: new THREE.Vector2() }, townRoom: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, townRoomFloor: { value: 0 } }; // townRoom = 川崎駅の中心と、線路の向きの sin・cos
+const uniforms = { roomShade: shade, townView: { value: new THREE.Matrix4() }, townCenter: { value: new THREE.Vector2() }, townRoom: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, townRoomFloor: { value: 0 } }; // townRoom = 川崎駅の中心と、線路の向きの sin・cos
 
 THREE.ShaderChunk.aomap_pars_fragment += `
   #ifdef USE_CSM
@@ -83,6 +84,11 @@ THREE.ShaderChunk.aomap_fragment += `
     if (lamp_) { // 天井の灯りが照らす駅の中 (kawasaki.js)。向きごとに一様な明るさとし、天窓から入る日は残す
       reflectedLight.indirectDiffuse = material.diffuseColor * vec3(1.0, 0.985, 0.95) * (face_.y > 0.0 ? mix(0.8, 0.95, face_.y) : mix(0.8, 0.7, -face_.y)) * mix(0.93, 1.05, abs(face_.x));
       reflectedLight.indirectSpecular = 0.35 * reflectedLight.indirectSpecular / max(mix(0.12, 1.0, seen_) * tight_, 0.05);
+      #ifdef CHARTED
+        float room_ = texture2D(roomShade, vChart).r * 1.25; // 焼いた明るさ (scripts/bake_room.py)
+        reflectedLight.indirectDiffuse *= room_;
+        reflectedLight.indirectSpecular *= room_ * room_;
+      #endif
     }
   }
   #endif`;
@@ -100,7 +106,7 @@ class NearShade {
     uniforms.townNear = { value: map };
     fetch(new URL(`near/tiles.json?v=${NEAR_VERSION}`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(`near/tiles.json: ${r.status}`); return r.json(); })
       .then((names) => { this.tiles = new Set(names); }).catch((error) => { console.error(error); }); // 読めなければ、細かい陰影なしで描く
-    this.worker = new Worker(new URL("near-worker.js?v=68", import.meta.url));
+    this.worker = new Worker(new URL("near-worker.js?v=69", import.meta.url));
     this.worker.onmessage = ({ data: { id: [name, slot], made, error } }) => {
       this.busy = false;
       if (error) console.error(error);

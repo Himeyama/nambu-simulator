@@ -1,11 +1,11 @@
 // 駅に降りて街を歩くモード。WASD で歩き、Shift で走り、スペースで跳ぶ。マウスで見回す。
 // 位置は地図の座標（街を入れるグループ world の中の座標）で持つ。向き yaw は 0 が +z、左へ回ると増える。
 import * as THREE from "three";
-import { loadAvatar } from "./avatar.js?v=68";
-import { helmet } from "./helmet.js?v=68";
-import { FLOOR, RING, SEAT } from "./cabin.js?v=68";
-import { BASE, GRIPS, SADDLE, Scooter } from "./scooter.js?v=68";
-import { Solid } from "./solid.js?v=68";
+import { loadAvatar } from "./avatar.js?v=69";
+import { helmet } from "./helmet.js?v=69";
+import { FLOOR, RING, SEAT } from "./cabin.js?v=69";
+import { BASE, GRIPS, SADDLE, Scooter } from "./scooter.js?v=69";
+import { Solid } from "./solid.js?v=69";
 
 const GRAVITY = 9.80665; // 地球の標準重力 (m/s²)
 const LEAP = 2.97; // 踏み切る速さ (m/s)。人の垂直跳びと同じ、約 45 cm の高さになる
@@ -22,8 +22,8 @@ export class Walker {
    * ground(x, z) は地面の高さ、wet(x, z, y) は入れない水面か、skip(物) は当たらない物か。
    * trains(x, z) は近くの車両 [{ x, y, z, angle }]、gates(x, z) は近くの閉じたホームドア [{ x, y, z, angle, half }]。
    */
-  constructor(world, camera, canvas, { ground, wet, skip, trains, gates, adopt, cabin, boarded }) {
-    Object.assign(this, { cabin, boarded, ride: null }); // ride は、乗っている車両 car と、その中の位置 at・速さ vx, vz・姿勢 pose
+  constructor(world, camera, canvas, { ground, wet, skip, trains, gates, turnstiles, adopt, cabin, boarded }) {
+    Object.assign(this, { cabin, boarded, turnstiles, ride: null }); // ride は、乗っている車両 car と、その中の位置 at・速さ vx, vz・姿勢 pose
     this.hand = new THREE.Vector3();
     this.spin = new THREE.Quaternion();
     Object.assign(this, { world, camera, canvas, ground, wet, trains, gates, adopt, on: false, avatar: null, keys: new Set(), yaw: 0, pitch: 0.18, far: 4.2, near: 4.2, face: 0 });
@@ -229,7 +229,7 @@ export class Walker {
     // 進みたい向き。カメラの向きを前とする
     let ahead = 0, right = 0;
     for (const [code, [f, r]] of Object.entries(MOVES)) if (keys.has(code)) { ahead += f; right += r; }
-    const long = Math.hypot(ahead, right) || 1, top = held("ShiftLeft", "ShiftRight") ? RUN : WALK, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    const long = Math.hypot(ahead, right) || 1, top = held("ShiftLeft", "ShiftRight") && !this.turnstiles.slow ? RUN : WALK, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     const wx = ((ahead * sin - right * cos) / long) * top, wz = ((ahead * cos + right * sin) / long) * top;
     if (this.ride) return this.#riding(dt, this.#travel(dt, wx, wz, Boolean(ahead || right)), ahead || right ? Math.atan2(wx, wz) : null);
     const step = this.riding ? ROLL : STEP, began = [at.x, at.z];
@@ -283,6 +283,7 @@ export class Walker {
     }
     root.position.set(at.x, this.shown, at.z);
     root.rotation.set(0, this.face, 0, "XYZ"); // 車内で付いた傾きを残さない。残すと、体が進む向きと違うほうを向く
+    this.avatar.touch(this.turnstiles.tap && root.worldToLocal(this.world.localToWorld(this.hand.copy(this.turnstiles.tap))), dt);
     this.avatar.update(dt, moving, this.grounded, velocity.y);
     this.#film(dt);
   }

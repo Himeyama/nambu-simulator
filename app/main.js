@@ -1,54 +1,55 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=68";
-import { markCars, TownLight } from "./bake.js?v=68";
-import { Buffers } from "./buffers.js?v=68";
-import { Cars } from "./cars.js?v=68";
-import { Catenary } from "./catenary.js?v=68";
-import { beside, Clearance } from "./clear.js?v=68";
-import { Crossings } from "./crossings.js?v=68";
-import { Ramps } from "./ramps.js?v=68";
-import { clockText, Desk, START } from "./desk.js?v=68";
-import { Forest } from "./forest.js?v=68";
-import { Ground } from "./ground.js?v=68";
-import { Grass } from "./grass.js?v=68";
-import { Lines } from "./lines.js?v=68";
-import { doorways, Gates } from "./gates.js?v=68";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=68";
-import { Mascon } from "./mascon.js?v=68";
-import { Lots } from "./lots.js?v=68";
-import { Overpasses } from "./overpasses.js?v=68";
-import { People } from "./people.js?v=68";
-import { surfaces } from "./photos.js?v=68";
-import { Post } from "./post.js?v=68";
-import { loadFleet } from "./fleet.js?v=68";
-import { Props } from "./props.js?v=68";
-import { Rails } from "./rails.js?v=68";
-import { RoadSigns } from "./roadsigns.js?v=68";
-import { Roam } from "./roam.js?v=68";
-import { loadRoute } from "./route.js?v=68";
-import { Halts, READINGS as MORE, Ride } from "./rides.js?v=68";
-import { dispose, MATERIALS, Town } from "./scenery.js?v=68";
-import { Signals } from "./signals.js?v=68";
-import { Signs } from "./signs.js?v=68";
-import { CHANNELS, hasMelody, Sound } from "./sound.js?v=68";
-import { Site } from "./site.js?v=68";
-import { buildStation } from "./stations.js?v=68";
-import { lampMaterials, TOKAIDO } from "./kawasaki.js?v=68";
-import { GREEN, JR, N700S } from "./stock.js?v=68";
-import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=68";
-import { Utility } from "./utility.js?v=68";
-import { Cabin, FLOOR } from "./cabin.js?v=68";
-import { DoorHeads } from "./doorheads.js?v=68";
-import { Gallery } from "./gallery.js?v=68";
-import { Minimap } from "./minimap.js?v=68";
-import { Walker } from "./walker.js?v=68";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=69";
+import { markCars, TownLight } from "./bake.js?v=69";
+import { Buffers } from "./buffers.js?v=69";
+import { Cars } from "./cars.js?v=69";
+import { Catenary } from "./catenary.js?v=69";
+import { beside, Clearance } from "./clear.js?v=69";
+import { Crossings } from "./crossings.js?v=69";
+import { Ramps } from "./ramps.js?v=69";
+import { clockText, Desk, START } from "./desk.js?v=69";
+import { Forest } from "./forest.js?v=69";
+import { Ground } from "./ground.js?v=69";
+import { Grass } from "./grass.js?v=69";
+import { Lines } from "./lines.js?v=69";
+import { doorways, Gates } from "./gates.js?v=69";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=69";
+import { Mascon } from "./mascon.js?v=69";
+import { Lots } from "./lots.js?v=69";
+import { Overpasses } from "./overpasses.js?v=69";
+import { People } from "./people.js?v=69";
+import { surfaces } from "./photos.js?v=69";
+import { Post } from "./post.js?v=69";
+import { loadFleet } from "./fleet.js?v=69";
+import { Props } from "./props.js?v=69";
+import { Rails } from "./rails.js?v=69";
+import { RoadSigns } from "./roadsigns.js?v=69";
+import { Roam } from "./roam.js?v=69";
+import { loadRoute } from "./route.js?v=69";
+import { Halts, READINGS as MORE, Ride } from "./rides.js?v=69";
+import { dispose, MATERIALS, Town } from "./scenery.js?v=69";
+import { Signals } from "./signals.js?v=69";
+import { Signs } from "./signs.js?v=69";
+import { CHANNELS, hasMelody, Sound } from "./sound.js?v=69";
+import { Site } from "./site.js?v=69";
+import { buildStation } from "./stations.js?v=69";
+import { lampMaterials, TOKAIDO } from "./kawasaki.js?v=69";
+import { GREEN, JR, N700S } from "./stock.js?v=69";
+import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=69";
+import { Utility } from "./utility.js?v=69";
+import { Cabin, FLOOR } from "./cabin.js?v=69";
+import { DoorHeads } from "./doorheads.js?v=69";
+import { Gallery } from "./gallery.js?v=69";
+import { Minimap } from "./minimap.js?v=69";
+import { Turnstiles } from "./passage.js?v=69";
+import { Walker } from "./walker.js?v=69";
 
-import { Water } from "./water.js?v=68";
-import { City } from "./city.js?v=68";
-import { Fences } from "./fences.js?v=68";
-import { Yards } from "./yards.js?v=68";
+import { Water } from "./water.js?v=69";
+import { City } from "./city.js?v=69";
+import { Fences } from "./fences.js?v=69";
+import { Yards } from "./yards.js?v=69";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -290,6 +291,21 @@ function setSpin(on) {
 }
 addEventListener("resize", resize);
 new ResizeObserver(resize).observe($("#desk")); // 計器の高さが変わると、見える範囲も変わる
+let gone = false; // 列車から離れて、景色だけを見ているか
+/** 列車から離れたら運転台を隠し、近くへ戻ったら出す。境目でちらつかないように、隠す距離と出す距離を変える。 */
+function hideDesk() {
+  let far = 0;
+  if (view !== "cab" && view !== "walk") {
+    eye.copy(camera.position).sub(world.position).applyAxisAngle(UP, -world.rotation.y);
+    const { long } = line.stock;
+    far = Infinity;
+    for (let i = 0; i < line.cars; i++) { const p = spot(position - (i + 0.5) * long); far = Math.min(far, Math.hypot(p.x - eye.x, p.h - eye.y, p.z - eye.z)); }
+  }
+  const now = far > (gone ? 170 : 220);
+  if (now === gone) return;
+  document.body.classList.toggle("gone", (gone = now));
+  resize();
+}
 /** 運転台から見える向きと広さ。ほかの視点では、あらゆる向きが見えるので null。 */
 function sight() {
   if (view !== "cab") return null;
@@ -455,7 +471,11 @@ function makeTrain(ride, root, signs) {
 }
 
 // ---------- 駅に降りて歩く ----------
-const unsolid = new Set([...land.materials, land.depth, town.skyline.material, water.looks.sea]); // 当たらない材質。地面の高さは terrain から求める
+const turnstiles = new Turnstiles(world, (pass) => { // 改札機
+  sound.tap(pass);
+  if (!pass) say("この通路は出口専用です。隣の通路を通ってください", 4);
+});
+const unsolid = new Set([MATERIALS.flap, MATERIALS.flapLit, ...land.materials, land.depth, town.skyline.material, water.looks.sea]); // 当たらない材質。地面の高さは terrain から求める
 const cabin = new Cabin(world, [], () => (doorWidth > 0.85 && doorsOpen() ? stations[next].side : 0));
 const walker = new Walker(world, camera, renderer.domElement, {
   ground: (x, z) => ramps.at(x, z) ?? terrain.at(x, z) - 0.6, // 踏切の路面は、街の区画を読む前でも落ちないように、計算した高さを使う
@@ -470,7 +490,8 @@ const walker = new Walker(world, camera, renderer.domElement, {
     }
     return list;
   },
-  gates: (x, z) => gates.closed(x, z),
+  gates: (x, z) => [...gates.closed(x, z), ...turnstiles.closed(x, z)],
+  turnstiles,
   adopt: (...list) => light.adopt(...list),
   cabin,
   boarded: (on) => {
@@ -1075,7 +1096,7 @@ function autoLevel() {
   const red = toRed();
   if (red < stoppingDistance() + 45) return speed > 0.5 ? -6 : -4; // 前の列車が進むのを待つ
   const rest = arrived ? Infinity : stations[next].at - position;
-  if (rest < -5) return 2; // 行き過ぎたら、その駅は通過する
+  if (rest < -5) return stoppingDistance() < rest + OVERRUN ? -7 : 2; // 行き過ぎたら止まって、停止位置まで下がる。止まりきれなければ通過する
   const over = stoppingDistance() - rest; // 正なら行き過ぎる
   if (!auto.braking && speed > 12 && over > -0.3 * (speed / 3.6)) Object.assign(auto, { braking: true, trim: 0 }); // ハンドルを動かす間に進む分だけ早めに
   else if (speed < 1 && over < -1) auto.braking = false; // 手前で止まりそうなら、少し進む
@@ -1153,8 +1174,9 @@ function warnStop() {
 // ---------- 評価 ----------
 // 駅ごとに、停止位置 40 点・時刻 30 点・ブレーキ 30 点。自動運転と速いモードで走った駅は数えない
 const FULL_MARKS = [40, 30, 30], PASSED = [0, 0, 0];
+const OVERRUN = 150; // 停止位置をここまで過ぎて止まったら、オーバーランとして停止位置まで下がる。それより先は通過 (m)
 /** 1駅ぶんの走りの記録。fresh は、始発や移動した駅からまだ発車していないこと。 */
-const newRun = (fresh = false) => ({ fresh, helped: false, emergency: false, ats: false, braking: false, applied: 0, jolt: 0 });
+const newRun = (fresh = false) => ({ fresh, helped: false, emergency: false, ats: false, braking: false, applied: 0, jolt: 0, over: 0, back: false }); // over = オーバーランした距離 (m)、back = 停止位置まで下がっている途中
 let run = newRun(true);
 let marks = []; // 駅ごとの点。通過した駅は 0 点
 const share = (v) => 1 - THREE.MathUtils.clamp(v, 0, 1);
@@ -1173,18 +1195,19 @@ function watchRun(before) {
 function judge(gap) {
   const late = Math.round(clock + START - desk.plan[next].arrive), much = Math.abs(late);
   const rough = Math.max(0, run.jolt - 3) * 4 + Math.max(0, run.applied - 2) * 4;
-  const points = [share((gap - 0.5) / 4.5), share((late - 10) / 60), run.emergency || run.ats ? 0 : share(rough / 30)].map((v, i) => Math.round(v * FULL_MARKS[i]));
+  const points = [share(((run.over || gap) - 0.5) / 4.5), share((late - 10) / 60), run.emergency || run.ats ? 0 : share(rough / 30)].map((v, i) => Math.round(v * FULL_MARKS[i]));
+  points.over = run.over > 0;
   marks.push(points);
   const span = much < 60 ? `${much}秒` : `${Math.floor(much / 60)}分${much % 60}秒`;
   const time = much <= 5 ? "定刻" : span + (late > 0 ? "遅れ" : "早着");
   const brake = run.ats ? "ATS 動作" : run.emergency ? "非常ブレーキ" : run.jolt > 3.5 ? "止まり際が強い" : run.applied > 2 ? "ブレーキの入れ直しが多い" : "なめらか";
-  return `${rank(total(points))}（ずれ ${gap.toFixed(1)} m・${time}・${brake}）`;
+  return `${rank(total(points))}（${run.over ? `オーバーラン ${run.over.toFixed(1)} m` : `ずれ ${gap.toFixed(1)} m`}・${time}・${brake}）`;
 }
 /** 終点での、走り始めてからの平均。採点した駅がなければ空。 */
 function summary() {
   if (!marks.length) return "";
-  const [place, time, brake] = FULL_MARKS.map((full, i) => Math.round(total(marks.map((m) => m[i])) / marks.length)), passed = marks.filter((m) => m === PASSED).length;
-  return `この運転の評価は ${rank(place + time + brake)}です（${marks.length}駅の平均。停止位置 ${place}/40・時刻 ${time}/30・ブレーキ ${brake}/30${passed ? `・通過 ${passed}駅` : ""}）`;
+  const [place, time, brake] = FULL_MARKS.map((full, i) => Math.round(total(marks.map((m) => m[i])) / marks.length)), passed = marks.filter((m) => m === PASSED).length, over = marks.filter((m) => m.over).length;
+  return `この運転の評価は ${rank(place + time + brake)}です（${marks.length}駅の平均。停止位置 ${place}/40・時刻 ${time}/30・ブレーキ ${brake}/30${over ? `・オーバーラン ${over}駅` : ""}${passed ? `・通過 ${passed}駅` : ""}）`;
 }
 
 // ---------- 停車中の案内 ----------
@@ -1203,7 +1226,7 @@ function guidance() {
   if (toRed() < Math.min(30, rest)) return "停止信号で止まっています。信号が変わるまで待ってください";
   if (auto.on) return "";
   const go = ats.braking ? "ハンドルを一度 N に戻してから、" : "";
-  if (rest <= 0) return `停止位置を ${(-rest).toFixed(0)} m 行き過ぎました。戻れないので、${go}加速して発車してください（${name}は通過になります）`;
+  if (run.over && rest < 0) return `${name}で ${run.over.toFixed(0)} m オーバーランしました。${notch === 0 ? "非常ブレーキを緩めると、" : ""}停止位置まで下がります`;
   if (rest < 200) return `停止位置の ${rest.toFixed(0)} m 手前です。${go}ゆっくり前へ進んでください`;
   return `駅の間で止まっています。${go}加速して発車してください`;
 }
@@ -1216,11 +1239,27 @@ function showMessage(dt) {
 }
 
 /** 実際に効いている段数。ATS が動作中なら、ハンドルより強いブレーキになる。 */
-const acting = () => (ats.braking ? Math.min(-ats.level, notch - NEUTRAL) : notch - NEUTRAL);
+const acting = () => (run.back ? 0 : ats.braking ? Math.min(-ats.level, notch - NEUTRAL) : notch - NEUTRAL);
+
+/** オーバーランしたあと、停止位置までゆっくり下がる。非常ブレーキにすると、その場で止まる。 */
+function backUp(dt) {
+  const rest = position - stations[next].at, top = notch === 0 ? 0 : Math.min(12, Math.max(0.8, 3.6 * Math.sqrt(2 * 0.3 * rest)));
+  force = 0;
+  speed = notch === 0 ? Math.max(0, speed - 5 * dt) : Math.min(top, speed + 1.5 * dt);
+  position -= Math.min(rest, (speed / 3.6) * dt);
+  if (position - stations[next].at > 0.02) return;
+  speed = 0;
+  run.back = false;
+}
 
 function drive(dt) {
+  const backing = run.back;
+  if (backing) {
+    backUp(dt);
+    if (run.back) return;
+  }
   watchSpeed();
-  const level = acting();
+  const level = backing ? -4 : acting(); // 下がり終えた瞬間は、ブレーキで止めておく
   const { pull, brake, knee, drag: air } = mode ?? PLAIN;
   let wanted = 0;
   if (level > 0 && doors.phase !== "closed") wanted = 0; // ドアが開いている間は動かない
@@ -1246,15 +1285,22 @@ function drive(dt) {
 
   const station = stations[next], end = next === stations.length - 1;
   const rest = station.at - position;
-  if (!arrived && speed === 0 && (Math.abs(rest) < 5 || (end && rest < 0))) { // 終点では、行き過ぎても通過にしない
+  if (!arrived && speed === 0 && Math.abs(rest) < 5) {
     arrived = true;
     setDoors("opening");
     const gap = Math.abs(rest);
-    say(`${end && line.ends ? `終点、${station.name}です` : `${station.name}に到着`}${run.helped ? `（ずれ ${gap.toFixed(1)} m）` : `　${judge(gap)}`}`, 8);
-  } else if (!(end && arrived) && (arrived ? rest < -8 || speed > 8 : rest < -25)) {
+    say(`${end && line.ends ? `終点、${station.name}です` : `${station.name}に到着`}${run.helped ? `（${run.over ? `オーバーラン ${run.over.toFixed(1)} m` : `ずれ ${gap.toFixed(1)} m`}）` : `　${judge(gap)}`}`, 8);
+  } else if (!arrived && speed === 0 && rest <= -5 && (end || rest > -OVERRUN)) { // オーバーラン。少し待って、停止位置まで下がる
+    if (!run.over) {
+      run.over = -rest;
+      say(`オーバーラン ${run.over.toFixed(1)} m　${station.name}の停止位置まで下がります`, 6);
+      sound.speak("停止位置を直します。ご注意ください。", true);
+    }
+    if (still > 2.5 && level <= 0) run.back = true;
+  } else if (!end && (arrived ? rest < -8 || speed > 8 : rest < -OVERRUN || (rest < -25 && level > 0))) { // 加速するまでは、まだ通過としない
     if (!arrived) {
-      say(`${station.name}を通過しました`);
-      if (!run.helped) marks.push(PASSED);
+      say(run.over ? `${station.name}をオーバーランし、そのまま発車しました` : `${station.name}を通過しました`);
+      if (!run.helped) marks.push(run.over ? Object.assign([0, 0, 0], { over: true }) : PASSED);
     }
     run = newRun();
     arrived = announced = nearing = false;
@@ -1519,6 +1565,7 @@ function frame(now) {
     camera.position.set(x + Math.sin(position * 0.21) * shake, y + Math.sin(position * 0.5) * shake, z);
   } else if (view === "walk") {
     world.updateMatrixWorld();
+    turnstiles.update(dt, walker.ride ? null : walker.at, walker.velocity);
     walker.update(dt, now);
     leaveByGate();
     takeLift();
@@ -1526,6 +1573,7 @@ function frame(now) {
     showDeeds();
     showGuide();
   } else roam.update();
+  hideDesk();
   town.hide(camera);
   showMessage(dt);
   if (now - told > 300) { told = now; showPlace(); }

@@ -2,7 +2,7 @@
 const MELODIES = { odakyu: null, keikyu: null, nambu: new URL("../train-nambu-v0.2.2.mp3?v=1", import.meta.url), yokosuka: new URL("../train-yokosuka-v1.0.0.mp3?v=1", import.meta.url) }; // 路線ごとの発車メロディー。書いていない路線は南武線のものを流し、null の路線では流さない
 
 /** 音量を別々に変えられる音の種類。値は [表示名, 最大の倍率]。1 が標準。読み上げはブラウザの上限が 1 */
-export const CHANNELS = { melody: ["発車メロディー", 2], speech: ["案内放送", 1], door: ["ドア", 2], run: ["走行音", 2], crossing: ["踏切", 2], horn: ["警笛", 2], cab: ["ATS・ハンドル", 2] };
+export const CHANNELS = { melody: ["発車メロディー", 2], speech: ["案内放送", 1], door: ["ドア", 2], run: ["走行音", 2], crossing: ["踏切", 2], horn: ["警笛", 2], cab: ["ATS・ハンドル", 2], gate: ["改札機", 2] };
 const BELL_PACE = 0.46; // 踏切の鐘の間隔 (秒)
 
 // 踏切の鐘1打の成分 [高さ (Hz), 強さ, 響く秒数]。近い高さの2音のうなりと、整数倍からずれた倍音で金属らしくする
@@ -153,7 +153,7 @@ export class Sound {
     const now = this.ctx.currentTime;
     const ease = (param, value, time = 0.06) => param.setTargetAtTime(value, now, time);
     const pace = Math.min(1, speed / 100);
-    for (const name of Object.keys(CHANNELS)) ease(this.away[name].gain, ears && name !== "run" && name !== "crossing" ? ears.near[name] : 1, 0.15);
+    for (const name of Object.keys(CHANNELS)) ease(this.away[name].gain, ears && name !== "run" && name !== "crossing" && name !== "gate" ? ears.near[name] : 1, 0.15);
     ease(this.own.gain, ears ? ears.near.run : 1, 0.15);
     ease(this.street.gain.gain, ears ? ears.street * 0.5 : 0, 0.2);
     for (const [name, pan] of Object.entries(this.pans)) ease(pan.pan, ears?.pans[name] ?? 0, 0.1);
@@ -296,6 +296,24 @@ export class Sound {
       const at = this.ctx.currentTime + 0.02 + i * 0.28;
       for (const [frequency, loud, length] of [[2093, 0.17, 0.9], [3520, 0.08, 0.5], [5274, 0.04, 0.25]]) this.ring(this.bus.cab, at, frequency, loud, length);
     }
+  }
+
+  /** 改札機に IC カードを当てたときの「ピピッ」。通れないときは、低く「ブー」。 */
+  tap(pass) {
+    if (!this.ready) return;
+    const at = this.ctx.currentTime + 0.01;
+    for (const [wait, length, frequency] of pass ? [[0, 0.07, 2090], [0.105, 0.09, 2090]] : [[0, 0.5, 392]]) for (const [times, loud] of [[1, 0.2], [2, pass ? 0.03 : 0.08], [3, pass ? 0.015 : 0.06]]) {
+      const osc = this.ctx.createOscillator(), amp = this.ctx.createGain(), t = at + wait;
+      osc.frequency.value = frequency * times;
+      amp.gain.setValueAtTime(0, t);
+      amp.gain.linearRampToValueAtTime(loud, t + 0.004);
+      amp.gain.setValueAtTime(loud, t + length - 0.012);
+      amp.gain.linearRampToValueAtTime(0, t + length);
+      osc.connect(amp).connect(this.bus.gate);
+      osc.start(t);
+      osc.stop(t + length + 0.01);
+    }
+    if (pass) this.burst(this.bus.gate, at + 0.04, 0.12, 0.13, "bandpass", 620, 1.5); // 扉の動く音
   }
 
   /** マスコンのノッチが切り替わる「ガチャッ」。 */

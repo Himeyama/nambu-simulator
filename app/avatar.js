@@ -1,7 +1,7 @@
 // 歩く人の姿。VRM 1.0 のモデルを読み込み、骨を動かして、立つ・歩く・走る・跳ぶの動きを付ける。
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { Gait } from "./gait.js?v=68";
+import { Gait } from "./gait.js?v=69";
 
 const FILE = "models/ningen-web.vrm?v=1";
 const BONES = ["hips", "spine", "chest", "neck", "head", "leftUpperLeg", "leftLowerLeg", "leftFoot", "rightUpperLeg", "rightLowerLeg", "rightFoot", "leftToes", "rightToes", "leftUpperArm", "leftLowerArm", "leftHand", "rightUpperArm", "rightLowerArm", "rightHand"];
@@ -41,6 +41,9 @@ class Avatar {
     const spot = (name) => bones[name].getWorldPosition(new THREE.Vector3()), foot = spot("leftFoot");
     this.gait = new Gait({ thigh: reach("leftUpperLeg", "leftLowerLeg"), shin: reach("leftLowerLeg", "leftFoot"), ankle: foot.y, ball: bones.leftToes ? spot("leftToes").z - foot.z : 0.12, heel: 0.05 });
     this.wide = spot("leftUpperLeg").x; // 体の中心から、脚の付け根まで
+    this.card = this.#card(spot("rightHand"));
+    this.tap = 0; // 改札機へ手を伸ばす度合い
+    this.pad = new THREE.Vector3();
     this.sit = this.grip = 0; // 座る姿勢と、つり革を握る姿勢の度合い
     const made = new Map();
     root.traverse((o) => {
@@ -50,7 +53,7 @@ class Avatar {
       if (!made.has(o.material)) made.set(o.material, this.#cloth(o.material));
       o.material = made.get(o.material);
     });
-    adopt(...made.values());
+    adopt(...made.values(), this.card.material);
     this.lit = [...made.values()].filter((m) => m.map);
     this.phase = this.time = this.air = this.pace = 0;
   }
@@ -58,6 +61,23 @@ class Avatar {
   wear(hat) {
     hat.applyMatrix4(this.crown);
     this.bones.head.node.add(hat);
+  }
+  /** 右手の指にはさむ IC カード。wrist は、元の姿勢での手首の位置。会社の標章は入れない。 */
+  #card(wrist) {
+    const card = new THREE.Mesh(new THREE.BoxGeometry(0.0856, 0.0016, 0.054), new THREE.MeshStandardMaterial({ color: "#3fa77a", roughness: 0.4 }));
+    card.position.set(wrist.x - 0.165, wrist.y - 0.016, wrist.z + 0.004);
+    card.updateMatrix();
+    card.applyMatrix4(this.bones.rightHand.node.matrixWorld.clone().invert());
+    card.castShadow = true;
+    card.visible = false;
+    this.bones.rightHand.node.add(card);
+    return card;
+  }
+  /** 右手のカードを、体の座標の点 to へ伸ばす。null なら手を下ろす。 */
+  touch(to, dt) {
+    this.tap = lerp(this.tap, to ? 1 : 0, 1 - Math.exp(-dt * (to ? 13 : 7)));
+    if (to) this.pad.copy(to);
+    this.card.visible = this.tap > 0.12;
   }
   /** 街の光を受ける材質に替える。 */
   #cloth({ name, map, color, transparent, alphaTest, side, depthWrite }) {
@@ -156,7 +176,7 @@ class Avatar {
     this.bones.hips.node.position.y = this.hips + gait.rise(this.phase, step) * go - air * 0.03 - (sit ? sit * (this.hips - this.seat - 0.1) : 0);
     this.bones.hips.node.position.x = this.middle + sway;
     const fist = lerp(0.2, 0.75, run * go); // 指は軽く曲げ、走るときは握る
-    for (const name of FINGERS) this.#bend(name, k, 0, 0, lerp(fist, 1.25, this.grip));
+    for (const name of FINGERS) this.#bend(name, k, 0, 0, lerp(lerp(fist, 0.12, this.tap), 1.25, this.grip));
     for (const name of LEFT) this.#bend(name, k, 0, 0, -fist);
     for (const [name, x, y, z] of THUMB) this.#bend(name, k, x * this.grip, y * this.grip, z * this.grip);
     if (hand) this.held = hand;
@@ -164,5 +184,9 @@ class Avatar {
     if (grips) this.#hold(grips, 1);
     else if (sit > 0.01) this.#rest(sit);
     if (this.grip > 0.01) this.#grab(this.held, this.grip);
+    if (this.tap > 0.01) { // カードを、当てる面に平らに置く
+      flat.set(0.05, -0.16, 1).normalize();
+      this.#reach("right", wrist.copy(this.pad).addScaledVector(flat, -0.165).setY(this.pad.y + 0.05), palm.setFromUnitVectors(ALONG.right, flat), this.tap);
+    }
   }
 }

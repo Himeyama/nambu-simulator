@@ -1,7 +1,7 @@
 // 自分の電車の車内。歩ける所・座席・つり革の位置を、車両モデルに合わせて持つ。
 // 位置は車両ごとの座標（x = 横、y = レールからの高さ、z = 前後）で表す。両端の車両は、z の正の端が運転台。
 import * as THREE from "three";
-import { JR } from "./stock.js?v=68";
+import { JR } from "./stock.js?v=69";
 
 export const FLOOR = 1.13; // 床の高さ (m)
 export const SEAT = 1.58 - FLOOR; // 座面の、床からの高さ

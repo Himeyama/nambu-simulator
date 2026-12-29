@@ -2,10 +2,11 @@
 // 長さ 1.6・幅 0.175・本体の高さ 0.87・上の枠の高さ 1.0・台座 0.05 は、メーカーが公表している寸法（日本信号 GX-7）。通路の幅は 0.55、車いすなどが通る広い通路は 0.9。
 // 扉・表示・きっぷの入口の位置と、形・色は、矢川駅の改札機の写真から、公表寸法を基準に測った値。会社の標章は入れない。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=68";
-import { extrude } from "./blocks.js?v=68";
+import { MATERIALS } from "./scenery.js?v=69";
+import { extrude } from "./blocks.js?v=69";
 
 const LENGTH = 1.6, WIDTH = 0.175, LANE = 0.55, BROAD = 0.9, BODY = 0.87, TALL = 1;
+export const LEAVES = new Set(), LEAF = 51; // できたばかりの扉の形と、扉1枚の頂点の数。動かすのは passage.js
 const BLACK = "#26282b", SILVER = "#b9bcbd", GREEN = "#1f9a55", BASE = "#4b525c";
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif';
 
@@ -98,6 +99,8 @@ const sheet = (lit) => {
   return map;
 };
 MATERIALS.wicket = new THREE.MeshStandardMaterial({ map: sheet(false), emissiveMap: sheet(true), emissive: "#ffffff", emissiveIntensity: 1.6, vertexColors: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+MATERIALS.flap = MATERIALS.wicket.clone(); // 扉。動くので、ほかと分ける
+MATERIALS.flap.userData = { made: (mesh) => LEAVES.add(mesh) };
 
 // ---------- 形 ----------
 /** 横から見た輪郭の、手前半分 [奥へ, 高さ]。下は台座へ絞られ、上は IC カードを当てる斜めの面が盛り上がる。 */
@@ -131,6 +134,22 @@ export function wickets(b, { along, from, dir, across: [w0, w1], y, guide = (w0 
     b.face("wicket", order.map((i) => p[i]), normal, order.map((i) => uv[i]), tint);
   };
 
+  /** 閉じた扉。hinge は軸の [奥行き, 横]、reach は横へ伸びる長さ、end は手前の端の向き。初めの三角形は、軸・通路の手前の端・奥の端の位置を passage.js へ伝える。 */
+  const leaf = ([l, side], reach, end, middle, pass) => {
+    const near = end > 0 ? 0 : LENGTH, corner = PLACES.mark, green = [corner[0] + 4, corner[1] + 4], plain = [green[0] / ATLAS[0], 1 - green[1] / ATLAS[1]];
+    b.face("flap", [spot(l, 0, side), spot(near, 0, middle), spot(LENGTH - near, 0, middle)], [0, 1, 0], [plain, plain, plain], pass ? "#ffffff" : "#000000");
+    const put = (corners, normal, uv) => { // 表が normal を向く四角
+      const p = corners.map((q) => spot(...q)), e = p[1].map((v, k) => v - p[0][k]), f = p[2].map((v, k) => v - p[0][k]), up = (e[1] * f[2] - e[2] * f[1]) * normal[0] + (e[2] * f[0] - e[0] * f[2]) * normal[1] + (e[0] * f[1] - e[1] * f[0]) * normal[2] > 0, order = up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+      b.face("flap", order.map((i) => p[i]), normal, order.map((i) => uv?.[i] ?? plain), "#ffffff");
+    };
+    const [l0, l1, w0, w1, h0, h1] = [l - 0.012, l + 0.012, side, side + reach, 0.449, 0.674], s = Math.sign(reach);
+    for (const [at, way] of [[l0, -1], [l1, 1]]) put([[at, h0, w0], [at, h0, w1], [at, h1, w1], [at, h1, w0]], forward(way));
+    for (const [at, way] of [[w0, -s], [w1, s]]) put([[l0, h0, at], [l1, h0, at], [l1, h1, at], [l0, h1, at]], across(way));
+    for (const [at, way] of [[h0, -1], [h1, 1]]) put([[l0, at, w0], [l1, at, w0], [l1, at, w1], [l0, at, w1]], [0, way, 0]);
+    const o = side + reach * 0.72, r = 0.045, [x, t, w, h] = corner, [u0, u1, v0, v1] = [x / ATLAS[0], (x + w) / ATLAS[0], 1 - (t + h) / ATLAS[1], 1 - t / ATLAS[1]];
+    for (const [at, way] of [[l0 - 0.002, -1], [l1 + 0.002, 1]]) put([[at, 0.516, o - r], [at, 0.516, o + r], [at, 0.606, o + r], [at, 0.606, o - r]], forward(way), [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+  };
+
   // 通路ごとの、入れる向き。広い通路は両方、ほかは入口と出口が交互
   const ways = Array.from({ length: n }, (_, k) => (k === wide ? 0 : (k + (k > wide ? 1 : 0)) % 2 ? -1 : 1)), width = (k) => (k === wide ? BROAD : LANE);
   const face = (k, end) => [((k % 6) * 2 + (ways[k] === 0 || ways[k] === end ? 0 : 1)) * CELL, 0, CELL, 800];
@@ -152,11 +171,7 @@ export function wickets(b, { along, from, dir, across: [w0, w1], y, guide = (w0 
         const q = (d) => l + end * d, hinge = Math.max(0.35, long + 0.02), shut = ways[k] !== 0 && ways[k] !== end;
         line(Math.min(q(0.06), q(hinge + 0.03)), Math.max(q(0.06), q(hinge + 0.03)), 0.447, 0.682, "#8b9093"); // 扉をしまう、へこんだ所
         box(Math.min(q(hinge), q(hinge + 0.022)), Math.max(q(hinge), q(hinge + 0.022)), 0.445, 0.68, side - s * 0.002, side + s * 0.014, "#d3d6d6", "brushed");
-        if (shut) { // 入れない向きの端では、扉が閉じている
-          box(q(hinge - 0.012), q(hinge + 0.012), 0.449, 0.674, side + s * 0.012, side + s * (0.012 + long), GREEN);
-          const o = side + s * long * 0.72, r = 0.045;
-          decal([[q(hinge - 0.014), 0.516, o - r], [q(hinge - 0.014), 0.516, o + r], [q(hinge - 0.014), 0.606, o + r], [q(hinge - 0.014), 0.606, o - r]], forward(-end), PLACES.mark);
-        } else box(q(hinge - long), q(hinge - 0.004), 0.449, 0.674, side, side + s * 0.022, GREEN);
+        leaf([q(hinge), side + s * 0.013], s * (long - 0.004), end, side + s * (width(k) / 2), !shut);
         // 端の面。通路の右側の機械に、その通路の表示がある（左右は、端に向かって立つ人から見る）
         const right = turn ? end * dir : -end * dir, mine = s === -right; // 前へ進む人から見て、通路の右にある面か
         const [near, far] = [side, halves === 2 ? m - (m - side > 0 ? 1 : -1) * 0.034 : m + (side > m ? 1 : -1) * 0.022], out = l - end * 0.0015;

@@ -2,10 +2,10 @@
 // 部屋と階段の並びは JR 東日本の構内図、壁・天井・案内の見た目は駅の中を歩く動画と写真から。高さと細かい寸法は推定。
 // 座標は plaza.js と同じで、x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離（＋が東京寄り）。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=68";
-import { wickets } from "./wickets.js?v=68";
-import { sellers } from "./sellers.js?v=68";
-import { mat, panel, write } from "./shukugawara.js?v=68";
+import { Builder, MATERIALS } from "./scenery.js?v=69";
+import { wickets } from "./wickets.js?v=69";
+import { sellers } from "./sellers.js?v=69";
+import { mat, panel, write } from "./shukugawara.js?v=69";
 
 const GROUND = -0.6;
 export const FLOOR = 6.42, SLAB = 5.5; // 改札階の床と、その下の面
@@ -17,13 +17,15 @@ MATERIALS.glow = new THREE.MeshBasicMaterial({ vertexColors: true }); // 光る�
 
 MATERIALS.smooth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }); // 中の壁・天井・柱。コンクリートの肌を付けない
 /** 灯りの下に置く材質。元の材質を写し、外の陰の代わりに天井の灯りで照らす（bake.js の LAMPLIT）。 */
-const LAMPLIT = ["smooth", "plain", "pavers", "ribs", "wicket", "seller", "brushed", "guideZ", "guideX", "tactile"];
+const LAMPLIT = ["smooth", "plain", "pavers", "ribs", "wicket", "seller", "brushed", "enamel", "guideZ", "guideX", "tactile", "flap"];
+export const CHARTED = LAMPLIT.filter((kind) => kind !== "flap").map((kind) => `${kind}Lit`); // 明るさを焼いた絵 (roomlight.js) を持つ材質
 /** main.js が、材質に影を渡す前に呼ぶ。 */
 export function lampMaterials() {
   for (const kind of LAMPLIT) {
     const from = MATERIALS[kind], own = from.clone();
     if (Object.hasOwn(from, "onBeforeCompile")) Object.assign(own, { onBeforeCompile: from.onBeforeCompile, customProgramCacheKey: from.customProgramCacheKey });
-    own.defines = { ...own.defines, LAMPLIT: "" };
+    own.defines = { ...own.defines, LAMPLIT: "", ...(kind === "flap" ? {} : { CHARTED: "" }) };
+    own.userData = { ...from.userData };
     MATERIALS[`${kind}Lit`] = own;
   }
 }

@@ -1,18 +1,18 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=68";
-import { fujitsu, nakahara } from "./nakahara.js?v=68";
-import { drinks } from "./drinks.js?v=68";
-import { noborito } from "./noborito.js?v=68";
-import { shukugawara } from "./shukugawara.js?v=68";
-import { kawasaki } from "./plaza.js?v=68";
-import { kashimada, shitte, yako } from "./houses.js?v=68";
-import { frontage, groundHouse, hollow, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=68";
-import { nameBoard } from "./fixtures.js?v=68";
-import { BLOCK, EDGE } from "./blocks.js?v=68";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=68";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=68";
-import { inGate } from "./lines.js?v=68";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=69";
+import { fujitsu, nakahara } from "./nakahara.js?v=69";
+import { drinks } from "./drinks.js?v=69";
+import { noborito } from "./noborito.js?v=69";
+import { shukugawara } from "./shukugawara.js?v=69";
+import { kawasaki } from "./plaza.js?v=69";
+import { kashimada, shitte, yako } from "./houses.js?v=69";
+import { frontage, groundHouse, hollow, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=69";
+import { nameBoard } from "./fixtures.js?v=69";
+import { BLOCK, EDGE } from "./blocks.js?v=69";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=69";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=69";
+import { inGate } from "./lines.js?v=69";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -690,6 +690,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
     };
     for (const work = AROUND[station.name](part, hang, plate, onRoad, (z) => lines.bounds(middle + z)); ;) {
       const { done } = work.next();
+      part.charts?.add(part.parts);
       const built = part.bend(route, middle, origin, false).build();
       group.add(...built.children, ...signs.splice(0));
       part.parts = {};

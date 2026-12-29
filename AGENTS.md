@@ -5,7 +5,7 @@
 ## モデルを作るときの決まり
 
 - 改札は、絵で済ませず、必ず 3D モデル（`app/wickets.js` の改札機）を使う。
-- モデルを作ったり形を変えたりしたら、公開する前に陰影を焼き直す（ベイク）。やり方は、街と駅が「陰影の焼き直し」、車両の中が「車内」、自動車や信号機などが「自動車」の節にある。
+- 3D モデルを作ったり形を変えたりしたら、必ず、公開する前に陰影を焼き直す（ベイク）。やり方は、街と駅の外側が「陰影の焼き直し」、川崎駅の中が「川崎駅の中」、車両の中が「車内」、自動車や信号機などが「自動車」の節にある。
 
 ## 川崎市と鶴見区の街・東京湾
 
@@ -98,6 +98,10 @@ uv run --no-project --with numpy --with scipy python -I -X utf8 scripts/build_to
 
 通路の幌・転落防止の幌・連結器・ホース・雨どいは、`app/couplers.js` が、開いたときに各車両の端へ半分ずつ付ける。幅や高さの違いは `app/stock.js` の `joint` に書く。N700S の全周の幌だけは `build_n700s.py` が作る。
 
+## 停止位置とオーバーラン
+
+判定は `app/main.js` の `drive`。停止位置を 5 m 以上過ぎて止まると「オーバーラン」とし、停止位置まで自動で下がってからドアを開ける。評価の停止位置は、行き過ぎた距離で決める。`OVERRUN`（150 m）より先へ進むか、止まらずに走り抜けると「通過」。
+
 ## 線路の分岐
 
 分岐は、線路の位置関係から `app/turnouts.js` が求める。南武線の側線の端は `app/lines.js` が、ほかの路線の端・二重の線路・渡り線の高さは `Junctions` が、描く前に整える。線路の曲がりは `app/curve.js` で滑らかにする。
@@ -169,7 +173,7 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 - 駅名標は、原則として上から吊るす（`app/stations.js` の `plates`）。38 m おきを目安に近くの天井の下へ寄せ、天井がどこにも無い所だけホームに立てる。ほかのファイルで作る床の下に吊るすときは、駅のデータの `floors` に下面の高さを書く。
 - 小田原線の駅名標と番線の数字は `app/numerals.js` と `app/stations.js`。時計・券売機・自販機・ホームドア・スクーターには、会社の標章を入れない。
 - 券売機は `app/sellers.js`、自動販売機は `app/drinks.js`。
-- 改札機は `app/wickets.js`。各駅は、並べる場所を渡すだけにする。手本は宿河原駅。建物の入口の奥は `app/entrances.js` の `gateRoom` が床・壁・改札機ごと作り、建物の側は `hollow` で開口をあける。奥のエレベーターの前まで歩くと、ホームへ上がる（`app/main.js` の `takeLift`）。
+- 改札機は `app/wickets.js`。扉の開け閉めと、歩く人が IC カードを当てる動きは `app/passage.js`、「ピピッ」は `app/sound.js` の `tap`。扉はふだん閉じていて、入れる向きから当てると開く。逆向きでは開かない。各駅は、並べる場所を渡すだけにする。手本は宿河原駅。建物の入口の奥は `app/entrances.js` の `gateRoom` が床・壁・改札機ごと作り、建物の側は `hollow` で開口をあける。奥のエレベーターの前まで歩くと、ホームへ上がる（`app/main.js` の `takeLift`）。
 - 道路標識は `app/roadsigns.js`。絵と板の輪郭は `app/sign-shapes.js` にあり、手元のサーバーで `/scripts/trace_signs.html` を開いて、標準図（Wikimedia Commons）から測り直せる。立てる場所は道路のデータから決めていて、実際の標識の位置ではない。
 
 ## 川崎駅の中
@@ -177,7 +181,14 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 中央通路・中央南改札・中央北改札・北改札・アトレ改札・のりかえ専用通路・中央東口の大階段と、3つのホームへの階段18本は `app/kawasaki.js`。外側の建物は `app/plaza.js`。部屋の並びは [JR東日本の構内図](https://www.jreast.co.jp/estation/stations/526.html)から、壁・天井・案内板の見た目は駅の中を歩く動画と写真から決めた。高さと細かい寸法は推定。
 
 - 階段の位置は `STAIRS`、ホームの中心と高さは `ISLANDS`。同じ位置を、`app/stations-data.js`（南武線）と `app/rides.js`（京浜東北線。向きが逆）の `stairs` にも書く。駅のデータの `inside: true` は、階段を `app/stations.js` が描かず、改札の中まで歩いて行ける印。
-- 中の明るさは、焼いた陰影ではなく天井の灯りで決まる。範囲は `app/bake.js` の `inRoom_`。部屋を広げたら、ここも広げる。
+- 中の明るさは、天井の灯りと照り返しを面ごとに焼いた `app/textures/room.webp`。面を絵に並べるのは `app/roomlight.js` で、並べ方は形だけから決まる。形・部品の順番・改札機（`app/wickets.js`）・券売機（`app/sellers.js`）を変えたら、1つでも焼き直し、`app/roomlight.js` の `VERSION` を上げる。焼き直さないと、陰りが別の面に出る。
+- 人のように、絵を持たない物が灯りの下に入る範囲は `app/bake.js` の `inRoom_`。部屋を広げたら、ここも広げる。
+
+```powershell
+python -X utf8 scripts/export_room.py 形のフォルダー  # http://localhost:8772/ を開き、題名が「書き出しました」になったら Ctrl+C で止める
+blender -b --factory-startup -P scripts/bake_room.py -- 形のフォルダー app/textures  # 末尾に again を付けると、計算はせず、絵だけを作り直す
+```
+
 - 川崎駅の形を変えたら、`4,4 4,5 5,4 5,5` の区画の陰影を焼き直す。
 
 ## 車内

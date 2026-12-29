@@ -2,11 +2,12 @@
 // ルフロン・ラゾーナ・川崎タワーへ続く歩行者デッキ、北口の通路とバス乗り場の屋根。ラゾーナの建物は lazona.js で作る。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は OSM と航空写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { PLAZA, lazona } from "./lazona.js?v=68";
-import { hollow } from "./entrances.js?v=68";
-import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=68";
-import { FLOOR as INNER, SLAB, interior } from "./kawasaki.js?v=68";
-import shape from "./plaza-data.js?v=68";
+import { Charts } from "./roomlight.js?v=69";
+import { PLAZA, lazona } from "./lazona.js?v=69";
+import { hollow } from "./entrances.js?v=69";
+import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=69";
+import { FLOOR as INNER, SLAB, CHARTED, interior } from "./kawasaki.js?v=69";
+import shape from "./plaza-data.js?v=69";
 
 const GROUND = -0.6, DECK = 6.4, ROOF = 3.4; // ROOF はバス乗り場の上屋の高さ
 export const STEEL = "#e3e7e7", STONE = "#c3c4bf", FRAME = "#d9dedd";
@@ -194,6 +195,7 @@ function* northGate(b, sign, atre, onRoad) {
 
 /** 川崎駅の周りを b に積む。量が多いので、区切りごとに yield して数フレームに分ける。sign(文字の材質, 幅, 高さ, x, y, z, 表の向き [x, z]) で看板を付ける。 */
 export function* kawasaki(b, sign, plate, onRoad) {
+  b.charts = new Charts(CHARTED); // 駅の中の、焼いた明るさ
   const passage = [[-92, -23], [55, -23], [49.5, 1], [-92, 1]], north = rectangle(-83, 7, 87, 97);
   const strip = (points, w) => points.slice(1).map((q, i) => {
     const p = points[i], l = gap(p, q), u = ((q[1] - p[1]) / l) * (w / 2), v = (-(q[0] - p[0]) / l) * (w / 2), e = lerp(p, q, 1 + 1.2 / l), o = lerp(q, p, 1 + 1.2 / l);
