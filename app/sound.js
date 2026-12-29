@@ -1,5 +1,5 @@
 // 電車の音をブラウザ内で合成する。発車メロディーだけは音源ファイルを使う。
-const MELODIES = { odakyu: null, nambu: new URL("../train-nambu-v0.2.2.mp3?v=1", import.meta.url), yokosuka: new URL("../train-yokosuka-v1.0.0.mp3?v=1", import.meta.url) }; // 路線ごとの発車メロディー。書いていない路線は南武線のものを流し、null の路線では流さない
+const MELODIES = { odakyu: null, keikyu: null, nambu: new URL("../train-nambu-v0.2.2.mp3?v=1", import.meta.url), yokosuka: new URL("../train-yokosuka-v1.0.0.mp3?v=1", import.meta.url) }; // 路線ごとの発車メロディー。書いていない路線は南武線のものを流し、null の路線では流さない
 
 /** 音量を別々に変えられる音の種類。値は [表示名, 最大の倍率]。1 が標準。読み上げはブラウザの上限が 1 */
 export const CHANNELS = { melody: ["発車メロディー", 2], speech: ["案内放送", 1], door: ["ドア", 2], run: ["走行音", 2], crossing: ["踏切", 2], horn: ["警笛", 2], cab: ["ATS・ハンドル", 2] };

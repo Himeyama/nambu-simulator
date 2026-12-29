@@ -4,7 +4,7 @@
 
 ## 川崎市と鶴見区の街・東京湾
 
-沿線の外側の建物・地形・水面は、`app/data/city/` に 1024 m の区画ごとに分けてあり、`app/city.js` が近づいた所だけ読む。元データ（約 2.2 GB）の出典は `scripts/fetch_city.py` にある。沿線の `buildings.json`・`terrain.*`・`water.json`・`lines.json`・`roads.json` を変えたら、重なりを除き直すために `build_city.py` を走らせる（約80秒。その間は手元のページを開かない）。陰影の焼き直しは要らない。
+沿線の外側の建物・地形・水面は、`app/data/city/` に 1024 m の区画ごとに分けてあり、`app/city.js` が近づいた所だけ読む。元データ（約 2.2 GB）の出典は `scripts/fetch_city.py` にある。沿線の `buildings.json`・`terrain.*`・`water.json`・`lines.json`・`roads.json` を変えたら、重なりを除き直すために `build_city.py` を走らせる（約80秒。その間は手元のページを開かない）。外側の街の陰影も、下の「陰影の焼き直し」で焼いてある。建物が大きく変わったら焼き直す。
 
 ```powershell
 python -I scripts/fetch_city.py 元データ --list  # 大きさだけを見る。--list を外すと取る
@@ -45,9 +45,25 @@ uv run --no-project --with numpy --with scipy --with pillow --with shapely --wit
 blender -b --factory-startup -P scripts/build_odakyu_train.py -- e233-nambu-6cars.glb odakyu-4000.glb
 ```
 
+## 京急線
+
+京急川崎〜京急鶴見の線路は、`build_keikyu.py` が、小田原線まで入れた `lines.json`（`git show 1f362d9:app/data/lines.json`）と OpenStreetMap から作る。取り方は、スクリプトの先頭にある。線路と周りの街の重なりは、`app/city.js` が開いたときに避けるので、`build_city.py` は走らせなくてよい。
+
+```powershell
+uv run --no-project --with numpy python -I -X utf8 scripts/build_keikyu.py 元のlines.json keikyu.json app/data/lines.json
+```
+
+1000形 `keikyu-1000.glb` は、南武線の車両の部品を並べ替えて、18 m・片側3扉・標準軌にする。前面の寸法は、写真で測ってある。`e233-nambu-6cars.glb` か `build_e235.py` を変えたら作り直し、`app/rides.js` と `app/gallery.js` の `?v=` を上げる。
+
+```powershell
+blender -b --factory-startup -P scripts/build_keikyu_train.py -- e233-nambu-6cars.glb keikyu-1000.glb
+```
+
+車両の長さ・台車・扉・座席の位置は、路線ごとに `app/stock.js` に書く（ほかの路線は、どれも 20 m・4扉）。駅名標は `app/keikyu.js`。発車メロディーは鳴らさない。
+
 ## 東海道新幹線
 
-武蔵小杉をまたぐ約2.8 km を、N700S（16両）が自動で走る。運転はできない。線路と経路は `app/data/lines.json` の `paths`（`kind` が `express`）で、レールの間隔だけを `app/rails.js` で標準軌にする。
+武蔵小杉をまたぐ約2.8 km を、N700S（16両）が自動で走る。運転はできない。線路と経路は `app/data/lines.json` の `paths`（`kind` が `express`）で、レールの間隔だけを `app/rails.js` で標準軌にする（京急線も同じ）。
 
 N700S `n700s.glb` は、公表値と写真で測った値から形を作る。先頭車・パンタグラフのある中間車・ない中間車・最後尾の4両だけを持ち、`app/e233.js` の `LIVERIES` の `express` が16両に並べる。会社の標章は入れない。作り直したら、`app/main.js` の `n700s.glb?v=` を上げる。
 
@@ -70,7 +86,7 @@ uv run --no-project --with numpy --with scipy python -I -X utf8 scripts/build_to
 ## 架線と発車メロディー
 
 - 架線は `app/catenary.js`。鋼管柱・可動ブラケット・ハンガ・ばね式と滑車式のバランサは、博物館の展示の写真に合わせてある。近くだけ細かい形で描く。柱を立てる所は `app/scenery.js`（南武線）と `app/rails.js`（ほかの路線）が決める。駅の階段の中には立てない（`app/lines.js` の `onStairs`・`stairTop`、`app/main.js` の `offStairs`）。
-- 発車メロディーは `app/sound.js` の `MELODIES`。小田原線は `null` で、鳴らさずにドアを閉める。
+- 発車メロディーは `app/sound.js` の `MELODIES`。小田原線と京急線は `null` で、鳴らさずにドアを閉める。
 
 ## 自動車
 
@@ -165,7 +181,7 @@ uv run --no-project --with numpy --with scipy python -I -X utf8 scripts/round_ri
 - 街（建物・駅・線路・木・地形）を変えたら、`app/light/` を作り直す。書き出しは、開いたブラウザーの題名が「書き出しました」になるまで待つ。
 
 ```powershell
-python scripts/export_town.py 街の形のフォルダー  # http://localhost:8770/ を開く
+python scripts/export_town.py 街の形のフォルダー  # http://localhost:8770/ と、続けて http://localhost:8770/?city（外側の街）を開く
 blender -b --factory-startup -P scripts/bake_town.py -- 街の形のフォルダー 焼いた値のフォルダー
 python scripts/pack_town.py 焼いた値のフォルダー app/light
 ```
@@ -177,6 +193,7 @@ python scripts/pack_town.py 焼いた値のフォルダー app/light
 uv run --no-project --with numpy --with scipy --with pillow python scripts/pack_near.py 焼いた値のフォルダー app/near
 ```
 
+- 外側の街まで合わせると795区画あり、どちらも1時間以上かかる。末尾に `0/2` と `1/2` を付けると分担して焼き、途中で止めても続きから焼ける。`-3,4 -3,5` のように番号を書くと、その区画だけを焼く。
 - 一部の区画だけ焼いたときは、その `.webp` だけを `app/light/`（`app/near/`）へ写し、`tiles.json` は上書きしない。
 
 - 車両を変えたら、`app/textures/train.jpg` を作り直す。
@@ -208,7 +225,7 @@ aws s3 sync app "$to/app" @common --exclude '*' --include '*.js' --include '*.mj
 aws s3 sync app "$to/app" @common --exclude '*' --include '*.css' --content-type 'text/css; charset=utf-8'
 aws s3 sync app "$to/app" @common --exclude '*.js' --exclude '*.mjs' --exclude '*.css'
 aws s3 sync . $to @common --exclude '*' --include 'favicon.svg' --include 'og-image.jpg' --include 'train-nambu-v0.2.2.mp3' --include 'train-yokosuka-v1.0.0.mp3'
-aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --include 'e235-yokosuka.glb' --include 'odakyu-4000.glb' --include 'n700s.glb' --content-type 'model/gltf-binary'
+aws s3 sync . $to @common --exclude '*' --include 'e233-nambu-6cars.glb' --include 'e235-yokosuka.glb' --include 'odakyu-4000.glb' --include 'keikyu-1000.glb' --include 'n700s.glb' --content-type 'model/gltf-binary'
 aws s3 sync models "$to/models" @common --exclude '*' --include 'ningen-web.vrm' --content-type 'model/gltf-binary'
 
 aws s3 sync . $to @common --exclude '*' --include 'index.html' --content-type 'text/html; charset=utf-8'

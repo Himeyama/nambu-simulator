@@ -2,7 +2,7 @@
 // 1区間に1本しか入れない。前の区間に列車がいれば赤、その手前は黄、さらに手前は緑になる。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { beside } from "./clear.js?v=63";
+import { beside } from "./clear.js?v=64";
 
 const HALF = 60, BLOCK = 620, SHOWN = 1000;
 const COLORS = { green: "#19e08a", yellow: "#ffb01c", red: "#ff2a1c" };
@@ -77,7 +77,7 @@ export class Signals {
         }
         return null;
       };
-      const marks = [], before = 150 + lines.cars * 10; // 場内信号から駅の中心まで (m)
+      const marks = [], before = 150 + (lines.cars * lines.stock.long) / 2; // 場内信号から駅の中心まで (m)
       const stations = way > 0 ? lines.stations : [...lines.stations].reverse();
       const reach = (t) => Math.max(...t.platforms.filter((p) => [p.left, p.right].some((e) => e[0] === own)).map((p) => (way > 0 ? p.to : -p.from)));
       stations.forEach((t, i) => {

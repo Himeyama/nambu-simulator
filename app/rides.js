@@ -1,12 +1,14 @@
-// 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田原線（登戸〜新百合ヶ丘）。
-// 線路は scripts/build_rides.py と build_odakyu.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
-import { Gates } from "./gates.js?v=63";
-import { Crossings } from "./crossings.js?v=63";
-import { Lines } from "./lines.js?v=63";
-import { Route } from "./route.js?v=63";
-import { Builder, odakyuSign, pave } from "./scenery.js?v=63";
-import { Signals } from "./signals.js?v=63";
-import { Signs } from "./signs.js?v=63";
+// 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田原線（登戸〜新百合ヶ丘）、京急線（京急川崎〜京急鶴見）。
+// 線路は scripts/build_rides.py・build_odakyu.py・build_keikyu.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
+import { Gates } from "./gates.js?v=64";
+import { keikyuSign } from "./keikyu.js?v=64";
+import { JR, KEIKYU } from "./stock.js?v=64";
+import { Crossings } from "./crossings.js?v=64";
+import { Lines } from "./lines.js?v=64";
+import { Route } from "./route.js?v=64";
+import { Builder, odakyuSign, pave } from "./scenery.js?v=64";
+import { Signals } from "./signals.js?v=64";
+import { Signs } from "./signs.js?v=64";
 
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], fence = (n) => ["within", "down", n]; // fence は、線路に面していない側の、下り線からの横位置
@@ -18,7 +20,7 @@ const STEP = 5;
 
 /**
  * middle は、駅の中心の距離程 (m)。駅の寸法の書き方は stations-data.js と同じ。
- * model は、南武線と形の違う車両のモデル、fleet はその種類 (e233.js)。bands は、南武線のモデルを使うときの、車両の [窓の下の帯と窓の上の帯, その下の帯, いちばん下の細い線] の色。bound は、行先表示器に出す行き先。
+ * model は、南武線と形の違う車両のモデル、fleet はその種類 (e233.js)、stock は寸法 (stock.js。書かなければ 20 m・4扉)。bands は、南武線のモデルを使うときの、車両の [窓の下の帯と窓の上の帯, その下の帯, いちばん下の細い線] の色。bound は、行先表示器に出す行き先。
  */
 const SPECS = {
   keihin: {
@@ -150,8 +152,55 @@ const SPECS = {
       }],
     ],
   },
+  keikyu: {
+    name: "京急線", model: "keikyu-1000.glb?v=1", fleet: "keikyu", stock: KEIKYU, cars: 6, limit: 110, code: "京急", paths: { 1: 21, [-1]: 20 },
+    kind: "普通", bound: { 1: "浦賀", [-1]: "品川" }, bands: ["#efe6d2", "#b5102a", "#b5102a"],
+    motors: [1, 2, 5, 6], pantographs: [2, 5],
+    look: {
+      name: "京急線", roman: "Keikyū Main Line", color: "#00a0c8", band: "#00a0c8", mark: "KK", sign: { draw: keikyuSign, width: 3, frame: "#c9cdcf" },
+      ways: { 1: ["横浜・横須賀・三崎口方面", "for Yokohama, Yokosuka & Misakiguchi"], [-1]: ["品川・羽田空港方面", "for Shinagawa & Haneda Airport"] }, ends: ["六郷土手", "花月総持寺"],
+      names: {
+        六郷土手: ["19", "ろくごうどて", "Rokugōdote", "六乡土手", "로쿠고도테"], 京急川崎: ["20", "けいきゅうかわさき", "Keikyū Kawasaki", "京急川崎", "게이큐 가와사키"],
+        八丁畷: ["27", "はっちょうなわて", "Hatchōnawate", "八丁畷", "핫초나와테"], 鶴見市場: ["28", "つるみいちば", "Tsurumi-ichiba", "鹤见市场", "쓰루미이치바"],
+        京急鶴見: ["29", "けいきゅうつるみ", "Keikyū Tsurumi", "京急鹤见", "게이큐 쓰루미"], 花月総持寺: ["30", "かげつそうじじ", "Kagetsu-sōjiji", "花月总持寺", "가게쓰소지지"],
+      },
+    },
+    stations: [
+      ["京急川崎", 2244, {
+        open: "left", down: 0, doors: "wall", crowd: 60,
+        platforms: [
+          { from: -112, to: 111, left: side(0, -G, 1), right: up(G), number: ["4", "5"], roofs: [[-106, 105, "wing"]], stairs: [[-44, -30, -1], [24, 10, -1]] },
+          { from: -112, to: 111, left: down(-G), right: side(1, G, -1), number: ["6", "7"], roofs: [[-106, 105, "wing"]], stairs: [[-44, -30, -1], [24, 10, -1]] },
+        ],
+      }],
+      ["八丁畷", 3653, {
+        open: "left", down: 0, doors: null, crowd: 26,
+        platforms: [
+          { from: -58, to: 58, left: 5.5, right: up(G), number: ["1"], roofs: [[-46, 50, "slope"]], stairs: [[-24, -12], [8, -4]] },
+          { from: -58, to: 58, left: down(-G), right: fence(-4.3), number: ["2"], roofs: [[-46, 50, "slope"]], stairs: [[-24, -12], [8, -4]] },
+        ],
+        bridges: [{ s: [-11, -5], d: [-8, 5.5], wall: "#b9bfbd" }],
+        houses: [{ s: [6, 26], d: [5.7, 12.6], h: 4.6, wall: "#dfe0db", roof: "#c9d0cf", open: [8, 22], gate: [12, 18] }],
+      }],
+      ["鶴見市場", 4383, {
+        open: "left", down: 0, doors: null, crowd: 24,
+        platforms: [
+          { from: -78, to: 77, left: 4.8, right: up(G), number: ["1"], roofs: [[-50, 52, "slope"]], stairs: [[-34, -20], [22, 8]] },
+          { from: -78, to: 77, left: down(-G), right: fence(-4.3), number: ["2"], roofs: [[-50, 52, "slope"]], stairs: [[-34, -20], [22, 8]] },
+        ],
+        halls: [{ s: [-18, 6], d: [-10, 7], y: [6.6, 11.4], wall: "#e2dfd6", roof: "#99a2a1", name: true, doors: [1, -1] }],
+      }],
+      ["京急鶴見", 5765, {
+        open: "left", down: 0, doors: "wall", crowd: 34,
+        platforms: [
+          { from: -110, to: 59, left: 9, right: up(G), number: ["1"], roofs: [[-104, 54, "slope"]], stairs: [[-52, -38, -1], [18, 4, -1]] },
+          { from: -73, to: 92, left: down(-G), right: side(2, G, -1), number: ["2", "3"], roofs: [[-68, 86, "wing"]], stairs: [[-40, -26, -1], [30, 16, -1]] },
+        ],
+      }],
+    ],
+  },
 };
-export const READINGS = { 鶴見: "つるみ", 新川崎: "しんかわさき", 向ヶ丘遊園: "むこうがおかゆうえん", 生田: "いくた", 読売ランド前: "よみうりランドまえ", 百合ヶ丘: "ゆりがおか", 新百合ヶ丘: "しんゆりがおか" };
+export const READINGS = { 鶴見: "つるみ", 新川崎: "しんかわさき", 向ヶ丘遊園: "むこうがおかゆうえん", 生田: "いくた", 読売ランド前: "よみうりランドまえ", 百合ヶ丘: "ゆりがおか", 新百合ヶ丘: "しんゆりがおか", 京急川崎: "けいきゅうかわさき", 八丁畷: "はっちょうなわて", 鶴見市場: "つるみいちば", 京急鶴見: "けいきゅうつるみ" };
 
 /** [x, y, z, …] の折れ線を、始まりからの長さが STEP おきの点の並びにする。 */
 function even(flat) {
@@ -180,7 +229,9 @@ function mix(xs, ys, x) {
 export class Ride {
   constructor(id, layout, terrain) {
     const spec = SPECS[id], main = even(layout.tracks[layout.rides[id].up]), other = even(layout.tracks[layout.rides[id].down]), g = main.map(([x, , z]) => terrain.at(x, z));
-    Object.assign(this, spec, { id });
+    Object.assign(this, { stock: JR }, spec, { id });
+    /** 編成の長さの半分 (m)。 */
+    this.half = (this.cars * this.stock.long) / 2;
     const route = (this.route = new Route({ step: STEP, end: (main.length - 1) * STEP, x: main.map((p) => p[0]), z: main.map((p) => p[2]), h: main.map((p, i) => p[1] - g[i]), g, crossings: layout.rides[id].crossings ?? [], gaps: [] }));
     /** ほかの線路の点を、上り線から見た距離程・横位置・高さの差に直す。 */
     const beside = (pts) => pts.map(([x, y, z], i) => {
@@ -199,7 +250,7 @@ export class Ride {
     /** 点ごとの、いちばん端の線路の横位置。 */
     const reach = (pick) => main.map((_, i) => pick(0, offset[i], ...extras.filter((e) => i * STEP >= e.s[0] && i * STEP <= e.s.at(-1)).map((e) => mix(e.s, e.d, i * STEP))));
     this.lines = new Lines({ down: offset, rise: list("rise"), left: reach(Math.max), right: reach(Math.min), extras: [], timetable: [], ups: [] },
-      spec.stations.map(([name, middle, shape]) => ({ name, middle, at: middle + spec.cars * 10, spec: shape })), spec.cars);
+      spec.stations.map(([name, middle, shape]) => ({ name, middle, at: middle + this.half, spec: shape })), spec.cars, this.stock);
     Object.assign(this.lines, { extras, sidings: extras, look: spec.look, coming: (station, way, minutes) => this.#coming(station, way, minutes) });
   }
 
@@ -238,10 +289,10 @@ export class Ride {
 
   /** way の向きに走っている列車。center は編成の中心の距離程。 */
   trains(way, clock) {
-    const { journey, shift, every, cars } = this.path(way), out = [];
+    const { journey, shift, every } = this.path(way), { half } = this, out = [];
     for (let t = (clock + shift) % every; t < journey.end; t += every) {
-      const now = journey.at(t), at = now.s - cars * 10;
-      if (at > 0 && (way > 0 ? at < this.route.end : at < this.run[0].at(-1))) out.push({ center: way > 0 ? at : mix(...this.run, at), way, speed: now.v, half: cars * 10 });
+      const now = journey.at(t), at = now.s - half;
+      if (at > 0 && (way > 0 ? at < this.route.end : at < this.run[0].at(-1))) out.push({ center: way > 0 ? at : mix(...this.run, at), way, speed: now.v, half });
     }
     return out;
   }

@@ -12,7 +12,7 @@ const FAR = -1000; // 焼いていない区画の床の高さ。どこも高い�
 const FINE = { size: 1024, slots: 4, near: 500, far: 740 }; // 細かい陰影の1区画の画素、縦横に持つ区画の数、薄れ始める距離と消える距離 (m)
 const SUNLIGHT = "vec3(1.0, 0.93, 0.83) * 5.2"; // light.js の太陽の色と強さ
 
-const NEAR_VERSION = 1; // near/ を変えたら上げる
+const NEAR_VERSION = 2; // near/ を変えたら上げる
 const uniforms = { townView: { value: new THREE.Matrix4() }, townCenter: { value: new THREE.Vector2() } };
 
 THREE.ShaderChunk.aomap_pars_fragment += `
@@ -73,7 +73,7 @@ class NearShade {
     uniforms.townNear = { value: map };
     fetch(new URL(`near/tiles.json?v=${NEAR_VERSION}`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(`near/tiles.json: ${r.status}`); return r.json(); })
       .then((names) => { this.tiles = new Set(names); }).catch((error) => { console.error(error); }); // 読めなければ、細かい陰影なしで描く
-    this.worker = new Worker(new URL("near-worker.js?v=63", import.meta.url));
+    this.worker = new Worker(new URL("near-worker.js?v=64", import.meta.url));
     this.worker.onmessage = ({ data: { id: [name, slot], made, error } }) => {
       this.busy = false;
       if (error) console.error(error);
@@ -137,7 +137,7 @@ export class TownLight {
     this.maps = [make(THREE.RGBAFormat, THREE.UnsignedByteType, bright()), make(THREE.RGBAFormat, THREE.UnsignedByteType, glow), make(THREE.RGFormat, THREE.HalfFloatType, floors(SIZE * SIZE))];
     this.uniforms = Object.assign(uniforms, { townSky: { value: this.maps[0] }, townGlow: { value: this.maps[1] }, townBase: { value: this.maps[2] } });
     this.near = new NearShade(renderer);
-    this.list = fetch(new URL("light/tiles.json?v=5", import.meta.url)).then((r) => { if (!r.ok) throw new Error(`tiles.json: ${r.status}`); return r.json(); })
+    this.list = fetch(new URL("light/tiles.json?v=6", import.meta.url)).then((r) => { if (!r.ok) throw new Error(`tiles.json: ${r.status}`); return r.json(); })
       .then((names) => { this.tiles = new Set(names); }).catch((error) => { console.error(error); }); // 読めなければ、焼いた明るさなしで描く
     const count = PIXELS * PIXELS;
     this.blank = [new Uint8Array(count * 4).fill(255), new Uint8Array(count * 4).map((_, i) => (i % 4 < 2 ? 0 : 255)), floors(count)];
@@ -155,7 +155,7 @@ export class TownLight {
   }
 
   async #load(a, c, slot) {
-    const name = `${a}_${c}`, data = await pixels(new URL(`light/${name}.webp?v=5`, import.meta.url));
+    const name = `${a}_${c}`, data = await pixels(new URL(`light/${name}.webp?v=6`, import.meta.url));
     if (this.slots[slot]?.name !== name) return; // 読んでいる間に、遠くへ移った
     const sky = new Uint8Array(PIXELS * PIXELS * 4), glow = new Uint8Array(PIXELS * PIXELS * 4), base = new Uint16Array(PIXELS * PIXELS * 2), step = TILE / PIXELS, WIDE = PIXELS * 3;
     for (let k = 0, n = 0; k < PIXELS; k++) for (let i = 0; i < PIXELS; i++, n++) {
@@ -252,7 +252,7 @@ export function cabinLight(material) {
     shader.uniforms.cabin_ = cabin;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 spot; varying vec3 vIn; varying vec3 vWay; varying float vKind;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvIn = position; vWay = normal; vKind = spot.w;");
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvIn = spot.xyz; vWay = normal; vKind = spot.w;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
         varying vec3 vIn; varying vec3 vWay; varying float vKind;${CABIN_LIGHT}`)
@@ -273,9 +273,10 @@ export function cabinLight(material) {
 const BODY = new Set(["stainless", "band_yellow", "band_orange", "band_brown", "front_lower", "front_pillar", "underfloor", "equipment", "roof", "bogie", "wheel", "pantograph"]);
 const train = { value: null };
 
-/** 車両のどの部分かを、頂点ごとに覚えさせる。spot = 車両の座標での位置と、種類（0 = 運転台つき、1 = 中間車）。 */
-export function markCars(model) {
-  const done = new Set();
+/** 車両のどの部分かを、頂点ごとに覚えさせる。spot = 車両の座標での位置と、種類（0 = 運転台つき、1 = 中間車）。stretch は、長さを変えた車両の、元の位置との対応 (stock.js)。 */
+export function markCars(model, stretch = null) {
+  const done = new Set(), pull = (list, v) => { let i = 1; while (i < list.length - 1 && list[i][0] < v) i++; const [[a, c], [b, d]] = [list[i - 1], list[i]]; return c + ((v - a) / (b - a)) * (d - c); };
+  const FLAT = new Set(["roof", "underfloor", "equipment"]);
   model.traverse((o) => {
     if (!o.isMesh || done.has(o.geometry)) return;
     done.add(o.geometry);
@@ -284,6 +285,13 @@ export function markCars(model) {
     while (part.parent && !/^Car\d/.test(part.name)) part = part.parent;
     const type = /^Car[16]$/.test(part.name) ? 0 : 1, shift = /_(Bogie|Pantograph)/.test(part.name) ? -7 : 0; // 台車とパンタグラフは、どの車両でも同じ形を使う
     for (let i = 0; i < position.count; i++) spot.set([position.getX(i), position.getY(i), position.getZ(i) + shift, type], i * 4);
+    if (stretch) for (let i = 0; i < position.count; i++) { // 縮めた車両は、元の車両での位置で引く
+      const z = position.getZ(i);
+      if (shift) { spot[i * 4 + 2] = z - 7; continue; }
+      if (FLAT.has(o.material.name)) spot[i * 4 + 2] = z / (!type && z > 0 ? stretch.front : stretch.flat);
+      else if (!type && z > stretch.join) spot[i * 4 + 2] = pull(stretch.cab, z);
+      else { spot[i * 4 + 2] = Math.sign(z) * pull(stretch.span, Math.abs(z)); spot[i * 4 + 3] = 1; }
+    }
     o.geometry.setAttribute("spot", new THREE.BufferAttribute(spot, 4));
   });
 }

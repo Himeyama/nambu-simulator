@@ -3,20 +3,19 @@
 // 点字ブロックの幅 0.3 m を基準に実物の写真（新子安駅・武蔵小杉駅）から測った値。"wall" の箱の奥行きだけは推定。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { MATERIALS } from "./scenery.js?v=63";
-import { BLOCK, EDGE, extrude } from "./blocks.js?v=63";
+import { MATERIALS } from "./scenery.js?v=64";
+import { BLOCK, EDGE, extrude } from "./blocks.js?v=64";
+import { JR } from "./stock.js?v=64";
 
 const TOP = 1.1;
-// 車両の中心から見たドアの位置 (m)。車両モデルの扉に合わせてある。両端の車両は、運転台寄りの扉だけ中央に近い
-const DOORS = [-7.41, -2.47, 2.47, 7.41], LEAD = [-7.41, -2.47, 2.47, 6], TAIL = [-6, -2.47, 2.47, 7.41];
 const HALF_DOOR = 0.65, SILL = 1.13, LINTEL = 2.98;
 /** face はホームの端から箱の前面まで、deep は箱の奥行き、leaf はホームの端から扉の中心まで、root は扉の奥の端、half は開口の半分（扉1枚が受け持つ幅）。block は、内方線つきのブロックの始まり。 */
 const TYPES = { bar: { face: 0.48, deep: 0.164, leaf: 0.398, root: 1.3, half: 1, block: 0.79 }, wall: { face: 0.4, deep: 0.24, leaf: 0.29, root: 1.06, half: 1, block: 0.737 }, panel: { face: 0.42, deep: 0.3, leaf: 0.27, root: 1.21, half: 1.15, block: 0.757 } };
 TYPES.sky = TYPES.wall;
 /** ホームの端から、内方線つきのブロックまで。ホームドアの無い駅は、縁から 0.8 m。 */
 export const blockAt = (station) => TYPES[station.doors]?.block ?? 0.8;
-/** 中心が middle の、cars 両の列車の扉の位置。 */
-export const centers = (middle, cars = 6) => Array.from({ length: cars }, (_, car) => (car === 0 ? TAIL : car === cars - 1 ? LEAD : DOORS).map((d) => middle - (cars - 1) * 10 + car * 20 + d)).flat();
+/** 中心が middle の、cars 両の列車の扉の位置。stock は車両の寸法 (stock.js)。両端の車両は、運転台寄りの扉だけ中央に近い。 */
+export const centers = (middle, cars = 6, { long, plain, lead } = JR) => Array.from({ length: cars }, (_, car) => (car === 0 ? lead.doors.map((d) => -d).reverse() : car === cars - 1 ? lead.doors : plain.doors).map((d) => middle + (car - (cars - 1) / 2) * long + d)).flat();
 /** その面に止まる列車の中心（駅の中心から）。 */
 export const stopOf = (station, spec) => (spec[0] === "down" ? station.down : 0);
 
@@ -73,10 +72,10 @@ labels.anisotropy = 8;
 MATERIALS.labels = new THREE.MeshStandardMaterial({ map: labels, vertexColors: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
 
 // ---------- 動かない部分 ----------
-export function fixedDoors(b, station, spec, edge, inward, p, cars) {
+export function fixedDoors(b, station, spec, edge, inward, p, cars, stock = JR) {
   if (!station.doors) return; // ホームドアの無い駅
   const bar = station.doors === "bar", panel = station.doors === "panel", sky = station.doors === "sky", type = TYPES[station.doors], HALF = type.half;
-  const places = centers(stopOf(station, spec), cars).map((z, i) => ({ z, i })).filter(({ z }) => z > p.from + 2 && z < p.to - 2);
+  const each = stock.plain.doors.length, places = centers(stopOf(station, spec), cars, stock).map((z, i) => ({ z, i })).filter(({ z }) => z > p.from + 2 && z < p.to - 2);
   /** ホームの端から d0〜d1、高さ y0〜y1（ホームの床から）、z0〜z1 の、縁に沿う部材。 */
   const run = (d0, d1, y0, y1, z0, z1, tint, kind = "enamel") => { if (z1 - z0 > 0.02) b.ribbon(TOP + y0, y1 - y0, z0, z1, (z) => edge(z) + inward * (inward < 0 ? d0 : d1), (z) => edge(z) + inward * (inward < 0 ? d1 : d0), tint, { kind, caps: true, under: true }); };
   /** 前面に貼る札。中心 z、高さ y0〜y1。表はホームの側。 */
@@ -86,7 +85,7 @@ export function fixedDoors(b, station, spec, edge, inward, p, cars) {
     b.face("labels", order.map((i) => q[i]), [s, 0, 0], order.map((i) => uv[i]), tint);
   };
   /** 番号の札。1号車は川崎・横浜の側、1番ドアもその側から数える。 */
-  const plate = (i) => { const n = (cars - 1 - Math.floor(i / 4)) * 4 + (3 - (i % 4)); return [(n % 8) * 256, Math.floor(n / 8) * 128, 256, 128]; };
+  const plate = (i) => { const n = (cars - 1 - Math.floor(i / each)) * 4 + (each - 1 - (i % each)); return [(n % 8) * 256, Math.floor(n / 8) * 128, 256, 128]; };
   const front = type.face, back = front - type.deep, snap = (z) => Math.round(z / BLOCK) * BLOCK;
 
   for (const { z } of places) { // 扉の前だけ、溝ぶたと、点状ブロックの列が増える
@@ -219,7 +218,7 @@ export class Gates {
     for (const station of lines.stations) for (const p of station.platforms) for (const [spec, inward] of [[p.left, -1], [p.right, 1]]) {
       if (typeof spec === "number" || (lines.look && spec[0] === "within") || !station.doors) continue;
       const leaves = [];
-      for (const z of centers(stopOf(station, spec), lines.cars)) {
+      for (const z of centers(stopOf(station, spec), lines.cars, lines.stock)) {
         if (z < p.from + 2 || z > p.to - 2) continue;
         const s = station.middle + z, d = lines.edge(spec, s) + inward * TYPES[station.doors].leaf, pose = route.at(s), angle = route.angle(s);
         for (const side of [-1, 1]) leaves.push({ x: pose.x + Math.cos(angle) * d, y: pose.h + TOP, z: pose.z - Math.sin(angle) * d, angle, side });
@@ -275,7 +274,7 @@ export class Gates {
 
 /** 車体の形から扉を分ける。頂点は元のものを使い回し、片側の扉を抜いた車体と、扉だけの三角形を作る。 */
 const split = new Map();
-function parts(geometry, lead) {
+function parts(geometry, doors) {
   if (split.has(geometry)) return split.get(geometry);
   const { position } = geometry.attributes, index = geometry.index?.array ?? Uint32Array.from({ length: position.count }, (_, i) => i);
   const body = { 1: [], [-1]: [] }, leaves = { 1: [], [-1]: [] };
@@ -284,7 +283,7 @@ function parts(geometry, lead) {
     let door = null;
     if (t.every((v) => position.getX(v) * side > 1.2 && position.getY(v) > SILL - 0.01 && position.getY(v) < LINTEL + 0.01)) {
       const y = t.map((v) => position.getY(v)), frame = Math.min(...y) > LINTEL - 0.012 || Math.max(...y) < SILL + 0.006; // 上下の枠は動かない
-      if (!frame) door = (lead ? LEAD : DOORS).find((c) => z.every((v) => Math.abs(v - c) < HALF_DOOR + 0.01)) ?? null;
+      if (!frame) door = doors.find((c) => z.every((v) => Math.abs(v - c) < HALF_DOOR + 0.01)) ?? null;
     }
     for (const s of [1, -1]) if (door === null || s !== side) body[s].push(...t);
     if (door !== null) for (const half of [1, -1]) { // 左右の扉の境で切り分け、戸袋の側の端 jamb へ引き込む
@@ -325,12 +324,12 @@ function doorLeaves(geometry, leaves) {
   }];
 }
 
-/** 車両の扉を動かす。node は車両、base はその元の向き。side は列車の向きで見た左右、width は 0（閉）〜1（開）。 */
-export function doorways(node, base) {
+/** 車両の扉を動かす。node は車両、base はその元の向き。stock は車両の寸法。返す関数の side は列車の向きで見た左右、width は 0（閉）〜1（開）。 */
+export function doorways(node, base, stock = JR) {
   const turned = new THREE.Vector3(1, 0, 0).applyQuaternion(base).x < 0 ? -1 : 1, lead = /^Car[16]$/.test(node.name);
   const panels = [];
   node.children.filter((o) => o.isMesh).forEach((mesh) => {
-    const made = parts(mesh.geometry, lead);
+    const made = parts(mesh.geometry, (lead ? stock.lead : stock.plain).doors);
     if (made) panels.push({ mesh, whole: mesh.geometry, made, moving: {} });
   });
   const shown = { 1: 0, [-1]: 0 };

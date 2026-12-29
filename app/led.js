@@ -60,7 +60,8 @@ function lit(first) {
     return column;
   };
   first.forEach(([kind, time, to], line) => {
-    const type = kind === "各停" ? "各駅停車" : `${kind}　　`, place = to.length === 2 ? `${to[0]}　${to[1]}` : to;
+    const type = kind === "各停" ? "各駅停車" : kind, // どちらも 32 列
+      place = to.length === 2 ? `${to[0]}　${to[1]}` : to;
     write(place, write(type + time.padStart(5), 0, line, GREEN), line, ORANGE);
   });
   return out;

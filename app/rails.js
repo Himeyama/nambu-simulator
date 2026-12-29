@@ -2,13 +2,13 @@
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // 東海道新幹線は N700S (scripts/build_n700s.py)。ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { mast } from "./catenary.js?v=63";
-import { Builder } from "./scenery.js?v=63";
-import { E233 } from "./e233.js?v=63";
-import { Journey } from "./motion.js?v=63";
-import { DEEP } from "./water.js?v=63";
-import { SIGHT } from "./light.js?v=63";
-import { FULL, Junctions, WIDE } from "./turnouts.js?v=63";
+import { mast } from "./catenary.js?v=64";
+import { Builder } from "./scenery.js?v=64";
+import { E233 } from "./e233.js?v=64";
+import { Journey } from "./motion.js?v=64";
+import { DEEP } from "./water.js?v=64";
+import { SIGHT } from "./light.js?v=64";
+import { BROAD, Junctions } from "./turnouts.js?v=64";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
@@ -234,7 +234,7 @@ function shell(length, nose) {
 export class Rails {
   constructor(...parts) { this.steps = this.#build(...parts); }
   /** 作るのに時間がかかるので、区切りごとに中断できるようにする。steps を最後まで進めてから使う。 */
-  *#build(world, { tracks, paths, platforms, poles, portals, level }, clear, water, terrain, hasRoad, dodge = (x, z) => [x, z]) {
+  *#build(world, { tracks, paths, platforms, poles, portals, level, rides }, clear, water, terrain, hasRoad, dodge = (x, z) => [x, z]) {
     const floor = (x, z) => GROUND + terrain.at(x, z);
     this.cells = new Map();
     const cell = (x, z) => {
@@ -244,12 +244,14 @@ export class Rails {
     };
     const slabs = new Set(level); // 高架に砂利のない線路（小田原線）。南武線の高架は、武蔵中原駅の写真のとおり砂利を敷く
     const junctions = new Junctions(tracks), bed = beds(junctions.tracks), layouts = [], decks = junctions.tracks.map(() => []); // decks は、線路ごとの高架の区間 [始まり, 終わり]
-    /** 線路 n の中ほどが、新幹線の経路に重なるか。 */
+    const standard = new Set([rides.keikyu].filter(Boolean).flatMap(({ up, down, sides }) => [up, down, ...sides])); // 京急線の、運転する線路
+    /** 線路 n の中ほどが、標準軌の新幹線か京急線の経路に重なるか。 */
     const wide = (n) => {
       const { length } = junctions.tracks[n];
+      if (standard.has(n)) return true;
       if (length < 50) return false;
       const { p } = junctions.at(n, length / 2);
-      return paths.some(({ kind, pts }) => kind === "express" && pts.some((_, i) => {
+      return paths.some(({ kind, pts }) => (kind === "express" || kind === "crimson") && pts?.some((_, i) => {
         if (i % 3 || i + 5 >= pts.length) return false;
         const [x, y, z] = pts.slice(i, i + 3), dx = pts[i + 3] - x, dz = pts[i + 5] - z, t = Math.min(1, Math.max(0, ((p[0] - x) * dx + (p[2] - z) * dz) / (dx * dx + dz * dz || 1)));
         return Math.abs(y - p[1]) < 1 && Math.hypot(x + dx * t - p[0], z + dz * t - p[2]) < 0.8;
@@ -257,8 +259,7 @@ export class Rails {
     };
     yield;
     for (const n of junctions.tracks.keys()) {
-      const layout = junctions.lay(n);
-      if (wide(n)) for (const q of layout.points) if (q.heads === FULL) q.heads = WIDE;
+      const layout = junctions.lay(n, wide(n) ? BROAD : undefined);
       layouts.push(layout);
       yield;
     }
@@ -407,7 +408,7 @@ export class Rails {
         if (rail) [v[1], , v[3]] = junctions.at(rail.n, rail.t).p;
         v[2] += junctions.shift(v.slice(1));
       }
-      const stops = [{ s: -700, dwell: 0 }, ...p.stops.map((at) => ({ s: at + (p.cars * 20) / 2, dwell: 34 })), { s: s + 700, dwell: 0 }];
+      const stops = [{ s: -700, dwell: 0 }, ...p.stops.map((at) => ({ s: at + (p.cars * LOOKS[p.kind][3]) / 2, dwell: 34 })), { s: s + 700, dwell: 0 }];
       const journey = new Journey(stops, { top: p.kmh / 3.6, rate: 0.8 });
       return { ...p, pts, length: s, journey, shift: (n * 137.5) % p.every };
     });

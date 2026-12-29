@@ -1,16 +1,16 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=63";
-import { fujitsu, nakahara } from "./nakahara.js?v=63";
-import { drinks } from "./drinks.js?v=63";
-import { noborito } from "./noborito.js?v=63";
-import { shukugawara } from "./shukugawara.js?v=63";
-import { kawasaki } from "./plaza.js?v=63";
-import { kashimada, shitte, yako } from "./houses.js?v=63";
-import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=63";
-import { BLOCK, EDGE } from "./blocks.js?v=63";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=63";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=63";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=64";
+import { fujitsu, nakahara } from "./nakahara.js?v=64";
+import { drinks } from "./drinks.js?v=64";
+import { noborito } from "./noborito.js?v=64";
+import { shukugawara } from "./shukugawara.js?v=64";
+import { kawasaki } from "./plaza.js?v=64";
+import { kashimada, shitte, yako } from "./houses.js?v=64";
+import { frontage, groundHouse, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=64";
+import { BLOCK, EDGE } from "./blocks.js?v=64";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=64";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=64";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -166,7 +166,7 @@ const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara, 宿河原: shukugawar
 
 export function buildStation(route, lines, minutes, station, before, next, land) {
   const b = new Builder(), ground = new Builder();
-  const { look, cars } = lines, jr = !look || look.mark.startsWith("J"); // look は、南武線でない路線の名前や色 (rides.js)。jr は、JR の駅か
+  const { look, cars, stock } = lines, jr = !look || look.mark.startsWith("J"); // look は、南武線でない路線の名前や色 (rides.js)。jr は、JR の駅か
   const middle = station.middle, origin = route.at(middle), level = origin.deck;
   const materials = [], group = new THREE.Group(), signs = [];
   /** 看板。facing は、板の表が向く方向（"z+" は進む向き）。 */
@@ -218,7 +218,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         strip(block, block + EDGE, 0.016, "#ffffff", { skin: inward < 0 ? "edgeLeft" : "edgeRight", size: [EDGE, 0.3], side: "#b98f14" });
         // 縁の下の待避用のすき間
         b.ribbon(0.55, 0.3, p.from + 1, p.to - 1, inward < 0 ? (z) => edge(z) + 0.012 : (z) => edge(z) + 0.005, inward < 0 ? (z) => edge(z) - 0.005 : (z) => edge(z) - 0.012, "#3a3b3b");
-        fixedDoors(b, station, spec, edge, inward, p, cars);
+        fixedDoors(b, station, spec, edge, inward, p, cars, stock);
       } else {
         // 外側は壁か柵
         const wall = (z) => edge(z) + inward * 0.05;
@@ -390,7 +390,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         for (const [track, edge, inward, spec] of faces) {
           if (!track) continue;
           const ahead = (at) => (at - z) * dir, free = (at) => ahead(at) > 0.7 && ahead(at) < 14 && !blocked(at);
-          const door = centers(spec[0] === "within" ? 0 : stopOf(station, spec), cars).filter(free).sort((s, t) => ahead(s) - ahead(t))[0] ?? [1.2, 1.8, 2.4, 3, 3.6].map((t) => z + dir * t).find(free);
+          const door = centers(spec[0] === "within" ? 0 : stopOf(station, spec), cars, stock).filter(free).sort((s, t) => ahead(s) - ahead(t))[0] ?? [1.2, 1.8, 2.4, 3, 3.6].map((t) => z + dir * t).find(free);
           if (door === undefined) continue;
           const from = snap(door - BLOCK / 2), band = edge(door) + inward * (blockAt(station) + EDGE);
           pave(x - BLOCK / 2, x + BLOCK / 2, from, from + BLOCK, "tactile", 0.016);
@@ -421,7 +421,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         if (step > 0) pave(out + step, x - BLOCK / 2, from, from + BLOCK, "guideX");
         else pave(x + BLOCK / 2, out + step, from, from + BLOCK, "guideX");
         pave(x - BLOCK / 2, x + BLOCK / 2, from, from + BLOCK, "tactile", 0.016);
-        const near = (dir) => Math.min(...faces.filter(([track]) => track).flatMap(([, , , spec]) => centers(stopOf(station, spec), cars)).map((at) => (at - from) * dir).filter((d) => d > 0.7), 99);
+        const near = (dir) => Math.min(...faces.filter(([track]) => track).flatMap(([, , , spec]) => centers(stopOf(station, spec), cars, stock)).map((at) => (at - from) * dir).filter((d) => d > 0.7), 99);
         const dir = near(1) <= near(-1) ? 1 : -1;
         lead(x, dir > 0 ? from + BLOCK : from, dir);
       }
@@ -497,7 +497,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         put(out < 0 ? names[1] : names[0], long, SIGN.height, x - out * 0.065, y, z, out < 0 ? "x+" : "x-");
       }
       if (ours || spec[0] === "down") { // 停止位置目標。ホームの上に吊るし、線路の反対側にも低い杭で立てる
-        const z = ours ? cars * 10 + 0.4 : station.down - cars * 10 - 0.4, x = edge(z) + inward * 0.55, back = ours ? 0.03 : -0.03;
+        const nose = (cars * stock.long) / 2 + 0.4, z = ours ? nose : station.down - nose, x = edge(z) + inward * 0.55, back = ours ? 0.03 : -0.03;
         const face = own(stopMark(cars)), half = STOP / 2;
         const show = (x, y, tint) => {
           const [e, f, g, h] = [[x + half, y, z], [x, y + half, z], [x - half, y, z], [x, y - half, z]];

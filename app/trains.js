@@ -1,7 +1,7 @@
 // 南武線のほかの列車。すれ違う向きは時刻表どおりに走り、自分と同じ向きは、前を1本走る。
 import * as THREE from "three";
-import { doorways } from "./gates.js?v=63";
-import { Journey } from "./motion.js?v=63";
+import { doorways } from "./gates.js?v=64";
+import { Journey } from "./motion.js?v=64";
 
 const HALF = 60;
 const SHOWN = 950;
@@ -39,8 +39,10 @@ export function destination(original, kind, to) {
 
 /** 影を落とすだけの、見えない箱。細かい車体の形で影を計算すると、とても重くなるため。 */
 export const shadowBox = new THREE.BoxGeometry(2.7, 2.75, 19.3).translate(0, 2.15, 0), hidden = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-export function shadow(frame) {
+/** long は1両の長さ (m)。 */
+export function shadow(frame, long = 20) {
   const mesh = new THREE.Mesh(shadowBox, hidden);
+  mesh.scale.z = long / 20;
   mesh.castShadow = true;
   frame.add(mesh);
 }

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>鉄道シミュレーター</title>
-<meta name="description" content="南武線の登戸〜川崎、京浜東北線の川崎〜鶴見、横須賀線の新川崎〜武蔵小杉、小田原線の登戸〜新百合ヶ丘を、運転台から運転できるブラウザ用シミュレーターです。">
+<meta name="description" content="南武線の登戸〜川崎、京浜東北線の川崎〜鶴見、横須賀線の新川崎〜武蔵小杉、小田原線の登戸〜新百合ヶ丘、京急線の京急川崎〜京急鶴見を、運転台から運転できるブラウザ用シミュレーターです。">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:title" content="鉄道シミュレーター">
-<meta property="og:description" content="南武線の登戸〜川崎、京浜東北線の川崎〜鶴見、横須賀線の新川崎〜武蔵小杉、小田原線の登戸〜新百合ヶ丘を、運転台から運転できるブラウザ用シミュレーターです。">
+<meta property="og:description" content="南武線の登戸〜川崎、京浜東北線の川崎〜鶴見、横須賀線の新川崎〜武蔵小杉、小田原線の登戸〜新百合ヶ丘、京急線の京急川崎〜京急鶴見を、運転台から運転できるブラウザ用シミュレーターです。">
 <meta property="og:url" content="https://1finity.s3.ap-south-1.amazonaws.com/static/nambu-line/index.html">
 <meta property="og:image" content="https://1finity.s3.ap-south-1.amazonaws.com/static/nambu-line/og-image.jpg">
 <meta property="og:image:width" content="1200">
@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="武蔵中原駅に停車中のE233系と運転台の計器">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app/style.css?v=63">
+<link rel="stylesheet" href="app/style.css?v=64">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -28,7 +28,7 @@
 <div id="loading" role="progressbar" aria-label="読み込み" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
   <div class="sheet">
     <strong>鉄道シミュレーター</strong>
-    <span>南武線・京浜東北線・横須賀線・小田原線</span>
+    <span>南武線・京浜東北線・横須賀線・小田原線・京急線</span>
     <div class="track"><i></i></div>
     <div class="run"><b></b></div>
     <div class="state"><p>プログラムを受け取っています</p><output>0%</output></div>
@@ -74,6 +74,7 @@
       <button data-line="keihin" aria-pressed="false">京浜東北線</button>
       <button data-line="yokosuka" aria-pressed="false">横須賀線</button>
       <button data-line="odakyu" aria-pressed="false">小田原線</button>
+      <button data-line="keikyu" aria-pressed="false">京急線</button>
     </div>
     <button data-way="1" aria-pressed="true">登戸 → 川崎</button>
     <button data-way="-1" aria-pressed="false">川崎 → 登戸</button>
@@ -97,7 +98,7 @@
   <p><a href="https://github.com/Himeyama/nambu-simulator" target="_blank" rel="noopener">GitHub：Himeyama/nambu-simulator</a></p>
   <h3>建物</h3>
   <p>出典：国土交通省 <a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">Project PLATEAU</a> の3D都市モデル（川崎市 2022年度、横浜市 2024年度 ほか）を加工して作成（<a href="https://www.mlit.go.jp/plateau/site-policy/" target="_blank" rel="noopener">利用条件</a>）</p>
-  <h3>道路・線路・駅のホームやデッキ・信号機・草地の位置</h3>
+  <h3>道路・線路（京急線を含む）・駅のホームやデッキ・信号機・草地の位置</h3>
   <p>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（<a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener">Open Database License</a>）</p>
   <h3>木の位置（登戸〜武蔵新城）・屋根の色（宿河原）・跡地や広場の形・小田原線の駅の線路の位置</h3>
   <p>出典：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院 地理院タイル（全国最新写真）</a>を加工して作成</p>
@@ -184,6 +185,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   <div id="brief"></div>
 </section>
 
-<script id="main" type="module" src="app/main.js?v=63"></script>
+<script id="main" type="module" src="app/main.js?v=64"></script>
 </body>
 </html>

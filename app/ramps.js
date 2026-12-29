@@ -1,7 +1,8 @@
 // 踏切へ上がる坂と、レール脇の溝。車と歩く人が走る路面の高さも、ここで決める。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=63";
-import { crossingShade } from "./shade.js?v=63";
+import { Builder, MATERIALS } from "./scenery.js?v=64";
+import { crossingShade } from "./shade.js?v=64";
+import { JR } from "./stock.js?v=64";
 
 MATERIALS.groove = crossingShade;
 
@@ -36,7 +37,7 @@ export class Ramps {
       return THREE.MathUtils.clamp(rise / SLOPE, SHORT, LONG);
     });
     const tracks = [() => 0, (s) => lines.downAt(s), ...lines.sidings.filter((e) => !e.low).map((e) => (s) => lines.extraAt(e, s))];
-    return { c, route, tracks, sin, cos, sides, high, put, ends, runs, far: Math.hypot(Math.max(...ends.map((d, k) => Math.abs(d) + runs[k])), Math.max(...left.map(Math.abs), ...right.map(Math.abs)) + LONG) };
+    return { c, route, gauge: lines.stock.gauge, tracks, sin, cos, sides, high, put, ends, runs, far: Math.hypot(Math.max(...ends.map((d, k) => Math.abs(d) + runs[k])), Math.max(...left.map(Math.abs), ...right.map(Math.abs)) + LONG) };
   }
 
   /** (x, z) が踏切か、その坂の上なら、路面の高さ。ほかは null。 */
@@ -60,7 +61,7 @@ export class Ramps {
   }
 
   #mesh(ramp) {
-    const { c, route, tracks, sides, put, ends, runs, high } = ramp, b = new Builder(), TINT = "#46494c";
+    const { c, route, gauge, tracks, sides, put, ends, runs, high } = ramp, b = new Builder(), TINT = "#46494c";
     const quad = (kind, p, q, r, s, n, uv) => b.face(kind, [p, q, r, p, r, s], n, uv && [uv[0], uv[1], uv[2], uv[0], uv[2], uv[3]], kind === "groove" ? "#ffffff" : TINT);
     ends.forEach((end, k) => {
       const way = k ? -1 : 1, rows = Math.ceil((runs[k] + LAP) / 0.75), across = Math.max(2, Math.ceil((sides(end)[1] - sides(end)[0]) / 1.5));
@@ -90,7 +91,7 @@ export class Ramps {
       let [from, to] = sides(first);
       const steps = Math.max(1, Math.round((to - from) / PANEL.long)), at = (a, side) => { const s = c.s + a, d = (track(s) ?? first) + side, q = route.at(s), turn = route.angle(s); return [q.x + Math.cos(turn) * d - c.x, q.h + TOP + 0.004, q.z - Math.sin(turn) * d - c.z]; };
       for (let i = 0; i < steps; i++) {
-        const [a, e] = [i, i + 1].map((n) => from + ((to - from) * n) / steps), w = PANEL.wide / 2;
+        const [a, e] = [i, i + 1].map((n) => from + ((to - from) * n) / steps), w = (PANEL.wide / 2) * (gauge / JR.gauge); // 軌間に合わせて、溝をレールの脇へ寄せる
         quad("groove", at(a, w), at(a, -w), at(e, -w), at(e, w), [0, 1, 0], [[0, 0], [0.5, 0], [0.5, 1], [0, 1]]);
       }
     }

@@ -451,8 +451,8 @@ def board(kind, to):
     return letters([(kind, 100, 143, "#ffd400"), (to[0], 190, 500, "#ffffff"), (to[1], 190, 784, "#ffffff")])
 
 
-def letters(texts, wide=1024, high=256, back="#0a0a0a"):
-    """[文字, 大きさ, 中心の x, 色] を横に並べた絵の PNG。"""
+def letters(texts, wide=1024, high=256, back="#0a0a0a", lean=0.0, stripes=0, tall=0):
+    """[文字, 大きさ, 中心の x, 色] を横に並べた絵の PNG。lean は斜体の傾き、stripes は文字に重ねる細い横線の数、tall は文字の高さ（省くと、横と同じ割合）。"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     fonts = Path("C:/Windows/Fonts")
@@ -463,12 +463,15 @@ def letters(texts, wide=1024, high=256, back="#0a0a0a"):
     for text, size, x, color in texts:
         curve = bpy.data.curves.new(text, "FONT")
         curve.body, curve.font, curve.size = text, font, size
+        curve.shear = lean
         o = bpy.data.objects.new(text, curve)
         scene.collection.objects.link(o)
         bpy.context.view_layer.update()
         box = np.array(o.bound_box)
         o.scale = (size * len(text) * 0.94 / (box[:, 0].max() - box[:, 0].min()),) * 2 + (1,)
-        middle = (box.min(0) + box.max(0)) / 2 * o.scale[0]
+        if tall:
+            o.scale[1] = tall / (box[:, 1].max() - box[:, 1].min())
+        middle = (box.min(0) + box.max(0)) / 2 * np.array(o.scale)
         o.location = (x - middle[0], high / 2 - middle[1], 0)
         m = bpy.data.materials.new(text)
         m.use_nodes = True
@@ -477,6 +480,17 @@ def letters(texts, wide=1024, high=256, back="#0a0a0a"):
         glow.inputs[0].default_value = linear(color)
         m.node_tree.links.new(glow.outputs[0], out.inputs[0])
         curve.materials.append(m)
+    for i in range(stripes):
+        bpy.ops.mesh.primitive_plane_add(size=1, location=(wide / 2, high * (0.5 + 0.62 * ((i + 0.5) / stripes - 0.5)), 1))
+        o = bpy.context.object
+        o.scale = (wide, high * 0.035, 1)
+        m = bpy.data.materials.new("stripe")
+        m.use_nodes = True
+        m.node_tree.nodes.clear()
+        glow, out = m.node_tree.nodes.new("ShaderNodeEmission"), m.node_tree.nodes.new("ShaderNodeOutputMaterial")
+        glow.inputs[0].default_value = linear(back)
+        m.node_tree.links.new(glow.outputs[0], out.inputs[0])
+        o.data.materials.append(m)
     camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
     camera.data.type, camera.data.ortho_scale, camera.data.clip_end = "ORTHO", max(wide, high), 100
     camera.location = (wide / 2, high / 2, 50)

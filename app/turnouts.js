@@ -10,7 +10,7 @@ const CROSS = RAIL * 2; // 相手とこれだけ離れた所で、内側のレ�
 export const REACH = 1.35; // 相手の線路がこれより近い所では、レールの形が変わる
 const EASY = 1.3; // 分かれ始めの曲線が終わる所での、本線との間隔
 export const FULL = [-1, 1].map((side) => [side * RAIL - HEAD, side * RAIL + HEAD]);
-export const WIDE = FULL.map((span, i) => span.map((v) => v + (i * 2 - 1) * 0.184)); // 新幹線の軌間 (1.435 m)
+export const BROAD = RAIL + 0.184; // 新幹線と京急線の、線路の中心からレールまで (軌間 1.435 m)
 
 /** 分かれ始めの曲線。本線との間隔 gap(x)（x は、線路の端から内側への距離）から、曲線が終わる位置 x と間隔・傾き・先端までの長さを決める。room は、端より先へ延ばせる長さ、least は傾きの下限。 */
 export function lead(gap, room, reach = 90, least = 0.045) {
@@ -31,19 +31,19 @@ function without([lo, hi], a, b) {
   return a - lo > hi - b ? [lo, a] : [b, hi];
 }
 
-/** レールの頭の、左右の端の横位置。レールの無い所なら null。side は 1 が左。near は、近くの線路 { g, x, branch }。x は分岐の先端からの距離（分岐の間柄でなければ null）、branch は自分が分かれる側か。 */
-export function head(side, near) {
-  let span = [side * RAIL - HEAD, side * RAIL + HEAD];
+/** レールの頭の、左右の端の横位置。レールの無い所なら null。side は 1 が左。near は、近くの線路 { g, x, branch }。x は分岐の先端からの距離（分岐の間柄でなければ null）、branch は自分が分かれる側か。rail は、線路の中心からレールまで。 */
+export function head(side, near, rail = RAIL) {
+  let span = [side * rail - HEAD, side * rail + HEAD];
   for (const { g, x, branch } of near) {
     const facing = x !== null;
     if (facing && side * g > 0) { // 相手のレールの内側を通る、先の細いトングレール
       const wide = Math.min(HEAD * 2, Math.abs(g) + (branch ? 0.01 : 0));
       if (wide < 0.012) return null;
-      const inner = side * (RAIL - HEAD - (branch ? THROW * Math.max(0, 1 - x / BLADE) : 0)), outer = inner + side * wide;
+      const inner = side * (rail - HEAD - (branch ? THROW * Math.max(0, 1 - x / BLADE) : 0)), outer = inner + side * wide;
       span = [Math.min(inner, outer), Math.max(inner, outer)];
     }
     for (const other of facing ? [-side] : [-side, side]) {
-      const a = g + other * (RAIL - HEAD - FLANGE), b = g + other * (RAIL - HEAD);
+      const a = g + other * (rail - HEAD - FLANGE), b = g + other * (rail - HEAD);
       span = without(span, Math.min(a, b), Math.max(a, b));
     }
     if (span[1] - span[0] < 0.008) return null;
@@ -342,7 +342,7 @@ export class Junctions {
   }
 
   /** 線路 n の点を並べ、点ごとのレールの頭の端と、ガードレールを返す。ほかの線路に近い所は 0.5 m ごと、ほかは 24 m ごとに区切る。 */
-  lay(n) {
+  lay(n, rail = RAIL) {
     const track = this.tracks[n], marks = new Set(track.t);
     if (track.pts.length < 2) return { points: [], guards: [] };
     const close = (t) => { const { p, u } = this.at(n, t); return this.near(n, p, u, 1.8).length > 0; };
@@ -356,7 +356,7 @@ export class Junctions {
         runs.get(q.n).push({ at: t, g: q.g });
         return { g: q.g, x: x !== null && x < 80 ? x : null, branch: toe?.branch === n };
       });
-      points.push({ t, p, heads: near.length ? [-1, 1].map((side) => head(side, near)) : FULL });
+      points.push({ t, p, heads: near.length ? [-1, 1].map((side) => head(side, near, rail)) : rail === RAIL ? FULL : FULL.map((span, i) => span.map((v) => v + (i * 2 - 1) * (rail - RAIL))) });
     }
     const rails = [...runs.values()].flatMap((list) => {
       const parts = [[]];

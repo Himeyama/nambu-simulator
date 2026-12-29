@@ -1,14 +1,15 @@
 // 上り線（横位置 0）に対する、下り線・側線の横位置。左が正。5 m ごとの値を補間する。
-import { hermite } from "./curve.js?v=63";
-import { STATIONS } from "./stations-data.js?v=63";
-import { lead, REACH } from "./turnouts.js?v=63";
+import { hermite } from "./curve.js?v=64";
+import { STATIONS } from "./stations-data.js?v=64";
+import { JR } from "./stock.js?v=64";
+import { lead, REACH } from "./turnouts.js?v=64";
 
 export const SPREAD = 2.95; // 端の線路の中心から、架線柱や柵まで
 
 export class Lines {
-  /** stations は [{ name, middle, at }]。ほかの路線の駅は、寸法 spec を持つ。cars は停まる電車の両数。 */
-  constructor(data, stations, cars = 6) {
-    Object.assign(this, data, { cars });
+  /** stations は [{ name, middle, at }]。ほかの路線の駅は、寸法 spec を持つ。cars は停まる電車の両数、stock は1両の寸法 (stock.js)。 */
+  constructor(data, stations, cars = 6, stock = JR) {
+    Object.assign(this, data, { cars, stock });
     this.stations = stations.map((t, i) => ({ ...t, i, ...(t.spec ?? STATIONS[t.name]) }));
     this.extras = this.#tidy(data.extras);
     this.sidings = this.extras; // 実際に敷く側線。settle で整える

@@ -1,52 +1,53 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=63";
-import { markCars, TownLight } from "./bake.js?v=63";
-import { Buffers } from "./buffers.js?v=63";
-import { Cars } from "./cars.js?v=63";
-import { Catenary } from "./catenary.js?v=63";
-import { beside, Clearance } from "./clear.js?v=63";
-import { Crossings } from "./crossings.js?v=63";
-import { Ramps } from "./ramps.js?v=63";
-import { clockText, Desk, START } from "./desk.js?v=63";
-import { Forest } from "./forest.js?v=63";
-import { Ground } from "./ground.js?v=63";
-import { Grass } from "./grass.js?v=63";
-import { Lines } from "./lines.js?v=63";
-import { doorways, Gates } from "./gates.js?v=63";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=63";
-import { Mascon } from "./mascon.js?v=63";
-import { Lots } from "./lots.js?v=63";
-import { Overpasses } from "./overpasses.js?v=63";
-import { People } from "./people.js?v=63";
-import { surfaces } from "./photos.js?v=63";
-import { Post } from "./post.js?v=63";
-import { loadFleet } from "./fleet.js?v=63";
-import { Props } from "./props.js?v=63";
-import { Rails } from "./rails.js?v=63";
-import { RoadSigns } from "./roadsigns.js?v=63";
-import { Roam } from "./roam.js?v=63";
-import { loadRoute } from "./route.js?v=63";
-import { Halts, READINGS as MORE, Ride } from "./rides.js?v=63";
-import { dispose, MATERIALS, Town } from "./scenery.js?v=63";
-import { Signals } from "./signals.js?v=63";
-import { Signs } from "./signs.js?v=63";
-import { CHANNELS, hasMelody, Sound } from "./sound.js?v=63";
-import { Site } from "./site.js?v=63";
-import { buildStation } from "./stations.js?v=63";
-import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=63";
-import { Utility } from "./utility.js?v=63";
-import { Cabin, FLOOR } from "./cabin.js?v=63";
-import { DoorHeads } from "./doorheads.js?v=63";
-import { Gallery } from "./gallery.js?v=63";
-import { Minimap } from "./minimap.js?v=63";
-import { Walker } from "./walker.js?v=63";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=64";
+import { markCars, TownLight } from "./bake.js?v=64";
+import { Buffers } from "./buffers.js?v=64";
+import { Cars } from "./cars.js?v=64";
+import { Catenary } from "./catenary.js?v=64";
+import { beside, Clearance } from "./clear.js?v=64";
+import { Crossings } from "./crossings.js?v=64";
+import { Ramps } from "./ramps.js?v=64";
+import { clockText, Desk, START } from "./desk.js?v=64";
+import { Forest } from "./forest.js?v=64";
+import { Ground } from "./ground.js?v=64";
+import { Grass } from "./grass.js?v=64";
+import { Lines } from "./lines.js?v=64";
+import { doorways, Gates } from "./gates.js?v=64";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=64";
+import { Mascon } from "./mascon.js?v=64";
+import { Lots } from "./lots.js?v=64";
+import { Overpasses } from "./overpasses.js?v=64";
+import { People } from "./people.js?v=64";
+import { surfaces } from "./photos.js?v=64";
+import { Post } from "./post.js?v=64";
+import { loadFleet } from "./fleet.js?v=64";
+import { Props } from "./props.js?v=64";
+import { Rails } from "./rails.js?v=64";
+import { RoadSigns } from "./roadsigns.js?v=64";
+import { Roam } from "./roam.js?v=64";
+import { loadRoute } from "./route.js?v=64";
+import { Halts, READINGS as MORE, Ride } from "./rides.js?v=64";
+import { dispose, MATERIALS, Town } from "./scenery.js?v=64";
+import { Signals } from "./signals.js?v=64";
+import { Signs } from "./signs.js?v=64";
+import { CHANNELS, hasMelody, Sound } from "./sound.js?v=64";
+import { Site } from "./site.js?v=64";
+import { buildStation } from "./stations.js?v=64";
+import { JR } from "./stock.js?v=64";
+import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=64";
+import { Utility } from "./utility.js?v=64";
+import { Cabin, FLOOR } from "./cabin.js?v=64";
+import { DoorHeads } from "./doorheads.js?v=64";
+import { Gallery } from "./gallery.js?v=64";
+import { Minimap } from "./minimap.js?v=64";
+import { Walker } from "./walker.js?v=64";
 
-import { Water } from "./water.js?v=63";
-import { City } from "./city.js?v=63";
-import { Fences } from "./fences.js?v=63";
-import { Yards } from "./yards.js?v=63";
+import { Water } from "./water.js?v=64";
+import { City } from "./city.js?v=64";
+import { Fences } from "./fences.js?v=64";
+import { Yards } from "./yards.js?v=64";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -76,11 +77,11 @@ const fleet = await cars.catch((error) => {
 });
 const lines = new Lines(layout, route.stations.map(([name, middle]) => ({ name, middle, at: middle + 60 })));
 // 運転できる路線。route と lines は南武線のもので、街を並べる基準にも使う。ほかの路線は rides.js
-const nambu = { id: "nambu", name: "南武線", cars: 6, limit: 95, route, lines, edges: { 1: route.end - 0.9, [-1]: 20 }, ends: true }; // ends は、端の駅が終点か
-const rides = ["keihin", "yokosuka", "odakyu"].map((id) => new Ride(id, layout, terrain));
+const nambu = { id: "nambu", name: "南武線", cars: 6, limit: 95, route, lines, edges: { 1: route.end - 0.9, [-1]: 20 }, ends: true, stock: JR }; // ends は、端の駅が終点か
+const rides = ["keihin", "yokosuka", "odakyu", "keikyu"].map((id) => new Ride(id, layout, terrain));
 let line = nambu; // いま運転している路線
 /** 編成の長さの半分 (m)。 */
-const half = () => line.cars * 10;
+const half = () => (line.cars * line.stock.long) / 2;
 /** 終点か、行先表示器の駅の名前。 */
 const bound = () => line.bound?.[way] ?? stations.at(-1).name;
 /** way の向き（1 = 川崎方面、-1 = 登戸方面）に走るときの、進む順の駅。middle と at は、進む向きに増える位置 way * 距離程。side はドアの開く側で、川崎を向いて左が 1。 */
@@ -187,9 +188,10 @@ function placeWorld() {
 // 編成は line.train = { root, cars, doors（各車両のドアを開け閉めする関数）, turn（灯と行先を、進む向きに合わせる関数） }
 const tilt = new THREE.Euler(0, 0, 0, "YXZ");
 function placeCars() {
+  const { long, bogie } = line.stock;
   line.train.cars.forEach(({ node, base }, i) => {
-    const middle = position - 10 - (way > 0 ? i : line.cars - 1 - i) * 20; // 反対の向きへは、うしろの車両が先頭になる
-    const front = onScreen(middle + 7 * way), rear = onScreen(middle - 7 * way);
+    const middle = position - (0.5 + (way > 0 ? i : line.cars - 1 - i)) * long; // 反対の向きへは、うしろの車両が先頭になる
+    const front = onScreen(middle + bogie * way), rear = onScreen(middle - bogie * way);
     node.position.addVectors(front, rear).multiplyScalar(0.5);
     front.sub(rear);
     tilt.set(-Math.asin(front.y / front.length()), Math.atan2(front.x, front.z), 0);
@@ -338,8 +340,8 @@ $("#spin").onclick = () => {
 };
 
 /** 受け取った車両のモデルの材質を整える。 */
-function tune(train) {
-  markCars(train);
+function tune(train, stock = JR) {
+  markCars(train, stock.stretch);
   train.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = false; // 影は、見えない箱に任せる
@@ -384,12 +386,12 @@ async function dressTrains(gltf) {
 function equip(ride, root, original) {
   makeTrain(ride, root, { 1: destination(original, ride.kind, ride.bound[1]), [-1]: destination(original, ride.kind, ride.bound[-1]) });
 }
-/** 南武線と形の違う車両（E235系と小田急 4000形）を読む。起動を待たせないように、走り出してから呼ぶ。読めなければ、帯の色を替えた E233系で走る。 */
+/** 南武線と形の違う車両（E235系・小田急 4000形・京急 1000形）を読む。起動を待たせないように、走り出してから呼ぶ。読めなければ、帯の色を替えた E233系で走る。 */
 async function fetchTrain(ride) {
   try {
     const { scene: train } = await new GLTFLoader().loadAsync(ride.model);
     let original = null;
-    tune(train);
+    tune(train, ride.stock);
     train.traverse((o) => { if (o.isMesh && o.material.name === "display") original = o.material; });
     light.adopt(...rails.dress(train, route, ride.fleet)); // すれ違う列車
     equip(ride, consist(train, ride.cars, (material) => material), original);
@@ -422,12 +424,12 @@ function makeTrain(ride, root, signs) {
     const base = node.quaternion.clone(), frame = new THREE.Group();
     frame.quaternion.copy(base).invert();
     node.add(frame);
-    shadow(frame);
+    shadow(frame, ride.stock.long);
     cars.push({ node, base });
-    doors.push(doorways(node, base));
+    doors.push(doorways(node, base, ride.stock));
   }
   ride.train = { root, cars, doors, turn: () => { lamps(way); for (const mesh of boards) mesh.material = signs[way]; } };
-  if (ride.id !== "odakyu") ride.heads = new DoorHeads(cars, (car) => cabin.plan(car, cars.length).doors, ride.id); // ドアの上の画面
+  if (["nambu", "keihin", "yokosuka"].includes(ride.id)) ride.heads = new DoorHeads(cars, (car) => cabin.plan(car, cars.length, ride.stock).doors, ride.id); // ドアの上の画面
   root.visible = false;
   scene.add(root);
 }
@@ -440,8 +442,8 @@ const walker = new Walker(world, camera, renderer.domElement, {
   wet: (x, z, y) => y < terrain.at(x, z) + 0.6 && (water.at(x, z) || city.wet(x, z)) && !land.onRoad(x, z, 0.3), // 高架の道や、道路の橋の上なら渡れる
   skip: (o) => unsolid.has(o.material) || others.pool.some((f) => f.root === o),
   trains: (x, z) => {
-    const list = [], add = (p, angle, car) => { if (Math.hypot(p.x - x, p.z - z) < 14) list.push({ x: p.x, y: p.h, z: p.z, angle, car }); };
-    for (let i = 0; i < line.cars; i++) add(spot(position - 10 - i * 20), heading(position - 10 - i * 20), cabin.ready ? (way > 0 ? i : line.cars - 1 - i) : undefined);
+    const list = [], add = (p, angle, car, long) => { if (Math.hypot(p.x - x, p.z - z) < 14) list.push({ x: p.x, y: p.h, z: p.z, angle, car, long }); }, { long } = line.stock;
+    for (let i = 0; i < line.cars; i++) add(spot(position - (i + 0.5) * long), heading(position - (i + 0.5) * long), cabin.ready ? (way > 0 ? i : line.cars - 1 - i) : undefined, long / 2 - 0.05);
     for (const t of others.list) for (let i = 0; i < 6; i++) {
       const s = t.center - 50 + i * 20, a = route.angle(s), d = t.way > 0 ? 0 : lines.downAt(s), p = route.at(s);
       add({ x: p.x + Math.cos(a) * d, z: p.z - Math.sin(a) * d, h: p.h }, a);
@@ -1284,7 +1286,8 @@ async function setLine(id) {
   if (line.train) line.train.root.visible = false;
   line = chosen;
   cabin.cars = line.train?.cars ?? [];
-  views.behind.position[2] = 28 - line.cars * 20; // 編成の後ろの端から見る
+  cabin.stock = line.stock;
+  views.behind.position[2] = 28 - half() * 2; // 編成の後ろの端から見る
   if (view !== "cab") setView(view);
   return setWay(1);
 }
@@ -1412,7 +1415,7 @@ function listen() {
   const { x, z } = walker.at, near = (d, reach) => 1 / (1 + (d / reach) ** 2);
   const pan = (p) => { const dx = p.x - x, dz = p.z - z, l = Math.hypot(dx, dz) || 1; return (Math.min(1, l / 6) * 0.85 * (dz * Math.sin(walker.yaw) - dx * Math.cos(walker.yaw))) / l; };
   const from = (cars) => cars.reduce((best, p) => { const far = Math.max(0, Math.hypot(p.x - x, p.z - z) - 9); return far < best.far ? { far, x: p.x, z: p.z } : best; }, { far: 1e4, x, z });
-  const own = from(Array.from({ length: line.cars }, (_, i) => spot(position - 10 - i * 20)));
+  const own = from(Array.from({ length: line.cars }, (_, i) => spot(position - (i + 0.5) * line.stock.long)));
   // ほかの列車。速いほど、近いほど大きい
   const trains = [...rails.near, ...others.list.flatMap((t) => Array.from({ length: 6 }, (_, i) => ({ ...beside(route, t.center - 50 + i * 20, t.way > 0 ? 0 : lines.downAt(t.center)), v: t.speed })))];
   let passing = 0, source = null;
