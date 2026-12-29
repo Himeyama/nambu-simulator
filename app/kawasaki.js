@@ -2,12 +2,12 @@
 // 部屋と階段の並びは JR 東日本の構内図、壁・天井・案内の見た目は駅の中を歩く動画と写真から。高さと細かい寸法は推定。
 // 座標は plaza.js と同じで、x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離（＋が東京寄り）。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=71";
-import { wickets } from "./wickets.js?v=71";
-import { escalator } from "./escalators.js?v=71";
-import { sellers } from "./sellers.js?v=71";
-import { mat, panel, write } from "./shukugawara.js?v=71";
-import { clockTower, fingerpost, gateBand, stationBand, westHall } from "./concourse.js?v=71";
+import { Builder, MATERIALS } from "./scenery.js?v=72";
+import { wickets } from "./wickets.js?v=72";
+import { escalator } from "./escalators.js?v=72";
+import { sellers } from "./sellers.js?v=72";
+import { mat, panel, write } from "./shukugawara.js?v=72";
+import { clockTower, fingerpost, gateBand, stationBand, westHall } from "./concourse.js?v=72";
 
 const GROUND = -0.6;
 export const FLOOR = 6.42, SLAB = 5.5; // 改札階の床と、その下の面

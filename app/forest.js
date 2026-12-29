@@ -1,8 +1,8 @@
 // 山の森。周りとの高低差が大きい所のうち、緑の地面と急な斜面を、木で埋め尽くす。
 // 見える範囲の区画だけを、近い順に作る。近くは葉のある木、中ほどは丸い木、遠くは大きな丸い木を少なく並べる。
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=71";
-import { GREENS, lump } from "./props.js?v=71";
+import { SIGHT } from "./light.js?v=72";
+import { GREENS, lump } from "./props.js?v=72";
 
 const GROUND = -0.6;
 const SECTION = 200; // まとめて描く区画の大きさ (m)
@@ -29,7 +29,7 @@ export class Forest {
   constructor(world, { terrain, route, buildings, cars }, props, free) {
     Object.assign(this, { world, terrain, props, free, cells: new Map() });
     [this.bark, this.leaf, this.round] = props.materials;
-    this.dot = lump(3, 0);
+    this.dot = lump(3, 1);
     this.#measure();
     this.#occupy(route, buildings, cars);
     // 森の地面は緑にする

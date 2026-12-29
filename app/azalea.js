@@ -3,11 +3,11 @@
 // 店の名前は館内図のとおりだが、店の中は、業種ごとの共通の作り。閉じた所は、シャッターで塞いである。
 // 座標は [m, z]。m は横位置だが、通路がまっすぐになるように曲がりを戻してある（shift）。z は駅の中心からの距離。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=71";
-import { bar, flight, gap, lerp } from "./plaza.js?v=71";
-import { panel, write } from "./shukugawara.js?v=71";
-import { escalator } from "./escalators.js?v=71";
-import { HEAD, LOW, MAIN, STAIRS, VOID } from "./underground.js?v=71";
+import { Builder, MATERIALS } from "./scenery.js?v=72";
+import { bar, flight, gap, lerp } from "./plaza.js?v=72";
+import { panel, write } from "./shukugawara.js?v=72";
+import { escalator } from "./escalators.js?v=72";
+import { HEAD, LOW, MAIN, STAIRS, VOID } from "./underground.js?v=72";
 
 const GROUND = -0.6, CEIL = LOW + HEAD, OPEN = 2.45; // OPEN は、店の口の高さ
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif';

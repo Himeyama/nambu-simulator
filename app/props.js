@@ -1,8 +1,8 @@
 // 木と、駐車場に止めてある車。位置は航空写真から拾ったもの (scripts/find_trees_cars.py)、形はここで作る。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { Rows, pickCar } from "./fleet.js?v=71";
-import { detail } from "./surface.js?v=71";
+import { Rows, pickCar } from "./fleet.js?v=72";
+import { detail } from "./surface.js?v=72";
 
 const GROUND = -0.6;
 const SECTION = 200; // まとめて描く区画の大きさ (m)
@@ -77,21 +77,57 @@ function foliage(seed, cards) {
   for (const [name, list, n] of [["position", position, 3], ["normal", normal, 3], ["uv", uv, 2], ["color", color, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
   return g;
 }
-/** 遠くの木の、丸い樹冠。 */
-export function lump(seed, detail = 1) {
-  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, rng = seeded(seed), color = [];
+/** 遠くの木の樹冠。葉のかたまりの凹凸と、ぎざぎざした輪郭は、CROWN のシェーダーで描く。 */
+export function lump(seed, detail = 2) {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, rng = seeded(seed), color = [], normal = [];
   const waves = Array.from({ length: 6 }, () => new THREE.Vector3(rng() - 0.5, rng() - 0.5, rng() - 0.5).multiplyScalar(9));
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
-    const bump = 0.86 + waves.reduce((n, w) => n + Math.sin(v.dot(w)) * 0.045, 0), shade = 0.32 + 0.26 * (v.y + 1) / 2;
+    const bump = 0.86 + waves.reduce((n, w) => n + Math.sin(v.dot(w)) * 0.045, 0), shade = 0.3 + 0.34 * (v.y + 1) / 2;
     p.setXYZ(i, v.x * bump, 0.63 + v.y * bump * 0.37, v.z * bump);
     color.push(shade, shade, shade);
+    normal.push(v.x, v.y * 0.8 + 0.12, v.z);
   }
   g.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
-  g.computeVertexNormals();
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)); // 面ごとの角を見せない
+  g.normalizeNormals();
   return g;
 }
+/** 樹冠を、葉のかたまりの集まりに見せる GLSL。輪郭に近い所は、葉のすき間を抜く。 */
+const CROWN = {
+  head: "\nvarying float luck_;",
+  vertex: `
+    #ifdef USE_INSTANCING
+      luck_ = fract(dot(instanceMatrix[3].xz, vec2(0.137, 0.291)));
+    #else
+      luck_ = 0.0;
+    #endif`,
+  pars: `
+    varying float luck_;
+    vec2 wrap_(vec3 p) { return vec2(atan(p.x, p.z) * 1.6, (p.y - 0.63) * 2.7) + luck_ * 37.0; }
+    /** 葉のかたまりの高さ。真上は、上から見た座標へなめらかに替える。 */
+    float tuft_(vec3 p, float fine) {
+      float top = smoothstep(0.86, 0.95, p.y);
+      vec2 a = wrap_(p), b = p.xz * 2.4 + luck_ * 37.0;
+      float v = 0.0;
+      if (top < 1.0) v += (1.0 - top) * (noise(a * 3.1) * 0.55 + noise(a * 7.7) * 0.3 + mix(0.5, noise(a * 21.0), fine) * 0.25);
+      if (top > 0.0) v += top * (noise(b * 3.1) * 0.55 + noise(b * 7.7) * 0.3 + mix(0.5, noise(b * 21.0), fine) * 0.25);
+      return v;
+    }
+    float lift_ = 0.0;`,
+  paint: `
+    float fine = smoothstep(420.0, 160.0, vViewPosition.z), rim = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+    lift_ = tuft_(local, fine);
+    if (rim < 0.62 * lift_ - 0.02) discard;
+    diffuseColor.rgb *= mix(0.42, 1.5, smoothstep(0.25, 0.85, lift_)) * mix(vec3(1.0), vec3(1.12, 1.04, 0.8), noise(wrap_(local) * 1.3));`,
+  bump: `
+    vec3 across = dFdx(-vViewPosition), down = dFdy(-vViewPosition);
+    float dx = dFdx(lift_), dy = dFdy(lift_), size = max(length(across), length(down));
+    vec3 lean = (across * dx + down * dy) / max(size * size, 1e-6);
+    normal = normalize(normal - clamp(lean * 1.4, -0.9, 0.9));`,
+  shade: "reflectedLight.indirectDiffuse *= mix(0.45, 1.1, smoothstep(0.25, 0.8, lift_));",
+};
 const trunk = () => {
   const limbs = [new THREE.CylinderGeometry(0.035, 0.06, 0.6, 7).translate(0, 0.3, 0)];
   for (let i = 0; i < 4; i++) limbs.push(new THREE.CylinderGeometry(0.012, 0.03, 0.42, 5).translate(0, 0.21, 0).rotateZ(0.55).rotateY(i * 1.6).translate(0, 0.38, 0));
@@ -112,7 +148,7 @@ export class Props {
       compile(shader);
       shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
     };
-    const far = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+    const far = detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), "crown", CROWN);
     this.materials = [bark, leaf, far, fleet.material];
     this.shapes = {
       trunk: trunk(), leaves: [foliage(1, 110), foliage(2, 110), foliage(3, 110)], lump: lump(1),

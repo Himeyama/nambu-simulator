@@ -1,11 +1,11 @@
 // 地面。標高の格子どおりに起伏をつけ、街は区画ごとに舗装・コンクリート・砂利・土、草地と斜面は緑にし、OpenStreetMap の道路の位置に白線・歩道・横断歩道を描く。
 // 道路などは地面に沿わせ、奥行きを書かずに renderOrder の順で塗り重ねる。
 // 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
-import { pit, PIT } from "./underground.js?v=71";
+import { pit, PIT } from "./underground.js?v=72";
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=71";
-import { SKIN } from "./photos.js?v=71";
-import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=71";
+import { SIGHT } from "./light.js?v=72";
+import { SKIN } from "./photos.js?v=72";
+import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=72";
 
 const GROUND = -0.6;
 const flat = { depthWrite: false, roughness: 0.93 };
@@ -72,7 +72,7 @@ const PAINT = {
     bed = mix(bed, vec3(0.05, 0.047, 0.043) * (0.6 + 1.1 * step(0.2, max(dots.x, dots.y)) + 0.6 * step(0.28, disc)), iron);
     // 白線は、骨材の出っぱりから先にはげる
     float worn = smoothstep(0.25, 0.75, dot(shot_(place, ${SKIN.asphalt}.0), vec3(0.3)) * 0.55 + 0.5 * noise(place * 1.1) + 0.2 * noise(place * 5.0) - 0.05);
-    diffuseColor.rgb = mix(bed, vec3(0.56, 0.55, 0.52), white * mask * mix(0.5, 0.94, worn));`,
+    diffuseColor.rgb = mix(bed, vec3(0.60, 0.595, 0.57) * (0.84 + 0.16 * noise(place * 7.0)), white * mask * mix(0.22, 0.95, worn));`,
   walk: `
     vec2 tile = abs(fract(along * 1.7) - 0.5);
     float joint = smoothstep(0.44, 0.5, max(tile.x, tile.y)) * smoothstep(45.0, 10.0, vViewPosition.z);
@@ -84,9 +84,9 @@ const PAINT = {
     float bar = line(mod(along.x, 0.9) - 0.45, 0.225);
     if (road.x > 0.5) bar = 1.0;
     float worn = smoothstep(0.25, 0.8, dot(shot_(place, ${SKIN.asphalt}.0), vec3(0.3)) * 0.55 + 0.55 * noise(place * 0.9) + 0.2 * noise(place * 5.0) - 0.05);
-    diffuseColor.rgb = mix(tarmac(place, vViewPosition.z), vec3(0.56, 0.55, 0.52), bar * mix(0.4, 0.94, worn));`,
+    diffuseColor.rgb = mix(tarmac(place, vViewPosition.z), vec3(0.60, 0.595, 0.57) * (0.84 + 0.16 * noise(place * 7.0)), bar * mix(0.16, 0.95, worn));`,
 };
-const paint = (name) => detail(new THREE.MeshStandardMaterial(flat), `ground-${name}`, name === "base" ? {
+const paint = (name) => detail(new THREE.MeshStandardMaterial(name === "road" || name === "zebra" ? { ...flat, roughness: 0.78 } : flat), `ground-${name}`, name === "base" ? {
   head: "attribute float aGreen, aBusy; varying float green, busy;", vertex: "green = aGreen; busy = aBusy;", pars: `varying float green, busy;${LINE}${PIT}`, paint: `if (pit_(local.xz)) discard;${PAINT.base}`, bump: ROUGH, shade: BOUNCE, uniforms: { ...PHOTOS, ...pit },
 } : {
   head: "attribute vec2 aAlong; attribute vec4 aRoad; attribute vec3 aEnds; varying vec2 along; varying vec4 road; varying vec3 ends;",

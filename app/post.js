@@ -22,17 +22,18 @@ export class Post {
     this.color = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true, resolveStencilBuffer: false });
     this.color.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedInt248Type);
     this.color.depthTexture.format = THREE.DepthStencilFormat; // 川の形のくり抜きに、ステンシルを使う
-    this.shade = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+    this.shade = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }); // rgb = 近くの面からの照り返し、a = 陰
     const depth = { value: this.color.depthTexture }, unproject = { value: camera.projectionMatrixInverse }, size = { value: new THREE.Vector2() };
     this.size = size.value;
     this.shader = (uniforms, fragmentShader) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { depth, unproject, size, ...uniforms }, vertexShader: VERTEX, fragmentShader, depthTest: false, depthWrite: false }));
 
-    this.occlusion = this.shader({ zoom: { value: 1 } }, `${DEPTH}
+    this.occlusion = this.shader({ zoom: { value: 1 }, color: { value: this.color.texture } }, `${DEPTH}
+      uniform sampler2D color;
       uniform vec2 size;
       uniform float zoom;
       void main() {
         vec3 p = at(vUv);
-        if (-p.z > 420.0) { gl_FragColor = vec4(1.0); return; }
+        if (-p.z > 420.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
         // 隣の画素のうち、奥行きの近い側から面の向きを求める
         vec2 px = 1.0 / size;
         vec3 l = p - at(vUv - vec2(px.x, 0.0)), r = at(vUv + vec2(px.x, 0.0)) - p;
@@ -42,14 +43,19 @@ export class Post {
         float disk = min(reach * zoom / -p.z, 0.16);          // 画面の高さに対する半径
         float turn = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
         float sum = 0.0;
+        vec3 bounce = vec3(0.0);
         for (int i = 0; i < 18; i++) {
           float k = (float(i) + 0.5) / 18.0, a = turn + float(i) * 2.39996;
-          vec3 v = at(vUv + vec2(cos(a), sin(a)) * disk * sqrt(k) * vec2(size.y / size.x, 1.0)) - p;
+          vec2 spot = vUv + vec2(cos(a), sin(a)) * disk * sqrt(k) * vec2(size.y / size.x, 1.0);
+          vec3 v = at(spot) - p;
           float dd = dot(v, v), near = max(0.0, 1.0 - dd / (reach * reach));
-          sum += max(0.0, dot(v, n) - 0.015 - 0.0012 * -p.z) / sqrt(dd + 1e-4) * near;
+          float facing = max(0.0, dot(v, n) - 0.015 - 0.0012 * -p.z) / sqrt(dd + 1e-4) * near;
+          sum += facing;
+          bounce += min(texture2D(color, spot).rgb, vec3(3.0)) * facing;
         }
         float open_ = pow(clamp(1.0 - sum / 18.0 * 2.1, 0.0, 1.0), 1.4);
-        gl_FragColor = vec4(mix(open_, 1.0, smoothstep(250.0, 420.0, -p.z)));
+        float fade = smoothstep(250.0, 420.0, -p.z);
+        gl_FragColor = vec4(bounce / 18.0 * 1.6 * (1.0 - fade), mix(open_, 1.0, fade));
       }`);
 
     // 光のにじみ。明るい所だけを抜き出して、半分ずつ縮め、広げながら足し戻す
@@ -103,23 +109,34 @@ export class Post {
       }`);
     this.last = 0;
 
-    this.finish = this.shader({ halo: { value: this.halos[0].texture }, meter: { value: null }, tick: { value: 0 }, color: { value: this.color.texture }, shade: { value: this.shade.texture }, amount: { value: 1 } }, `${DEPTH}
+    this.finish = this.shader({ halo: { value: this.halos[0].texture }, meter: { value: null }, tick: { value: 0 }, color: { value: this.color.texture }, shade: { value: this.shade.texture }, amount: { value: 1 }, sun: { value: new THREE.Vector3(0, 1, 0) } }, `${DEPTH}
       uniform sampler2D color, shade, halo, meter;
       uniform vec2 size;
       uniform float amount, tick;
+      uniform vec3 sun; // 画面から見た、日の向き
       void main() {
-        vec3 light = texture2D(color, vUv).rgb;
+        vec3 light = texture2D(color, vUv).rgb, place = at(vUv);
+        // レンズで締まる輪郭。明るさの差が大きい所は、縁取りが出ないように抑える
+        vec3 round_ = vec3(0.0);
+        for (int i = 0; i < 4; i++) round_ += texture2D(color, vUv + (i < 2 ? vec2(float(i) * 2.0 - 1.0, 0.0) : vec2(0.0, float(i) * 2.0 - 5.0)) / size).rgb * 0.25;
+        light = max(light + clamp((light - round_) * 0.45, -0.18 * light, 0.18 * light), 0.0);
         if (amount > 0.0) {
           // ざらつきを、同じ奥行きの画素どうしでならす
-          float z = at(vUv).z, sum = 0.0, weight = 0.0;
+          float z = place.z, weight = 0.0;
+          vec4 sum = vec4(0.0);
           for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) {
             vec2 uv = vUv + vec2(x, y) / size;
             float w = exp(-abs(at(uv).z - z) / (0.02 * -z + 0.05));
-            sum += texture2D(shade, uv).r * w;
+            sum += texture2D(shade, uv) * w;
             weight += w;
           }
-          light *= mix(1.0, sum / weight, amount);
+          sum /= weight;
+          vec3 tint = light / (max(light.r, max(light.g, light.b)) + 0.04); // 面の色の代わり
+          light = light * mix(1.0, sum.a, amount) + sum.rgb * tint * 0.42 * amount;
         }
+        // 空気に散る日の光。日の方向の遠くほど、暖かく明るくかすむ
+        float glare = max(dot(normalize(place), sun), 0.0), away = 1.0 - exp(-min(-place.z, 6000.0) / 1500.0);
+        light += vec3(1.0, 0.86, 0.66) * (0.10 * pow(glare, 3.0) + 0.30 * pow(glare, 18.0)) * away;
         light = (light + texture2D(halo, vUv).rgb * 0.05) * texture2D(meter, vec2(0.5)).r;
         vec2 off = vUv - 0.5;
         light *= 1.0 - 0.38 * dot(off, off); // レンズの周りの、わずかな暗さ
@@ -189,6 +206,7 @@ export class Post {
     this.#expose();
     this.finish.material.uniforms.tick.value = Math.floor(performance.now() / 42) % 29;
     this.finish.material.uniforms.amount.value = this.shading ? 1 : 0;
+    if (this.sun) this.finish.material.uniforms.sun.value.copy(this.sun()).transformDirection(this.camera.matrixWorldInverse);
     renderer.setRenderTarget(null);
     this.finish.render(renderer);
   }

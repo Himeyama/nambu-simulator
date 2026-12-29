@@ -1,9 +1,9 @@
 // 空・太陽・環境光。空と同じ光を車体やガラスへ映り込ませる。
 import * as THREE from "three";
 import { CSM } from "three/addons/csm/CSM.js";
-import { cabinLight, wear, wears } from "./bake.js?v=71";
-import { NOISE, SUN_AT } from "./surface.js?v=71";
-import { FINEST, skyPhoto } from "./photos.js?v=71";
+import { cabinLight, wear, wears } from "./bake.js?v=72";
+import { NOISE, SUN_AT } from "./surface.js?v=72";
+import { FINEST, skyPhoto } from "./photos.js?v=72";
 
 export const SUN = new THREE.Vector3(...SUN_AT);
 const HAZE = new THREE.Color("#b9cfe0");
@@ -123,6 +123,7 @@ export function setupLight(renderer, scene, camera, baked) {
   csm.lights.forEach((light, i) => {
     light.color.set("#fff0df");
     light.shadow.normalBias = [0.03, 0.08, 0.2, 0.5][i];
+    light.shadow.bias = [-0.00003, -0.00006, -0.00012, -0.00012][i]; // 光の届く範囲 1800 m に対する割合。近くでは、影が足元から離れないようにする
   });
   csm.fade = true;
   const far = csm.lights[3].shadow; // いちばん遠い影は、2フレームに1回だけ計算し直す

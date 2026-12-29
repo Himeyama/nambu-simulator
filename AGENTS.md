@@ -157,6 +157,12 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 
 メニューの「車両モデル一覧」は `app/gallery.js`。車両を足したら `TRAINS` に足す。`.glb` の `?v=` は、`app/main.js`・`app/rides.js` とそろえる。
 
+## 風景の仕上げ
+
+- 画面の仕上げは `app/post.js`。物のすき間の陰、近くの面からの色の照り返し、日の方向のかすみ、輪郭の締まり、にじみ、露出の順に重ねる。1コマの計算は、全部で 3 ms ほどに収める。
+- 遠くの木は、球のまま `app/props.js` の `CROWN` が、葉のかたまりの凹凸とぎざぎざの輪郭を描く。形は変えないので、陰影の焼き直しは要らない。
+- 影のずらし量は `app/light.js` の `shadow.bias`。大きくすると、影が足元から離れる。
+
 ## 空と表面の写真
 
 空と、壁・屋根・舗装・草の写真（CC0）は、ページが Poly Haven から直接読む。素材の一覧は `app/photos.js`、復号は `app/photo-worker.js`（別スレッド）にある。届かないときは、計算で描いた空と、模様のない面で動く。

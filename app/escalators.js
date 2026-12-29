@@ -3,8 +3,8 @@
 // 形と色は、新潟駅・長津田駅（ステンレスの側板）と金沢駅（ガラスの側板）の写真（Wikimedia Commons）に合わせた。会社の標章は入れない。
 // 踏段は1段ぶんの動きを繰り返し、ずれの割合 moved だけを描くときに変える。運ばれる人の位置は Escalators が決める。
 import * as THREE from "three";
-import { moved } from "./roomlight.js?v=71";
-import { MATERIALS } from "./scenery.js?v=71";
+import { moved } from "./roomlight.js?v=72";
+import { MATERIALS } from "./scenery.js?v=72";
 
 const PITCH = 0.4, SLOPE = Math.PI / 6, SPEED = 0.5; // 踏段の間隔 (m)、勾配、速さ (m/s)
 const DECK = 0.16, RAIL = 0.93, NEWEL = 0.38; // 側板の下の台の高さ、手すりの高さ、端の折り返しの半径

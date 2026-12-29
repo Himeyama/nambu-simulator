@@ -1,7 +1,7 @@
 // 材質の質感。のっぺりした面に、汚れ・むら・窓ごとの違い・谷間の暗さを足す。
 import * as THREE from "three";
-import { CARVE, CAVES, holes, RECESS } from "./facades.js?v=71";
-import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=71";
+import { CARVE, CAVES, holes, RECESS } from "./facades.js?v=72";
+import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=72";
 
 /** 午後の、西南西からの日差しの向き（x = 東、z = 南）。街の陰影も、この向きで焼いてある。 */
 export const SUN_AT = [-0.74, 0.56, 0.44].map((v) => v / Math.hypot(-0.74, 0.56, 0.44));
@@ -44,11 +44,31 @@ export const TERRAIN = `${SOIL}${PHOTO}
     tilt_ = mix(a, vec2(b.x * 0.8 + b.y * 0.6, b.y * 0.8 - b.x * 0.6), swap) * strength;
     return mix(shot_(place, skin), shot_(other, skin), swap);
   }
+  /** 細かい粒。noise の乱数は、細かく使うと格子が見えるので、整数で混ぜる。 */
+  float speck_(ivec2 p) { uvec2 q = uvec2(p + 65536) * uvec2(1597334673u, 3812015801u); return float((q.x ^ q.y) * 1597334673u >> 8) / 16777216.0; }
+  float grit_(vec2 p) {
+    ivec2 i = ivec2(floor(p));
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(speck_(i), speck_(i + ivec2(1, 0)), f.x), mix(speck_(i + ivec2(0, 1)), speck_(i + ivec2(1, 1)), f.x), f.y);
+  }
   /** 車道。粒・むら・掘り返して埋めた跡。 */
   vec3 tarmac(vec2 place, float depth) {
-    vec3 c = mix(vec3(1.0), blend_(place, ${SKIN.asphalt}.0, 0.9), 0.75 * mix(0.2, 1.0, smoothstep(240.0, 50.0, depth)));
-    float broad = stains(place);
-    return vec3(0.089, 0.090, 0.091) * c * (0.62 + 0.72 * broad);
+    vec3 c = mix(vec3(1.0), blend_(place, ${SKIN.asphalt}.0, 1.25), mix(0.15, 1.0, smoothstep(240.0, 50.0, depth)));
+    float broad = stains(place), close = smoothstep(26.0, 5.0, depth);
+    c *= mix(vec3(1.0), c, 0.6); // 粒の明暗をはっきりさせる
+    if (close > 0.0) { // 磨かれて顔を出した、白っぽい骨材と黒い目
+      vec2 q = fold(place);
+      float stone = 0.55 * grit_(mat2(0.82, 0.57, -0.57, 0.82) * q * 73.0) + 0.45 * grit_(mat2(0.36, -0.93, 0.93, 0.36) * q * 131.0);
+      c *= 1.0 + close * (0.7 * smoothstep(0.64, 0.84, stone) - 0.4 * smoothstep(0.38, 0.2, stone));
+    }
+    // 古びた所にだけ入る、細いひび
+    if (depth < 90.0) {
+      vec2 bend = place * 0.55 + (vec2(noise(place * 2.3), noise(place * 2.3 + 19.0)) - 0.5) * 0.5;
+      float wide = 0.006 + 0.0012 * depth, crack = min(abs(noise(bend) - 0.5), abs(noise(bend * 1.9 + 31.0) - 0.5) * 1.6);
+      c *= 1.0 - 0.62 * smoothstep(wide, 0.0, crack) * smoothstep(0.5, 0.72, noise(place * 0.09 + 5.0)) * smoothstep(90.0, 30.0, depth);
+    }
+    return vec3(0.079, 0.081, 0.084) * c * (0.6 + 0.76 * broad);
   }
   /** 敷地。look は tone の値で、ざらつき a から、写真を選ぶ。 */
   vec3 plot(vec4 look, vec2 place, float depth) {
