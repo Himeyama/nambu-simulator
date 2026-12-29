@@ -3,9 +3,9 @@
 // 点字ブロックの幅 0.3 m を基準に実物の写真（新子安駅・武蔵小杉駅）から測った値。"wall" の箱の奥行きだけは推定。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { MATERIALS } from "./scenery.js?v=64";
-import { BLOCK, EDGE, extrude } from "./blocks.js?v=64";
-import { JR } from "./stock.js?v=64";
+import { MATERIALS } from "./scenery.js?v=65";
+import { BLOCK, EDGE, extrude } from "./blocks.js?v=65";
+import { JR } from "./stock.js?v=65";
 
 const TOP = 1.1;
 const HALF_DOOR = 0.65, SILL = 1.13, LINTEL = 2.98;

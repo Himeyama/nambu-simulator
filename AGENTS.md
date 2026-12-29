@@ -155,7 +155,7 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 
 ## 車内
 
-- ドアの上の画面（南武線・京浜東北線・横須賀線）は `app/doorheads.js`。左右とも駅の案内で、片方が日本語のとき、もう片方は英語にする。
+- ドアの上の画面（南武線・京浜東北線・横須賀線・京急線）は `app/doorheads.js`。左右とも駅の案内で、片方が日本語のとき、もう片方は英語にする。京急線だけは写真のとおり、左が日本語・右が英語で入れ替わらず、路線図が左から右へ続く（絵は `app/keikyu.js`）。
 - 車内の明かりは `bake_cabin.py` で計算し、`app/textures/cabin.webp` に焼いてある。全路線で同じものを使う。車内の形を変えたら焼き直し、`app/bake.js` の `cabin.webp?v=` を上げる。
 
 ```powershell

@@ -1,11 +1,13 @@
-// 南武線・京浜東北線・横須賀線の車内の、ドアの上。駅の案内の画面を2つ並べ、片方を日本語、もう片方を英語にして入れ替え、その右に非常用ドアコックのふたを付ける。
-// 並び方と画面の割り付けは、E233系とE235系の車内の写真から測った。
+// 南武線・京浜東北線・横須賀線・京急線の車内の、ドアの上。駅の案内の画面を2つ並べ、片方を日本語、もう片方を英語にして入れ替え、その右に非常用ドアコックのふたを付ける。
+// 並び方と画面の割り付けは、E233系・E235系・京急の車内の写真から測った。京急線の画面の絵は keikyu.js にある。
 import * as THREE from "three";
-import { NAMES } from "./scenery.js?v=64";
+import { PANEL, STOPS, guideKeikyu } from "./keikyu.js?v=65";
+import { NAMES } from "./scenery.js?v=65";
 
-const FOOT = [1.325, 2.872], HEAD = [1.12, 3.126]; // 斜めのふたの、下の端と上の端の [x, y]。x は車両の中心から
+const FOOT = [1.325, 2.872], HEAD = [1.12, 3.126], BACK = 1.375; // 斜めのふたの、下の端と上の端の [x, y]。x は車両の中心から
 const SLOPE = Math.hypot(HEAD[0] - FOOT[0], HEAD[1] - FOOT[1]), HALF = 0.72; // ふたの斜めの長さと、幅の半分 (m)
 const GUIDES = [-0.43, 0.06], COCK = 0.5, MIDDLE = SLOPE * 0.52; // 画面の大きさと、ドアの中心から右への位置 (m)
+const SLIM = 0.9545, PAIR = [-0.195, 0.195]; // 京急の車体の、幅の比と、画面の位置
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', LATIN = "Arial, sans-serif";
 const W = 835, H = 506, FINE = 1.25; // 案内の画面の座標の大きさと、絵の細かさ
 
@@ -256,37 +258,39 @@ class Sheet {
 }
 
 export class DoorHeads {
-  /** cars は [{ node }]、doorsOf(car) はその車両のドアの前後の位置、id は路線（"nambu"・"keihin"・"yokosuka"）。 */
+  /** cars は [{ node }]、doorsOf(car) はその車両のドアの前後の位置、id は路線（"nambu"・"keihin"・"yokosuka"・"keikyu"）。 */
   constructor(cars, doorsOf, id) {
     this.id = id;
-    this.screens = GUIDES.map(() => (id === "keihin" ? screen(WIDE * 0.76, TALL * 0.76) : id === "yokosuka" ? screen(BROAD, LOW) : screen(W * FINE, H * FINE))); // 左と右
-    const SCREEN = [0.35, id === "nambu" ? 0.212 : 0.197]; // 画面の大きさ (m)
+    const east = id === "keikyu", at = east ? PAIR : GUIDES, slim = ([x, y]) => [east ? x * SLIM : x, y], foot = slim(FOOT), head = slim(HEAD), [back] = slim([BACK, 0]);
+    this.screens = at.map(() => (east ? screen(...PANEL) : id === "keihin" ? screen(WIDE * 0.76, TALL * 0.76) : id === "yokosuka" ? screen(BROAD, LOW) : screen(W * FINE, H * FINE))); // 左と右
+    const SCREEN = east ? [0.37, 0.218] : [0.35, id === "nambu" ? 0.212 : 0.197]; // 画面の大きさ (m)
     this.key = "";
     let inner = null;
     cars[0].node.traverse((o) => { if (o.isMesh && o.material.name === "interior") inner = o.material; });
-    const notes = labels(), WALL = "#e9e6da";
+    const notes = east ? null : labels(), WALL = "#e9e6da";
     this.meshes = cars.flatMap(({ node }, car) => {
-      const shell = new Sheet(), guides = GUIDES.map(() => new Sheet()), cards = new Sheet();
+      const shell = new Sheet(), guides = at.map(() => new Sheet()), cards = new Sheet();
       for (const side of [1, -1]) for (const z of doorsOf(car)) {
-        const [dx, dy] = [(HEAD[0] - FOOT[0]) / SLOPE, (HEAD[1] - FOOT[1]) / SLOPE];
-        const place = ([u, v, w]) => new THREE.Vector3(side * (FOOT[0] + dx * v - dy * w), FOOT[1] + dy * v + dx * w, z + side * u);
+        const [dx, dy] = [(head[0] - foot[0]) / SLOPE, (head[1] - foot[1]) / SLOPE];
+        const place = ([u, v, w]) => new THREE.Vector3(side * (foot[0] + dx * v - dy * w), FOOT[1] + dy * v + dx * w, z + side * u);
         const raw = (x, y, u) => new THREE.Vector3(side * x, y, z + side * u);
         shell.flat(place, 0, SLOPE / 2, 0, HALF * 2, SLOPE, WALL);
-        shell.quad(([x, y, u]) => raw(x, y, u), [[1.375, FOOT[1], -HALF], [1.375, FOOT[1], HALF], [...FOOT, HALF], [...FOOT, -HALF]], "#cfccc1"); // 下の面
-        for (const e of [-1, 1]) shell.quad(([x, y]) => raw(x, y, e * HALF), [[...FOOT], [1.375, FOOT[1]], [1.375, 3.045], [...HEAD]], WALL);
-        for (const [i, u] of GUIDES.entries()) {
+        shell.quad(([x, y, u]) => raw(x, y, u), [[back, FOOT[1], -HALF], [back, FOOT[1], HALF], [...foot, HALF], [...foot, -HALF]], "#cfccc1"); // 下の面
+        for (const e of [-1, 1]) shell.quad(([x, y]) => raw(x, y, e * HALF), [[...foot], [back, FOOT[1]], [back, 3.045], [...head]], WALL);
+        for (const [i, u] of at.entries()) {
           shell.box(place, u, MIDDLE, 0, 0.004, SCREEN[0] + 0.012, SCREEN[1] + 0.012, "#17181a");
           guides[i].flat(place, u, MIDDLE, 0.0055, ...SCREEN);
         }
+        for (const u of [-HALF + 0.03, HALF - 0.045]) shell.flat(place, u, 0.05, 0.002, 0.014, 0.014, "#6f6f6c"); // 錠
+        if (east) continue;
         // 非常用ドアコックのふた。黒いすき間から浮いた箱で、下が手をかける厚い縁になる
         shell.flat(place, COCK, MIDDLE, 0.002, 0.268, 0.238, "#26272a");
         shell.box(place, COCK, MIDDLE, 0, 0.022, 0.256, 0.226, "#efece1");
         shell.box(place, COCK, MIDDLE - 0.093, 0.02, 0.03, 0.256, 0.04, "#e6e3d8");
         cards.flat(place, COCK, MIDDLE + 0.022, 0.0235, 0.128, 0.128, "#fff", [0, 0, 0.5, 1]);
         cards.flat(place, (GUIDES[0] + GUIDES[1]) / 2, MIDDLE - 0.07, 0.0015, 0.042, 0.042, "#fff", [0.5, 0, 1, 1]);
-        for (const u of [-HALF + 0.03, HALF - 0.045]) shell.flat(place, u, 0.05, 0.002, 0.014, 0.014, "#6f6f6c"); // 錠
       }
-      const list = [shell.mesh(inner), ...guides.map((sheet, i) => sheet.mesh(this.screens[i].material)), cards.mesh(notes.material)];
+      const list = [shell.mesh(inner), ...guides.map((sheet, i) => sheet.mesh(this.screens[i].material)), ...(east ? [] : [cards.mesh(notes.material)])];
       for (const mesh of list) { mesh.visible = false; node.add(mesh); }
       return list;
     });
@@ -298,6 +302,10 @@ export class DoorHeads {
       const all = way > 0 ? [...KEIHIN].reverse() : KEIHIN, start = all.findIndex(([, name]) => name === stations[0].name), here = all.findIndex(([, name]) => name === stations[at].name), rest = stopped ? 0 : minutes(at);
       const list = all.slice(start).map(([no, name, far, lines]) => [no, name, far, lines, Math.max(1, Math.round(rest + Math.abs(far * side(no) - all[here][2] * side(all[here][0]))))]);
       return this.#draw(guideKeihin, { list, at: here - start, stopped, soon, page: Math.floor(seconds / 8) % 2 === 1, time, bound: way > 0 ? ["01", "大船"] : ["47", "大宮"], car, way }, Math.floor(seconds / 16) % 2);
+    }
+    if (this.id === "keikyu") {
+      const all = way > 0 ? STOPS : [...STOPS].reverse(), find = (station) => all.findIndex(([, name]) => name === station.name), start = find(stations[0]);
+      return this.#draw(guideKeikyu, { list: all.slice(start), at: find(stations[at]) - start, stopped, soon, car }, 0);
     }
     if (this.id === "yokosuka") {
       const all = way > 0 ? YOKOSUKA : [...YOKOSUKA].reverse(), find = (station) => all.findIndex(([, name]) => name === station.name), start = find(stations[0]), here = find(stations[at]), rest = stopped ? 0 : minutes(at);
@@ -314,7 +322,7 @@ export class DoorHeads {
     if (key === this.key) return;
     this.key = key;
     this.screens.forEach(({ canvas, map }, i) => {
-      paint(canvas.getContext("2d"), { ...info, english: i !== turn });
+      paint(canvas.getContext("2d"), { ...info, english: i !== turn, page: i });
       map.needsUpdate = true;
     });
   }

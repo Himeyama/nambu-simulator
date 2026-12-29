@@ -3,14 +3,14 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { markCars } from "./bake.js?v=64";
-import { LAYERS, LIVERIES, split, WHEELS } from "./e233.js?v=64";
-import { doorways } from "./gates.js?v=64";
-import { greenCar, greenMaterial } from "./greencar.js?v=64";
-import { SUN, tuneTrain } from "./light.js?v=64";
-import { JR, KEIKYU } from "./stock.js?v=64";
-import { Post } from "./post.js?v=64";
-import { destination, endLamps, hidden, shadowBox } from "./trains.js?v=64";
+import { markCars } from "./bake.js?v=65";
+import { LAYERS, LIVERIES, split, WHEELS } from "./e233.js?v=65";
+import { doorways } from "./gates.js?v=65";
+import { greenCar, greenMaterial } from "./greencar.js?v=65";
+import { SUN, tuneTrain } from "./light.js?v=65";
+import { JR, KEIKYU } from "./stock.js?v=65";
+import { Post } from "./post.js?v=65";
+import { destination, endLamps, hidden, shadowBox } from "./trains.js?v=65";
 
 const E233 = "e233-nambu-6cars.glb?v=2";
 const BANDS = ["band_yellow", "band_orange", "band_brown", "band_top"];
@@ -173,7 +173,9 @@ export class Gallery {
       return own.get(key);
     };
     for (let i = 0; i < cars; i++) {
-      const last = cars - 1, name = i === 0 ? 1 : i === last ? 6 : train.pans ? (train.pans.includes(i) ? 2 : 3) : 2 + ((i - 1) % 4), node = model.getObjectByName(`Car${name}`).clone(), base = node.quaternion.clone();
+      const last = cars - 1, name = i === 0 ? 1 : i === last ? 6 : train.pans ? (train.pans.includes(i) ? 2 : 3) : 2 + ((i - 1) % 4), node = model.getObjectByName(`Car${name}`).clone();
+      if (train.pans && i === last) node.rotateY(Math.PI); // N700S のファイルは、最後尾も前を向いている
+      const base = node.quaternion.clone();
       node.position.set(0, 0, ((cars - 1) / 2 - i) * long);
       const list = [];
       node.traverse((o) => { if (o.isMesh) list.push(o); });

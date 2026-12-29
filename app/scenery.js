@@ -2,15 +2,15 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=64";
-import { WALLS, wallTexture } from "./facades.js?v=64";
-import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=64";
-import { SIGHT, SUN } from "./light.js?v=64";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=64";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=64";
-import { Turnouts } from "./turnouts.js?v=64";
-import { Skyline } from "./skyline.js?v=64";
-import { DEEP } from "./water.js?v=64";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=65";
+import { WALLS, wallTexture } from "./facades.js?v=65";
+import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=65";
+import { SIGHT, SUN } from "./light.js?v=65";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=65";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=65";
+import { Turnouts } from "./turnouts.js?v=65";
+import { Skyline } from "./skyline.js?v=65";
+import { DEEP } from "./water.js?v=65";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
