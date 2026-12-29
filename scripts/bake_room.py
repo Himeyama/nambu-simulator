@@ -1,6 +1,6 @@
-"""川崎駅か京急川崎駅の中の明るさを Blender (Cycles) で計算し、app/textures/room.webp か room2.webp に焼き込む。
+"""川崎駅・京急川崎駅・登戸駅の中の明るさを Blender (Cycles) で計算し、app/textures/room.webp・room2.webp・room3.webp・room4.webp に焼き込む。
 
-使い方: blender -b --factory-startup -P scripts/bake_room.py -- 形のフォルダー app/textures [keikyu = 京急川崎駅] [again = 前に計算した値 (room.npz) から、絵だけを作り直す]
+使い方: blender -b --factory-startup -P scripts/bake_room.py -- 形のフォルダー app/textures [keikyu = 京急川崎駅 | noborito = 登戸駅の南武線の側 | odakyu = 登戸駅の小田急の側] [again = 前に計算した値 (room.npz) から、絵だけを作り直す]
 
 形は scripts/export_room.py で書き出す。天井の灯り・光る天井・天窓・店の明かりが壁や床で照り返した明るさに、
 3 m 以内のすき間の暗さを掛けて、面ごとに 1 m あたり約6画素で持つ。値 204 が明るさ 1（天井の灯りだけのとき）。
@@ -17,7 +17,7 @@ OFF, RIM = 0.004, 0.03  # 点を面から浮かせる長さと、面の端から
 GLOW, LAMP, SKY = 3.0, 22.0, 0.35  # 光る天井・灯り・開いた所から入る空の強さ
 NEAR = 3.0  # すき間の暗さを調べる範囲 (m)
 ONE = 204  # 明るさ 1 の値
-NAME, FLOORS = ("room2", (-0.36, 1.9)) if "keikyu" in sys.argv else ("room", (6.42,))  # 絵の名前と、明るさの基準にする床の高さ
+NAME, FLOORS = next((v for k, v in {"keikyu": ("room2", (-0.36, 1.9)), "noborito": ("room3", (6.4,)), "odakyu": ("room4", (5.0,))}.items() if k in sys.argv), ("room", (6.42,)))  # 絵の名前と、明るさの基準にする床の高さ
 
 
 def setup():

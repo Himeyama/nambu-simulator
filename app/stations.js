@@ -1,19 +1,20 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=73";
-import { fujitsu, nakahara } from "./nakahara.js?v=73";
-import { drinks } from "./drinks.js?v=73";
-import { noborito } from "./noborito.js?v=73";
-import { shukugawara } from "./shukugawara.js?v=73";
-import { kawasaki } from "./plaza.js?v=73";
-import { kashimada, shitte, yako } from "./houses.js?v=73";
-import { frontage, groundHouse, hollow, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=73";
-import { nameBoard } from "./fixtures.js?v=73";
-import { BLOCK, EDGE } from "./blocks.js?v=73";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=73";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=73";
-import { inGate } from "./lines.js?v=73";
-import { keikyuKawasaki } from "./keikyu-kawasaki.js?v=73";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=74";
+import { fujitsu, nakahara } from "./nakahara.js?v=74";
+import { drinks } from "./drinks.js?v=74";
+import { noborito } from "./noborito.js?v=74";
+import { noboritoOdakyu } from "./noborito-inside.js?v=74";
+import { shukugawara } from "./shukugawara.js?v=74";
+import { kawasaki, underside } from "./plaza.js?v=74";
+import { kashimada, shitte, yako } from "./houses.js?v=74";
+import { frontage, groundHouse, hollow, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=74";
+import { nameBoard } from "./fixtures.js?v=74";
+import { BLOCK, EDGE } from "./blocks.js?v=74";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=74";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=74";
+import { inGate } from "./lines.js?v=74";
+import { keikyuKawasaki } from "./keikyu-kawasaki.js?v=74";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -165,11 +166,12 @@ function slab(b, a, c, d, e, tint, kind = "plain", thick = 0.12, uv = null) {
   });
 }
 
-const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara, 宿河原: shukugawara, 登戸: noborito, 矢向: yako, 鹿島田: kashimada, 尻手: shitte, 京急川崎: keikyuKawasaki }; // 駅前まで作り込んだ駅
+const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara, 宿河原: shukugawara, 登戸: noborito, 矢向: yako, 鹿島田: kashimada, 尻手: shitte, 京急川崎: keikyuKawasaki, "登戸 小田急": noboritoOdakyu }; // 駅前まで作り込んだ駅
 
 export function buildStation(route, lines, minutes, station, before, next, land) {
   const b = new Builder(), ground = new Builder();
   const { look, cars, stock } = lines, jr = !look || look.mark.startsWith("J"); // look は、南武線でない路線の名前や色 (rides.js)。jr は、JR の駅か
+  ground.steel = !jr; // 改札機の色 (wickets.js)
   const middle = station.middle, origin = route.at(middle), level = origin.deck;
   const materials = [], group = new THREE.Group(), signs = [];
   /** 看板。facing は、板の表が向く方向（"z+" は進む向き）。 */
@@ -256,7 +258,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       body(-1.7, 1.12, "#b3b5b3", { under: true }, -0.2);
       for (let z = p.from + 6; z < p.to; z += 15) {
         const x = (l(z) + r(z)) / 2, s = middle + z, at = route.at(s), angle = route.angle(s);
-        if (!inGate(station, z) && !(station.around && z > -31 && z < 46) && !land.hasRoad(at.x + Math.cos(angle) * x, at.z - Math.sin(angle) * x)) ground.box(x, GROUND, z, 1.2, at.deck - 1.7 - GROUND, 1.2, "#aaaba6");
+        if (!inGate(station, z) && !(station.bare && z > station.bare[0] && z < station.bare[1]) && !land.hasRoad(at.x + Math.cos(angle) * x, at.z - Math.sin(angle) * x)) ground.box(x, GROUND, z, 1.2, at.deck - 1.7 - GROUND, 1.2, "#aaaba6");
       }
     }
     // 端の柵
@@ -339,8 +341,13 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       // 柱と梁
       for (let z = from + 2.5; z < to; z += 7.5) {
         if (under(z) || onStairs(z)) continue;
-        b.box(spine(z), TOP, z, 0.2, 3.2, 0.24, "#7f8b8d");
-        b.box(spine(z), TOP, z, 0.24, 0.9, 0.28, "#d8b32a"); // 黄色い保護材
+        if (station.round) { // 小田急の登戸駅の、青緑の丸柱。足元に濃い菱形が並ぶ
+          b.tube([spine(z), TOP, z], [spine(z), TOP + 3.2, z], 0.2, "#8cc3c1", 16);
+          for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, at = (u, h) => { const c = a + u; return [spine(z) + Math.sin(c) * 0.206, TOP + h, z + Math.cos(c) * 0.206]; }; b.face("plain", [at(-0.4, 0.45), at(0, 0.2), at(0.4, 0.45), at(-0.4, 0.45), at(0.4, 0.45), at(0, 0.7)], [Math.sin(a), 0, Math.cos(a)], null, "#3d7f86"); }
+        } else {
+          b.box(spine(z), TOP, z, 0.2, 3.2, 0.24, "#7f8b8d");
+          b.box(spine(z), TOP, z, 0.24, 0.9, 0.28, "#d8b32a"); // 黄色い保護材
+        }
         b.box((l(z) + r(z)) / 2, lo - 0.2, z, wide(z) - 0.2, 0.14, 0.16, "#7f8b8d");
       }
       // 線路側の雨どい
@@ -357,8 +364,9 @@ export function buildStation(route, lines, minutes, station, before, next, land)
         const steps = Math.round(rise / 0.18);
         for (let i = 0; i < steps; i++) {
           const z = foot + (dir * span * (i + 0.5)) / steps, h = (rise * (i + 1)) / steps;
-          b.box(cx(z), TOP + Math.max(0, h - 0.55), z, half * 2, Math.min(h, 0.55), span / steps + 0.01, i % 2 ? "#b9b8b2" : "#aeada7");
+          b.box(cx(z), TOP + h - rise / steps, z, half * 2, rise / steps, span / steps + 0.01, i % 2 ? "#b9b8b2" : "#aeada7");
         }
+        underside(b, [[0, TOP], [1, TOP + rise]], (t) => { const z = foot + (head - foot) * t; return [cx(z), z]; }, half * 2, () => TOP, "#b3b2ac");
         for (const side of [-1, 1]) {
           const x = (z) => cx(z) + side * (half + 0.05);
           for (let i = 0; i < 4; i++) { // 曲がったホームでは、段と一緒に曲げる
@@ -688,13 +696,14 @@ export function buildStation(route, lines, minutes, station, before, next, land)
   for (const mesh of signs) group.add(mesh);
   group.position.set(origin.x, 0, origin.z);
   group.userData.materials = materials;
-  const around = (!look || station.around) && AROUND[station.name];
+  const around = look ? AROUND[station.around] : AROUND[station.name];
   if (around) group.userData.later = surroundings();
   return group;
 
   /** 駅の周り。呼ばれるたびに一区切りずつ作って足す。 */
   function* surroundings() {
     const part = new Builder();
+    part.steel = !jr;
     signs.length = 0;
     const onRoad = (x, z) => {
       const p = route.at(middle + z), angle = route.angle(middle + z);

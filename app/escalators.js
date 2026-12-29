@@ -3,8 +3,8 @@
 // 形と色は、新潟駅・長津田駅（ステンレスの側板）と金沢駅（ガラスの側板）の写真（Wikimedia Commons）に合わせた。会社の標章は入れない。
 // 踏段は1段ぶんの動きを繰り返し、ずれの割合 moved だけを描くときに変える。運ばれる人の位置は Escalators が決める。
 import * as THREE from "three";
-import { moved } from "./roomlight.js?v=73";
-import { MATERIALS } from "./scenery.js?v=73";
+import { moved } from "./roomlight.js?v=74";
+import { MATERIALS } from "./scenery.js?v=74";
 
 const PITCH = 0.4, SLOPE = Math.PI / 6, SPEED = 0.5; // 踏段の間隔 (m)、勾配、速さ (m/s)
 const DECK = 0.16, RAIL = 0.93, NEWEL = 0.38; // 側板の下の台の高さ、手すりの高さ、端の折り返しの半径
@@ -163,6 +163,13 @@ export function escalator(b, { at, out, long, y0, y1, wide = 1, body = 1.5, up =
       stick("care", d, 0.2, 0.28, 0.4, side, -s);
       stick(Boolean(end) !== up ? "enter" : "refuse", end ? long - 0.42 : 0.24, 0.18, 0.18, 0.46, side, -s);
     }
+  }
+  // 両端の床の下まで続く受けの板。まわりの床の縁が斜めでも、すき間から下が見えず、足も落ちない
+  for (const [from, to, y] of [[-0.6, C0, y0], [C1, long + 0.6, y1]]) {
+    const [top, low, w] = [y - 0.016, y - 0.32, EDGE + 0.12], ring = [[from, -w], [to, -w], [to, w], [from, w]];
+    face("plain", ring.map(([d, s]) => [d, s, top]), [0, 0, 1], "#8b8f90");
+    face("plain", ring.map(([d, s]) => [d, s, low]), [0, 0, -1], "#8b8f90");
+    ring.forEach(([d, s], i) => { const [e, t] = ring[(i + 1) % 4]; face("plain", [[d, s, low], [e, t, low], [e, t, top], [d, s, top]], d === e ? [d === from ? -1 : 1, 0, 0] : [0, Math.sign(s), 0], "#8b8f90"); });
   }
   if (under) lid("plain", NOSE, long - NOSE, -EDGE, (d) => Math.max(y0 + 0.002, level(d) - under), EDGE, (d) => Math.max(y0 + 0.002, level(d) - under), "#8d9294", true);
 }

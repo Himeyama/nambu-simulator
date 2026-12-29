@@ -1,9 +1,9 @@
 // 空・太陽・環境光。空と同じ光を車体やガラスへ映り込ませる。
 import * as THREE from "three";
 import { CSM } from "three/addons/csm/CSM.js";
-import { cabinLight, wear, wears } from "./bake.js?v=73";
-import { NOISE, SUN_AT } from "./surface.js?v=73";
-import { FINEST, skyPhoto } from "./photos.js?v=73";
+import { cabinLight, wear, wears } from "./bake.js?v=74";
+import { NOISE, SUN_AT } from "./surface.js?v=74";
+import { FINEST, skyPhoto } from "./photos.js?v=74";
 
 export const SUN = new THREE.Vector3(...SUN_AT);
 const HAZE = new THREE.Color("#b9cfe0");

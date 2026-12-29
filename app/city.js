@@ -2,9 +2,9 @@
 // データは scripts/build_city.py で作る。読み込みは走り出してから始めるので、起動の時間は変わらない。
 // 建物は大きい順に並んでいて、遠い区画では、画面で見えない小さい建物を省く。
 import * as THREE from "three";
-import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=73";
-import { CARVE, FAR_HOLES, LAYER, RECESS, stacked } from "./facades.js?v=73";
-import { FACADE, LEAN, MIRROR, NOISE, ROOM, RUNS } from "./surface.js?v=73";
+import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=74";
+import { CARVE, FAR_HOLES, LAYER, RECESS, stacked } from "./facades.js?v=74";
+import { FACADE, LEAN, MIRROR, NOISE, ROOM, RUNS } from "./surface.js?v=74";
 
 const GROUND = -0.6, KERB = 0.25;
 const MOST = 8; // 同時に読む区画の数
@@ -77,7 +77,7 @@ vec3 aside_;${CARVE("coats_", "infos_", "vec3(uv, layer_)")}${RUNS}${ROOM}${LEAN
 };
 
 /** 下位のバイトの並びと上位のバイトの並びから、整数を戻す。 */
-class Reader {
+export class Reader {
   constructor(buffer) { this.bytes = new Uint8Array(buffer); this.at = 0; }
   raw(n) { return this.bytes.subarray(this.at, (this.at += n)); }
   short(n) {

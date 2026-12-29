@@ -2,7 +2,7 @@
 // 形と色は現地の写真から、寸法は写真の人や扉との比べで決めた。会社の標章は入れない。
 // 座標は kawasaki.js と同じ [横, 高さ, 距離]。
 import * as THREE from "three";
-import { panel, write } from "./shukugawara.js?v=73";
+import { panel, write } from "./shukugawara.js?v=74";
 
 const NAVY = "#1d2a4d", STEEL = "#c9ced1", WHITE = "#efede7";
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', LATIN = 'Arial, "BIZ UDPGothic", sans-serif';

@@ -8,16 +8,18 @@ export const STATIONS = {
   登戸: {
     open: "left", down: 15, doors: "wall",
     platforms: [
-      { from: -70, to: 70, left: side(10.3, -G), right: up(G), number: ["3", "2"], roofs: [[-60, 54, "wing"]], stairs: [[-34, -20], [22, 8]] },
-      { from: -54, to: 85, left: down(-G), right: -11.6, number: ["1"], roofs: [[-54, 84, "slope"]], stairs: [[-30, -16], [24, 10]] },
+      { from: -70, to: 70, left: side(10.3, -G), right: up(G), number: ["3", "2"], roofs: [[-60, 54, "wing"]], stairs: [[-18, -4.54], [27, 13.5]] },
+      { from: -54, to: 85, left: down(-G), right: -11.6, number: ["1"], roofs: [[-54, 84, "slope"]], stairs: [[-18, -5.5], [25, 10.5]] },
     ],
     halls: [
-      { s: [-53, -33], d: [-23, 12], y: [6, 12.4], shell: true },
-      { s: [-33, 18], d: [-17.5, 17], y: [6, 14.2], shell: true } // 壁と屋根は noborito.js で作る,
+      { s: [-53, -33], d: [-23, 12], y: [5.95, 12.4], elsewhere: true },
+      { s: [-33, 18], d: [-17.5, 17], y: [5.95, 14.2], elsewhere: true }, // noborito.js で作る
     ],
+    floors: [[-53, 18, 5.95]], // 看板を吊るす、床の下の面
+    inside: true, // 改札階と階段は noborito-inside.js
   },
   宿河原: {
-    open: "left", down: 62, doors: "bar",
+    open: "left", down: 62, doors: "bar", walk: true, // 改札も自由通路も、歩いて出入りできる
     platforms: [
       { from: -70, to: 70, left: 6, right: up(G), number: ["2"], roofs: [[-58, 24, "slope"], [38, 70, "slope"]], stairs: [[10, 24]] },
       { from: -5, to: 129, left: down(-G), right: -8.9, number: ["1"], roofs: [[52, 121, "slope"]], stairs: [[10, 24]] },

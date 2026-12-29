@@ -3,11 +3,11 @@
 // 店の名前は館内図のとおりだが、店の中は、業種ごとの共通の作り。閉じた所は、シャッターで塞いである。
 // 座標は [m, z]。m は横位置だが、通路がまっすぐになるように曲がりを戻してある（shift）。z は駅の中心からの距離。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=73";
-import { bar, flight, gap, lerp } from "./plaza.js?v=73";
-import { panel, write } from "./shukugawara.js?v=73";
-import { escalator } from "./escalators.js?v=73";
-import { HEAD, LOW, MAIN, STAIRS, VOID } from "./underground.js?v=73";
+import { Builder, MATERIALS } from "./scenery.js?v=74";
+import { bar, flight, gap, lerp } from "./plaza.js?v=74";
+import { panel, write } from "./shukugawara.js?v=74";
+import { escalator } from "./escalators.js?v=74";
+import { HEAD, LOW, MAIN, STAIRS, VOID } from "./underground.js?v=74";
 
 const GROUND = -0.6, CEIL = LOW + HEAD, OPEN = 2.45; // OPEN は、店の口の高さ
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif';
@@ -23,6 +23,7 @@ const canvas = (w, h, draw, repeat = true) => {
   if (repeat) map.wrapS = map.wrapT = THREE.RepeatWrapping;
   return map;
 };
+const lerp1 = (a, c, t) => a + (c - a) * t;
 const rough = (i) => { const v = Math.sin(i * 127.1) * 43758.5453; return v - Math.floor(v); };
 /** 磨いた大理石。横長の板が、半分ずつずれて並ぶ。1枚が 2.4 m 角。 */
 MATERIALS.marble = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0, map: canvas(512, 512, (g) => {
@@ -237,7 +238,8 @@ export function* azalea(town, lamplit, hang, special) {
       flat(own, P, LOW, "marble", tint, 2.4);
       if (!holes) flat(own, P, CEIL, "lattice", "#ffffff", 1.2, true);
     }
-    if (holes) { const { x0, x1, z0: h0, z1: h1 } = holes; for (const [a, c, p, q] of [[m0, m1, z0, h0], [m0, m1, h1, z1], [m0, x0, h0, h1], [x1, m1, h0, h1]]) for (let i = 0; i < 4; i++) flat(own, [[a + ((c - a) * i) / 4, p], [a + ((c - a) * (i + 1)) / 4, p], [a + ((c - a) * (i + 1)) / 4, q], [a + ((c - a) * i) / 4, q]], CEIL, "lattice", "#ffffff", 1.2, true); }
+    if (holes) { const { x0, x1, z0: h0, z1: h1 } = holes; const e = (m, z) => (m === x0 || m === x1 ? m - shift(z) : m); // 穴の縁は、地面の穴に合わせてまっすぐにする
+      for (const [a, c, p, q] of [[m0, m1, z0, h0], [m0, m1, h1, z1], [m0, x0, h0, h1], [x1, m1, h0, h1]]) for (let i = 0; i < 4; i++) flat(own, [[lerp1(e(a, p), e(c, p), i / 4), p], [lerp1(e(a, p), e(c, p), (i + 1) / 4), p], [lerp1(e(a, q), e(c, q), (i + 1) / 4), q], [lerp1(e(a, q), e(c, q), i / 4), q]], CEIL, "lattice", "#ffffff", 1.2, true); }
     const free = (m, z) => !holes || m < holes.x0 - 0.8 || m > holes.x1 + 0.8 || z < holes.z0 - 0.8 || z > holes.z1 + 0.8;
     if (lights === "line") for (let z = z0 + 2; z < Math.min(far(m0), far(m1)) - 0.6; z += 4) own.box((m0 + m1) / 2, CEIL - 0.045, z, (m1 - m0) * 0.7, 0.04, 0.13, "#fff6e4", "tube");
     else for (let m = m0 + 1.8; m < m1 - 0.6; m += 3.6) for (let z = z0 + 1.8; z < last - 0.6; z += 3.6) if (free(m, z)) own.box(m, CEIL - 0.045, z, 0.36, 0.04, 0.36, "#fff6e4", "tube");
@@ -313,7 +315,7 @@ export function* azalea(town, lamplit, hang, special) {
   pour(); yield;
 
   // ---- 吹き抜け。広場の天窓から、外の光が入る ----
-  { const { x0, x1, z0, z1 } = VOID, y0 = CEIL - LOW - 0.02, y1 = GROUND - LOW, rim = [[[x0, z1], [x1, z1]], [[x1, z1], [x1, z0]], [[x1, z0], [x0, z0]], [[x0, z0], [x0, z1]]];
+  { const { x0, x1, z0, z1 } = VOID, y0 = CEIL - LOW - 0.02, y1 = GROUND - LOW, rim = [[[x1, z1], [x0, z1]], [[x1, z0], [x1, z1]], [[x0, z0], [x1, z0]], [[x0, z1], [x0, z0]]]; // 表は、穴の内側
     for (const [p, q] of rim) { const f = frame(p, q); plate(b, f, 0, f.l, y0, y1, 0, "#efece4"); plate(b, f, 0, f.l, y0 + 0.02, y0 + 0.34, 0.012, "#ffd95a", "glow"); plate(b, f, 0, f.l, y0 + 1.5, y0 + 1.62, 0.012, "#ffd95a", "glow"); }
     // ガラスのエレベーター
     const [ex, ez] = [-179.6, -0.8], TOP = GROUND + 2.5;
@@ -337,6 +339,7 @@ export function* azalea(town, lamplit, hang, special) {
   // ---- 中央東口の前の、主な降り口。2本のエスカレーターの両脇に広い階段、間に白い段の植え込み ----
   { const { x0, x1, z0, z1 } = MAIN, TOP = GROUND + 0.03, long = (TOP - LOW) * Math.sqrt(3) + 4.28;
     for (const [z, up] of [[-7.9, false], [-3.1, true]]) escalator(b, { at: (d) => [x1 - long + d, z], out: [0, 1], long, y0: LOW, y1: TOP, up, glass: true });
+    b.box(x1 + 0.28, TOP - 0.34, (z0 + z1) / 2, 0.6, 0.324, z1 - z0, "#8b8f90"); // 舗装の縁との間をふさぐ
     for (const [a, c] of [[z0, -8.75], [-2.25, z1]]) { flight(b, [x1 - 12.6, (a + c) / 2], [x1, (a + c) / 2], c - a, LOW, TOP, "#a08370"); }
     for (let x = x0 - 4.2; x < x1 - 12.2; x += 3) for (const [a, c] of [[z0, -5.5], [-5.5, z1]]) flat(b, [[x, a], [Math.min(x + 3, x1 - 12.2), a], [Math.min(x + 3, x1 - 12.2), c], [x, c]], LOW + 0.002, "marble", "#e9dfcc", 2.4);
     for (let i = 0; i < 9; i++) { // 植え込み

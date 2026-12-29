@@ -2,16 +2,16 @@
 // ルフロン・ラゾーナ・川崎タワーへ続く歩行者デッキ、北口の通路とバス乗り場の屋根。ラゾーナの建物は lazona.js で作る。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は OSM と航空写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { Charts } from "./roomlight.js?v=73";
-import { PLAZA, lazona } from "./lazona.js?v=73";
-import { hollow } from "./entrances.js?v=73";
-import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=73";
-import { WELL } from "./concourse.js?v=73";
-import { FLOOR as INNER, SLAB, CHARTED, interior, lamplit } from "./kawasaki.js?v=73";
-import { MAIN, STAIRS, VOID } from "./underground.js?v=73";
-import { azalea } from "./azalea.js?v=73";
-import { escalator } from "./escalators.js?v=73";
-import shape from "./plaza-data.js?v=73";
+import { Charts } from "./roomlight.js?v=74";
+import { PLAZA, lazona } from "./lazona.js?v=74";
+import { hollow } from "./entrances.js?v=74";
+import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=74";
+import { WELL } from "./concourse.js?v=74";
+import { FLOOR as INNER, SLAB, CHARTED, interior, lamplit } from "./kawasaki.js?v=74";
+import { MAIN, STAIRS, VOID } from "./underground.js?v=74";
+import { azalea } from "./azalea.js?v=74";
+import { escalator } from "./escalators.js?v=74";
+import shape from "./plaza-data.js?v=74";
 
 const GROUND = -0.6, DECK = 6.4, ROOF = 3.4; // ROOF はバス乗り場の上屋の高さ
 export const STEEL = "#e3e7e7", STONE = "#c3c4bf", FRAME = "#d9dedd";
@@ -100,13 +100,30 @@ export function slope(b, p, q, w, [a0, a1], [c0, c1], tint, kind = "plain", side
   quad([at(p, a0, -1), at(p, a0, 1), at(p, a1, 1), at(p, a1, -1)], [-u[0], 0, -u[1]]);
   quad([at(q, c0, -1), at(q, c0, 1), at(q, c1, 1), at(q, c1, -1)], [u[0], 0, u[1]]);
 }
+/** 階段の裏と脇。段の内側の角を結ぶ線に沿って、平らな斜めの板を渡す。marks は [位置 t, 段の足元の高さ] の並び、spot(t) は中心の点、base(t) は床の高さ。板はその下へは出さない。 */
+export function underside(b, marks, spot, w, base, tint, thick = 0.3) {
+  for (let i = 1; i < marks.length; i++) {
+    const [[t0, a], [t1, c]] = [marks[i - 1], marks[i]], l = gap(spot(t0), spot(t1));
+    if (l < 0.02) continue;
+    const cuts = new Set([0, 1]), n = Math.ceil(l / 3); // 曲がったホームに沿わせる
+    for (let k = 1; k < n; k++) cuts.add(k / n);
+    const free = [0, 1].map((k) => (k ? c : a) - thick - base(k ? t1 : t0)); // 板の裏が床から離れる所で分ける
+    if (free[0] * free[1] < 0) cuts.add(free[0] / (free[0] - free[1]));
+    const list = [...cuts].sort((p, q) => p - q);
+    for (let k = 1; k < list.length; k++) {
+      const [p, q] = [list[k - 1], list[k]].map((s) => { const t = t0 + (t1 - t0) * s, y = a + (c - a) * s; return [spot(t), [Math.min(y, Math.max(base(t), y - thick)), y]]; });
+      slope(b, p[0], q[0], w, p[1], q[1], tint);
+    }
+  }
+}
 /** 階段。p が下、q が上。手すりは、段の先を結ぶ線に沿ってまっすぐ傾く。rails は、手すりを付ける側。 */
 export function flight(b, p, q, w, y0, y1, tint = STONE, rails = [-1, 1]) {
   const n = Math.max(3, Math.round((y1 - y0) / 0.17));
   for (let i = 0; i < n; i++) {
     const y = y0 + ((y1 - y0) * (i + 1)) / n;
-    bar(b, lerp(p, q, i / n), lerp(p, q, (i + 1) / n), w, Math.max(y0, y - 0.5), y, i % 2 ? tint : "#b2b3ae");
+    bar(b, lerp(p, q, i / n), lerp(p, q, (i + 1) / n), w, y - (y1 - y0) / n, y, i % 2 ? tint : "#b2b3ae");
   }
+  underside(b, [[0, y0], [1, y1]], (t) => lerp(p, q, t), w, () => y0, tint);
   const l = gap(p, q) || 1, u = (q[1] - p[1]) / l, v = -(q[0] - p[0]) / l, rise = (y1 - y0) / n, posts = Math.max(2, Math.round(l / 1.5));
   const nose = (t) => y0 + rise + (y1 - y0 - rise) * t; // 段の先を結ぶ線
   for (const s of rails) {
@@ -223,14 +240,19 @@ export function* kawasaki(b, sign, plate, onRoad) {
   const floors = [passage, north, PLAZA, ...shape.decks, ...toLefront, ...toLazona];
 
   // ---- デッキの床・手すり・柱 ----
+  const MOUTHS = [[25, 29, 80, 84.5]]; // 下の道から階段が上がってくる所 [x0, x1, z0, z1]。柵を切る
   const railing = (points) => points.forEach((p, i) => {
     const q = points[(i + 1) % points.length], l = gap(p, q), n = Math.max(1, Math.round(l / 3)), turn = Math.sign(area(points)), nx = (turn * (q[1] - p[1])) / (l || 1), nz = (-turn * (q[0] - p[0])) / (l || 1);
     for (let k = 0; k < n && l > 0.1; k++) {
       const a = lerp(p, q, k / n), c = lerp(p, q, (k + 1) / n), m = lerp(a, c, 0.5), beyond = [m[0] + nx * 1.4, m[1] + nz * 1.4];
       if (floors.some((f) => f !== points && inside(beyond, f))) continue; // ほかのデッキや通路につながる所は開ける
-      upright(b, a, c, DECK, DECK + 1.05, [nx, nz], "#ffffff", "pane");
-      bar(b, a, c, 0.09, DECK + 1.05, DECK + 1.14, STEEL);
-      b.box(a[0], DECK, a[1], 0.07, 1.1, 0.07, STEEL);
+      const mouth = MOUTHS.find(([x0, x1, z0, z1]) => Math.max(a[0], c[0]) > x0 && Math.min(a[0], c[0]) < x1 && m[1] > z0 && m[1] < z1), cuts = mouth ? [mouth[0], mouth[1]].map((x) => Math.max(0, Math.min(1, (x - a[0]) / (c[0] - a[0])))).sort((s, t) => s - t) : [1, 1];
+      for (const [t0, t1] of [[0, cuts[0]], [cuts[1], 1]]) if (t1 - t0 > 0.02) {
+        const [e, f] = [lerp(a, c, t0), lerp(a, c, t1)];
+        upright(b, e, f, DECK, DECK + 1.05, [nx, nz], "#ffffff", "pane");
+        bar(b, e, f, 0.09, DECK + 1.05, DECK + 1.14, STEEL);
+        for (const g of t0 || mouth ? [e, f] : [e]) b.box(g[0], DECK, g[1], 0.07, 1.1, 0.07, STEEL);
+      }
     }
   });
   for (const points of floors.slice(3)) {
@@ -290,7 +312,7 @@ export function* kawasaki(b, sign, plate, onRoad) {
   sign(plate("川崎駅　中央西口", { back: "#f4f5f3", ink: "#26302c", size: 58 }), 8, 1.9, 52.7, EAVES - 1.15, -11, [0.976, 0.218]);
 
   /** 西口の階段とエスカレーターの棟。p が地上の入口、q が通路につながる上の端。斜めの屋根の中央に、丸いガラスの筋が通る。 */
-  const stairhall = (p, q, w) => {
+  const stairhall = (p, q, w, edge, [bay0, bay1]) => { // edge は通路の縁の z、bay0〜bay1 は壁をあけてある x の範囲
     const l = gap(p, q), u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], v = [u[1], -u[0]], at = (t, side) => [p[0] + u[0] * t + v[0] * side, p[1] + u[1] * t + v[1] * side];
     const LOW = 4.4, HIGH = EAVES + 0.4, h = (t) => (t < 3 ? LOW : LOW + ((HIGH - LOW) * (t - 3)) / (l - 3)), tilt = (HIGH - LOW) / (l - 3), k = Math.hypot(1, tilt);
     for (const s of [-1, 1]) for (const [t0, t1] of [[0, 3], [3, l]]) for (const o of [0, 0.35]) { // 内と外の壁
@@ -315,10 +337,18 @@ export function* kawasaki(b, sign, plate, onRoad) {
     prism(b, [at(l - 0.4, -w / 2), at(l, -w / 2), at(l, w / 2), at(l - 0.4, w / 2)], DECK + 2.6, HIGH, BEIGE);
     flight(b, at(3.5, 1.2), at(l, 1.2), w / 2 - 0.2, GROUND, DECK, "#a58f82");
     { const long = (DECK - GROUND) * Math.sqrt(3) + 4.28; escalator(b, { at: (d) => at(l + 0.3 - long + d, -1.9), out: v, long, y0: GROUND, y1: DECK }); }
+    { // 上の端。棟は通路に斜めに付くので、間の三角の所に床を張り、開いた脇を壁でふさぐ
+      const cross = (edge - q[1]) / v[1], T = l - 0.06, side = [-w / 2, cross], [e, f] = side.map((s) => at(T, s)), corner = [e[0], edge], out = Math.sign(e[1] - edge);
+      prism(b, [e, f, [f[0], edge - out * 0.12], [corner[0], edge - out * 0.12]], DECK - 0.5, DECK - 0.002, "#c9c5bb");
+      for (const [a, c] of [[at(l - 0.1, -w / 2 + 0.1), corner], [[Math.abs(bay0 - e[0]) < Math.abs(bay1 - e[0]) ? bay0 : bay1, edge], corner]]) if (gap(a, c) > 0.06) bar(b, a, c, 0.2, DECK - 0.9, EAVES - 1.7, BEIGE);
+      const [k0, k1] = [bay0, bay1].map((x) => [x, edge]), far = at(l, w / 2), end = Math.abs(bay0 - far[0]) < Math.abs(bay1 - far[0]) ? k0 : k1;
+      if ((far[0] - end[0]) * (e[0] - end[0]) > 0 && gap(far, end) > 0.3) bar(b, [far[0], edge], end, 0.2, DECK - 0.9, EAVES - 1.7, BEIGE);
+      for (const [s0, s1] of [[-w / 2 + 0.2, -2.66], [-1.14, 1.2 - (w / 2 - 0.2) / 2], [1.2 + (w / 2 - 0.2) / 2, w / 2 - 0.2]]) if (s1 - s0 > 0.05) bar(b, at(l - 0.35, s0), at(l - 0.35, s1), 0.08, DECK - 0.5, DECK + 0.95, BEIGE); // 階段とエスカレーターの間の、落ちないための板
+    }
     for (const s of [-1, 1]) for (const t of [l * 0.55, l * 0.75]) { const [a, c] = [at(t, s * (w / 2 + 0.02)), at(t + 0.5, s * (w / 2 + 0.02))]; upright(b, a, c, h(t) * 0.45, h(t) * 0.8, [v[0] * s, v[1] * s], "#4f5a60"); } // 細い窓
   };
-  stairhall([58.5, -43], [51.5, -23.4], 7);
-  stairhall([40.5, 18.5], [44.8, 1.2], 6.4);
+  stairhall([58.5, -43], [51.5, -23.4], 7, -23, [47, 55]);
+  stairhall([40.5, 18.5], [44.8, 1.2], 6.4, 1, [41, 49.5]);
 
   // 南へ伸びるデッキの、光を通す屋根
   const cover = [[26.8, -24], [25.4, -40], [24.2, -58], [23.2, -78], [22.6, -96], [24.8, -114], [29.6, -132]];
@@ -362,7 +392,13 @@ export function* kawasaki(b, sign, plate, onRoad) {
   for (const [x0, x1, z0, z1] of [[-54, -18, 3, 87], [1, 4.9, 3, 87], [-18, 1, 3, 17], [-18, 1, 85, 87]]) prism(b, rectangle(x0, x1, z0, z1), 16.5, 16.6, "#b7b9b5", { walls: false }); // 丸い大屋根の下は、改札の中まで吹き抜け
   vault(b, -18, 1, 17, 85, 16.6, 3.4, "#e3e8ea", "z");
   for (let i = 0; i < 16; i++) b.box(-26 - (i % 4) * 7, 16.6, 22 + Math.floor(i / 4) * 16, 4.4, 1.6 + (i % 3) * 0.5, 9, ["#b4b8b7", "#9da3a3", "#c6c5bd"][i % 3]);
-  block(-91.9, -54, 3, 85.9, SLAB, 14.5, LINE, "board", [6, 5.4], "#a6a69f", { 0: FRONT, 3: [[3, 86, 14]] });
+  block(-91.9, -54, 3, 85.9, SLAB, 14.5, LINE, "board", [6, 5.4], "#a6a69f", { 0: FRONT, 1: [[-91.9, -83.1, 10.6]], 2: [[76.1, 85.9, 10.6]], 3: [[3, 86, 14]] });
+  // 北口東の階段とエスカレーターを上がった所の、駅ビルの角の広間
+  prism(b, rectangle(-91.9, -90.4, 80.32, 85.9), DECK - 0.5, DECK - 0.004, "#a9a69f"); // エスカレーターの通る所はあけておく
+  prism(b, rectangle(-91.9, -83, 76, 86), 10.45, 10.6, "#eceeed");
+  bar(b, [-83.05, 76], [-83.05, 86.9], 0.2, DECK - 0.4, 10.5, "#eceeed");
+  bar(b, [-91.8, 76.05], [-83, 76.05], 0.2, DECK - 0.4, 10.5, "#eceeed");
+  for (const x of [-89.6, -85.6]) for (const z of [78.5, 82.5]) b.box(x, 10.42, z, 1.8, 0.05, 0.3, "#ffffff", "tube");
   b.box(-79, 14.1, 47, 20, 0.5, 46, "#a08f74");
   for (let z = 26; z < 74; z += 9) b.box(-61, 14.1, z, 6, 2, 6, "#b4b8b7");
 
@@ -414,7 +450,6 @@ export function* kawasaki(b, sign, plate, onRoad) {
   for (let x = -25; x < 3; x += 3.5) b.box(-133.5, 10.4, x + 1.7, 0.1, 0.12, 2.6, "#ffffff", "tube");
   glazing(b, [-134.1, -25], [-134.1, 3], 3.4, 11.2, 2.3, "jade"); // 下は、改札へ入る開口
   for (const y of [3.4, 7.2]) bar(b, [-134.1, -25], [-134.1, 3], 0.14, y, y + 0.14, FRAME);
-  sign(plate("中央東口　Central East Exit", { width: 1024, back: "#24403a", ink: "#ffffff", size: 74 }), 8, 1, -134.25, 4.1, -11, [-1, 0]);
 
   yield;
   // ---- 東口の大屋根。地上は柱だけの広場で、階段は駅ビルの中にある。縁はガラスの深い箱、裏は暗い細い板 ----
@@ -494,7 +529,7 @@ export function* kawasaki(b, sign, plate, onRoad) {
   yield;
   // ---- 北口の通路 ----
   prism(b, north, DECK - 0.4, INNER, "#a9a69f", { side: "#d8dad7", kind: "pavers", sideKind: "plain", size: 2.4 });
-  for (const [x0, x1, z] of [[-83, -18.6, 87], [-8.4, 7, 87], [-83, 7, 97]]) glazing(b, [x0, z], [x1, z], INNER, 10.4, 2.5);
+  for (const [x0, x1, z] of [[-83, -18.6, 87], [4.8, 7, 87], [-83, 7, 97]]) glazing(b, [x0, z], [x1, z], INNER, 10.4, 2.5);
   for (let x = -80; x < 6; x += 5) b.box(x, 10.32, 92, 2.4, 0.06, 0.3, "#ffffff", "tube");
   prism(b, rectangle(-84, 8, 86.4, 97.6), 10.4, 10.8, "#dfe3e2");
   // 階段を上がった所。通路と同じ床と屋根が続く
@@ -520,7 +555,8 @@ export function* kawasaki(b, sign, plate, onRoad) {
     b.face("pane", [p, r, q, p, s, r], [0, 1, 0], null, "#ffffff");
     if (!j) bar(b, [p[0], p[2]], [q[0], q[2]], 0.25, DECK + 3.3, DECK + 3.6, STEEL);
   }
-  flight(b, [27, 60], [27, 84], 4, GROUND, DECK); // 西口北バス乗り場へ
+  flight(b, [27, 60], [27, 82.3], 4, GROUND, DECK); // 西口北バス乗り場へ
+  prism(b, rectangle(25, 29, 82.25, 83), DECK - 0.4, DECK - 0.004, "#b9b6ae", { side: "#d5d8d5" }); // 斜めのデッキの縁との間
 
   yield;
   // ---- バス乗り場などの上屋 ----

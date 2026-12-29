@@ -1,17 +1,17 @@
 // 駅の入口。地上の駅舎の開口と改札、橋上駅舎や高架駅の出入口、駅名の看板。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。形は駅前から見た姿をもとにし、寸法は推定。
 import * as THREE from "three";
-import { STEEL, flight } from "./plaza.js?v=73";
-import { wickets } from "./wickets.js?v=73";
-import { gateWidth } from "./lines.js?v=73";
-import { WIDTH, sellers } from "./sellers.js?v=73";
-import { keikyuFront } from "./keikyu.js?v=73";
-import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=73";
+import { STEEL, flight } from "./plaza.js?v=74";
+import { wickets } from "./wickets.js?v=74";
+import { gateWidth } from "./lines.js?v=74";
+import { WIDTH, sellers } from "./sellers.js?v=74";
+import { keikyuFront } from "./keikyu.js?v=74";
+import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=74";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08, CEIL = GROUND + 3.1;
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', GLASS = "#4c5d67", LIGHT = "#f3f1ea";
 
-const nameSign = (name, wide, high = 160) => panel(Math.round(high * wide), high, (g, w, h) => {
+export const nameSign = (name, wide, high = 160) => panel(Math.round(high * wide), high, (g, w, h) => {
   if (keikyuFront(g, w, h, name)) return;
   g.fillStyle = "#f7f8f5"; g.fillRect(0, 0, w, h);
   g.fillStyle = "#f0c400"; g.fillRect(0, h - 14, w, 14); // 南武線の色の帯

@@ -1,14 +1,14 @@
 // 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田原線（登戸〜新百合ヶ丘）、京浜電鉄（京急川崎〜京急鶴見）。
 // 線路は scripts/build_rides.py・build_odakyu.py・build_keikyu.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
-import { Gates } from "./gates.js?v=73";
-import { keikyuSign, keikyuTrack } from "./keikyu.js?v=73";
-import { E235, JR, KEIKYU, ODAKYU } from "./stock.js?v=73";
-import { Crossings } from "./crossings.js?v=73";
-import { Lines } from "./lines.js?v=73";
-import { Route } from "./route.js?v=73";
-import { Builder, odakyuSign, pave } from "./scenery.js?v=73";
-import { Signals } from "./signals.js?v=73";
-import { Signs } from "./signs.js?v=73";
+import { Gates } from "./gates.js?v=74";
+import { keikyuSign, keikyuTrack } from "./keikyu.js?v=74";
+import { E235, JR, KEIKYU, ODAKYU } from "./stock.js?v=74";
+import { Crossings } from "./crossings.js?v=74";
+import { Lines } from "./lines.js?v=74";
+import { Route } from "./route.js?v=74";
+import { Builder, odakyuSign, pave } from "./scenery.js?v=74";
+import { Signals } from "./signals.js?v=74";
+import { Signs } from "./signs.js?v=74";
 
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], fence = (n) => ["within", "down", n]; // fence は、線路に面していない側の、下り線からの横位置
@@ -101,9 +101,10 @@ const SPECS = {
       ["登戸", 2707.2, { // 屋根と壁は noborito.js の大屋根。向ヶ丘遊園の側は線路どうしが近づくので、ホームが線路にかからない所まで新宿寄りに置く
         open: "right", down: 0, doors: "panel", crowd: 60,
         platforms: [
-          { from: -103, to: 103, left: up(-G), right: side(N2, G, 1), number: ["1", "2"], roofs: [[-100, 100, "wing"]], stairs: [[-34, -20, -1], [34, 20, -1]] },
-          { from: -103, to: 103, left: side(N3, -G, -1), right: down(G), number: ["3", "4"], roofs: [[-100, 100, "wing"]], stairs: [[-34, -20, -1], [34, 20, -1]] },
+          { from: -103, to: 103, left: up(-G), right: side(N2, G, 1), number: ["1", "2"], roofs: [[-100, 100, "wing"]], stairs: [[46.5, 60.5, -1], [27, 11.2, -1]] },
+          { from: -103, to: 103, left: side(N3, -G, -1), right: down(G), number: ["3", "4"], roofs: [[-100, 100, "wing"]], stairs: [[46.5, 60.5, -1], [27, 11.2, -1]] },
         ],
+        inside: true, around: "登戸 小田急", bare: [9, 81], round: true, // 中央口とホームへの階段は noborito-inside.js
       }],
       ["向ヶ丘遊園", 3354.8, {
         open: "left", down: 0, doors: null, crowd: 44,
@@ -171,10 +172,10 @@ const SPECS = {
       ["京急川崎", 2244, {
         open: "left", down: 0, doors: "wall", crowd: 60,
         platforms: [
-          { from: -112, to: 111, left: side(0, -G, 1), right: up(G), number: ["4", "5"], roofs: [[-106, 105, "wing"]], stairs: [[10, -4, -1], [30, 44.45, -1]] },
-          { from: -112, to: 111, left: down(-G), right: side(1, G, -1), number: ["6", "7"], roofs: [[-106, 105, "wing"]], stairs: [[10, -4, -1], [30, 44.45, -1]] },
+          { from: -112, to: 111, left: side(0, -G, 1), right: up(G), number: ["4", "5"], roofs: [[-106, 105, "wing"]], stairs: [[10, 24, -1], [-10, -24.45, -1]] },
+          { from: -112, to: 111, left: down(-G), right: side(1, G, -1), number: ["6", "7"], roofs: [[-106, 105, "wing"]], stairs: [[10, 24, -1], [-10, -24.45, -1]] },
         ],
-        inside: true, around: true, // 改札の中と大師線のホームは keikyu-kawasaki.js
+        inside: true, around: "京急川崎", bare: [-26, 118], // 改札の中と大師線のホームは keikyu-kawasaki.js
       }],
       ["八丁畷", 3653, {
         open: "left", down: 0, doors: null, crowd: 26,

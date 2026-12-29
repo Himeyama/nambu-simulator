@@ -17,6 +17,12 @@ python -I scripts/fetch_city.py 元データ --list  # 大きさだけを見る�
 uv run --no-project --with numpy --with scipy --with pillow --with shapely --with mapbox-vector-tile --with mapbox-earcut python -I scripts/build_city.py 元データ app/data
 ```
 
+沿線から離れた所の道路は `app/streets.js` が、国土地理院の地図から作った `app/data/city/roads.bin` を読んで描く。トンネルは描かない。`build_city.py` の後に走らせ、`app/streets.js` の `roads.bin?v=` を上げる。
+
+```powershell
+uv run --no-project --with numpy --with scipy --with shapely --with mapbox-vector-tile python -I -X utf8 scripts/build_streets.py 元データ app/data
+```
+
 ## 京浜東北線と横須賀線
 
 運転できる路線は `app/rides.js` に書く。線路は、整える前の `lines.json`（`git show 0def588:app/data/lines.json`）から作り、`app/data/lines.json` に `rides` として入れてある。
@@ -102,6 +108,10 @@ uv run --no-project --with numpy --with scipy python -I -X utf8 scripts/build_to
 
 通路の幌・転落防止の幌・連結器・ホース・雨どいは、`app/couplers.js` が、開いたときに各車両の端へ半分ずつ付ける。幅や高さの違いは `app/stock.js` の `joint` に書く。N700S の全周の幌だけは `build_n700s.py` が作る。
 
+## 電車区
+
+武蔵中原と武蔵新城の間の電車区に停める南武線の車両は、`app/trains.js` の `#stable` が並べる。留置線の80%を埋める。
+
 ## 停止位置とオーバーラン
 
 判定は `app/main.js` の `drive`。停止位置を 5 m 以上過ぎて止まると「オーバーラン」とし、停止位置まで自動で下がってからドアを開ける。評価の停止位置は、行き過ぎた距離で決める。`OVERRUN`（150 m）より先へ進むか、止まらずに走り抜けると「通過」。
@@ -183,10 +193,10 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 - 駅名標は、原則として上から吊るす（`app/stations.js` の `plates`）。38 m おきを目安に近くの天井の下へ寄せ、天井がどこにも無い所だけホームに立てる。ほかのファイルで作る床の下に吊るすときは、駅のデータの `floors` に下面の高さを書く。
 - 小田原線の駅名標と番線の数字は `app/numerals.js` と `app/stations.js`。時計・券売機・自販機・ホームドア・スクーターには、会社の標章を入れない。
 - 券売機は `app/sellers.js`、自動販売機は `app/drinks.js`。
-- 改札機は `app/wickets.js`。扉の開け閉めと、歩く人が IC カードを当てる動きは `app/passage.js`、「ピピッ」は `app/sound.js` の `tap`。扉はふだん閉じていて、入れる向きから当てると開く。逆向きでは開かない。各駅は、並べる場所を渡すだけにする。手本は宿河原駅。建物の入口の奥は `app/entrances.js` の `gateRoom` が床・壁・改札機ごと作り、建物の側は `hollow` で開口をあける。奥のエレベーターの前まで歩くと、ホームへ上がる（`app/main.js` の `takeLift`）。
+- 改札機は `app/wickets.js`。扉の開け閉めと、歩く人が IC カードを当てる動きは `app/passage.js`、「ピピッ」は `app/sound.js` の `tap`。扉はふだん閉じていて、入れる向きから当てると開く。逆向きでは開かない。各駅は、並べる場所を渡すだけにする。手本は宿河原駅。機械の色は `steel` で決まり、私鉄（京浜電鉄・小田急）はステンレス色、JR は黒と緑。宿河原駅のように改札からホームまで歩ける駅は、駅のデータに `walk: true` を付けると、外へ移す仕組み（`app/main.js` の `onFoot`）が働かない。建物の入口の奥は `app/entrances.js` の `gateRoom` が床・壁・改札機ごと作り、建物の側は `hollow` で開口をあける。奥のエレベーターの前まで歩くと、ホームへ上がる（`app/main.js` の `takeLift`）。
 - 改札機の形は、[JR東日本の改札機の写真](https://commons.wikimedia.org/wiki/File:JR-East-ticket-gate-machine_01.jpg)（01〜10）から測ってある。IC カードの音は `app/sounds/ic-touch.mp3`。実際の音の録音から測った高さと長さを `scripts/build_touch.py` が MIDI に書き、MP3 にする。
-- エスカレーターは、どの駅でも `app/escalators.js` の `escalator` を使う。寸法は三菱電機のカタログ、形と色は写真による。踏段は動き、乗ると運ばれる。
-- 階段の手すりや坂の側面は、`app/plaza.js` の `slope`（両端の高さを渡す斜めの板）で作る。箱を高さを変えて並べると、階段状に見える。
+- エスカレーターは、どの駅でも `app/escalators.js` の `escalator` を使う。寸法は三菱電機のカタログ、形と色は写真による。踏段は動き、乗ると運ばれる。両端の床の下に受けの板があるので、周りの床はその上に重ねる。材質を写すときは `defines` を `clone()` が引き継がないので、`MOVING` を必ず写す（抜けると、運ばれるのに踏段が止まって見える）。
+- 階段の手すりや坂の側面は、`app/plaza.js` の `slope`（両端の高さを渡す斜めの板）で作る。箱を高さを変えて並べると、階段状に見える。階段の裏は `app/plaza.js` の `underside` で平らにふさぎ、踊り場のある階段は `app/kawasaki.js` の `stepLine` で線を作って渡す。
 - 川崎駅の東口の地下街アゼリアは `app/azalea.js`。降り口の穴の位置と深さは `app/underground.js`（地面にも同じ形の穴をあける）、降り口の上屋は `app/plaza.js`。通りと店の並びは[館内図](https://www.azalea.co.jp/floorguide/)から、見た目は中を歩く動画から決めた。市役所ロードの両端などはシャッターで閉じてある。地下は、駅の中心から 340 m 以内を歩くときだけ描く。
 - 道路標識は `app/roadsigns.js`。絵と板の輪郭は `app/sign-shapes.js` にあり、手元のサーバーで `/scripts/trace_signs.html` を開いて、標準図（Wikimedia Commons）から測り直せる。立てる場所は道路のデータから決めていて、実際の標識の位置ではない。
 
@@ -194,6 +204,7 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 
 中央通路・中央南改札・中央北改札・北改札・アトレ改札・のりかえ専用通路・中央東口の大階段と、3つのホームへの階段18本は `app/kawasaki.js`。外側の建物は `app/plaza.js`、柱型の案内板・改札の上の看板・時計台・ラゾーナへの通路は `app/concourse.js`。部屋の並びは [JR東日本の構内図](https://www.jreast.co.jp/estation/stations/526.html)から、壁・天井・案内板の見た目は駅の中を歩く動画と写真から決めた。高さと細かい寸法は推定。
 
+- 北改札と、北口の通路の内装は `app/kawasaki-north.js`。
 - 階段の位置は `STAIRS`、ホームの中心と高さは `ISLANDS`。同じ位置を、`app/stations-data.js`（南武線）と `app/rides.js`（京浜東北線。向きが逆）の `stairs` にも書く。駅のデータの `inside: true` は、階段を `app/stations.js` が描かず、改札の中まで歩いて行ける印。
 - 中の明るさは、天井の灯りと照り返しを面ごとに焼いた `app/textures/room.webp`。面を絵に並べるのは `app/roomlight.js` で、並べ方は形だけから決まる。形・部品の順番・改札機（`app/wickets.js`）・券売機（`app/sellers.js`）を変えたら、1つでも焼き直し、`app/roomlight.js` の `VERSION` を上げる。焼き直さないと、陰りが別の面に出る。
 - 人のように、絵を持たない物が灯りの下に入る範囲は `app/bake.js` の `inRoom_`。部屋を広げたら、ここも広げる。
@@ -210,8 +221,9 @@ blender -b --factory-startup -P scripts/bake_room.py -- 形のフォルダー ap
 
 ## 京急川崎駅の中
 
-1階の改札と大師線のホーム（3番・1番）、大階段、中2階、本線の2つのホームへの階段とエスカレーターは `app/keikyu-kawasaki.js`。並びと見た目は駅の中を歩く動画から決め、高さと細かい寸法は推定。
+1階のコンコース・大師線のホーム（3番・1番）・大階段、中2階、本線の2つのホームへの階段とエスカレーターは `app/keikyu-kawasaki.js`。並びは[駅の構内図](https://trainstation.jp/keikyu-line/station-map-kk20)と写真、見た目は駅の中を歩く動画から決め、高さと細かい寸法は推定。
 
+- 改札は2か所。中央口は JR 川崎駅に近い南西の端の1階で、手前の高架下の広場へ、JR の側と川崎ダイスの側の両方から入れる。西口は北東寄りの中2階。z は南西が正。
 - ホームへの階段の位置は、`app/rides.js` の京急川崎の `stairs` にも書く。駅の中には、高架の柱（`app/rails.js`）と、大師線の粗いホーム（`app/main.js`）を置かない。
 - 灯りの下に置く材質は、川崎駅の `Lit` に対して `Kk` が付く。明るさは `app/textures/room2.webp` に焼き、灯りの下に入る範囲は `app/bake.js` の `inRoom2_`。形・改札機・券売機・`app/kawasaki.js` の店やロッカーを変えたら焼き直し、`app/roomlight.js` の `VERSION` を上げる。
 
@@ -221,6 +233,19 @@ blender -b --factory-startup -P scripts/bake_room.py -- 形のフォルダー ap
 ```
 
 - 形を変えたら、`5,4 5,5` の区画の陰影も焼き直す。
+
+## 登戸駅の中
+
+南武線の改札階とホームへの階段・エスカレーター（`noboritoGates`）、広場のデッキ（`noboritoDeck`）、小田急の中央口とホームへの階段・エスカレーター（`noboritoOdakyu`）は `app/noborito-inside.js`。駅舎の外側、生田緑地口と多摩川口の階段は `app/noborito.js`。多摩川口からデッキを通って小田急の改札まで歩いて乗り換えられる。
+
+- 小田急の並びは[公式の構内図](https://www.odakyu.jp/station/noborito/homeview/)から。中央口の改札は2か所で、改札の外の広間を L 字に囲む。券売機は小田原の側の壁。階段は小田原の側へ、エスカレーターは新宿の側へ上がる。北口改札と、広間から1階の店へ下りる階段は作っていない。
+- ホームへの階段の位置は、`app/stations-data.js`（南武線）と `app/rides.js`（小田原線）の `stairs` にも書く。大屋根の柱（`app/noborito.js`）と高架の柱（`app/main.js`）は、階段の所を避ける。
+- 灯りの下の材質は、南武線の側が `Nb`、小田急の側が `Od`。明るさは `room3.webp` と `room4.webp` に焼き、範囲は `app/bake.js` の `inRoom3_`・`inRoom4_`。形を変えたら焼き直し、`app/roomlight.js` の `VERSION` を上げる。街の陰影は `-18,-15` の区画。
+
+```powershell
+python -X utf8 scripts/export_room.py 形のフォルダー noborito  # 小田急の側は odakyu
+blender -b --factory-startup -P scripts/bake_room.py -- 形のフォルダー app/textures noborito
+```
 
 ## 車内
 

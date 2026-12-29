@@ -1,9 +1,9 @@
-// 川崎駅と京急川崎駅の中の面を、駅ごとに1枚の絵に並べる。絵 textures/room.webp と room2.webp には、scripts/bake_room.py が焼いた明るさが入る。
+// 川崎駅・京急川崎駅・登戸駅の中の面を、駅ごとに1枚の絵に並べる。絵 textures/room.webp・room2.webp・room3.webp・room4.webp には、scripts/bake_room.py が焼いた明るさが入る。
 // 並べ方は形だけから決まり、焼くときと描くときで同じになる。形を変えたら焼き直す。
 import * as THREE from "three";
 
-export const ATLASES = [[4096, 4096], [2048, 2048]]; // 絵の大きさ。順に、川崎駅と京急川崎駅
-const FILES = ["room", "room2"], VERSION = 4; // textures/room*.webp を変えたら上げる
+export const ATLASES = [[4096, 4096], [4096, 2048], [4096, 2048], [2048, 2048]]; // 絵の大きさ。順に、川崎駅、京急川崎駅、登戸駅の南武線の側と小田急の側
+const FILES = ["room", "room2", "room3", "room4"], VERSION = 5; // textures/room*.webp を変えたら上げる
 const FINE = 6, DEEP = 4, COARSE = 2; // 1 m あたりの画素。DEEP は地下街、COARSE は、床下の裏の面
 const NONE = 204; // 焼いた絵が届くまでの値。明るさ 1
 
@@ -12,22 +12,22 @@ export const moved = { value: 0 }; // エスカレーターの踏段 (escalators
 /** 焼いた明るさの絵。値 204 が明るさ 1 で、天井の灯りだけのときと同じ。 */
 const blank = new THREE.DataTexture(new Uint8Array([NONE, NONE, NONE, 255]), 1, 1);
 blank.needsUpdate = true;
-export const shade = { value: blank }, shade2 = { value: blank };
-const asked = [false, false];
+export const shades = FILES.map(() => ({ value: blank }));
+const asked = FILES.map(() => false);
 function load(room) {
   if (asked[room]) return;
   asked[room] = true;
   const name = FILES[room], ATLAS = ATLASES[room];
   new THREE.TextureLoader().load(new URL(`textures/${name}.webp?v=${VERSION}`, import.meta.url).href, (map) => {
     Object.assign(map, { flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    if (map.image.width === ATLAS[0] && map.image.height === ATLAS[1]) [shade, shade2][room].value = map;
+    if (map.image.width === ATLAS[0] && map.image.height === ATLAS[1]) shades[room].value = map;
     else console.error(`${name}.webp: 大きさが違う`);
   }, undefined, () => { asked[room] = false; console.error(`${name}.webp を読めませんでした`); });
 }
 
 THREE.ShaderChunk.uv_pars_vertex += "\n#ifdef CHARTED\nattribute vec2 chart; varying vec2 vChart;\n#endif";
 THREE.ShaderChunk.uv_vertex += "\n#ifdef CHARTED\nvChart = chart;\n#endif";
-THREE.ShaderChunk.uv_pars_fragment += "\n#ifdef CHARTED\nvarying vec2 vChart; uniform sampler2D roomShade, roomShade2;\n#ifdef ROOM2\n#define ROOM_SHADE roomShade2\n#else\n#define ROOM_SHADE roomShade\n#endif\n#endif";
+THREE.ShaderChunk.uv_pars_fragment += "\n#ifdef CHARTED\nvarying vec2 vChart; uniform sampler2D roomShade0, roomShade1, roomShade2, roomShade3;\n#if ROOM == 0\n#define ROOM_SHADE roomShade0\n#elif ROOM == 1\n#define ROOM_SHADE roomShade1\n#elif ROOM == 2\n#define ROOM_SHADE roomShade2\n#else\n#define ROOM_SHADE roomShade3\n#endif\n#endif";
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 

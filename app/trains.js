@@ -1,7 +1,8 @@
 // 南武線のほかの列車。すれ違う向きは時刻表どおりに走り、自分と同じ向きは、前を1本走る。
 import * as THREE from "three";
-import { doorways } from "./gates.js?v=73";
-import { Journey } from "./motion.js?v=73";
+import { parts } from "./e233.js?v=74";
+import { doorways } from "./gates.js?v=74";
+import { Journey } from "./motion.js?v=74";
 
 const HALF = 60;
 const SHOWN = 950;
@@ -132,6 +133,7 @@ export class Traffic {
       this.world.add(f.root);
     }
     this.#wait(model, original);
+    this.#stable(model, original);
   }
   /** 待機線に、回送列車を1本停めておく。動かないので、踏切や信号には関わらない。 */
   #wait(model, original) {
@@ -145,6 +147,40 @@ export class Traffic {
     if (original) f.show(destination(original, "回送"));
     this.world.add(f.root);
     this.waiting = { root: f.root, s: center };
+  }
+
+  /** 武蔵中原と武蔵新城の間の電車区の、留置線の8割に6両編成を停めておく。動かないので、同じ形をまとめて描く。 */
+  #stable(model, original) {
+    const { route, lines } = this, yard = lines.sidings.filter((e) => e.low && e.low[0] > 9e4), slots = [];
+    const alone = (e, s) => { const d = lines.extraAt(e, s); return d !== null && yard.every((o) => { const v = o === e ? null : lines.extraAt(o, s); return v === null || Math.abs(v - d) > 3.3; }); }; // 隣の線と合わさる所には停めない
+    const ends = yard.filter((e) => e.s[0] < Math.min(...yard.map((o) => o.s[0])) + 60).sort((a, b) => b.d[0] - a.d[0]); // 車止めのある端から並べる
+    for (const e of ends) { const center = e.s[0] + HALF + 9; if (Array.from({ length: 25 }, (_, i) => center - HALF + i * 5).every((s) => alone(e, s))) slots.push({ e, center }); }
+    const empty = Math.max(0, slots.length - Math.round(ends.length * 0.8)), filled = slots.filter((_, i) => !Array.from({ length: empty }, (_, k) => Math.floor(((k + 0.5) * slots.length) / empty)).includes(i));
+    if (!filled.length) return;
+    model.updateMatrixWorld(true);
+    const home = model.matrixWorld.clone().invert(), off = {}, board = original && destination(original, "回送"), group = new THREE.Group();
+    model.traverse((o) => { if (o.isMesh) off[o.material.name] = o.material; });
+    const look = (m) => (m.name === "headlight" ? off.headlight_off ?? m : m.name === "taillight_on" ? off.taillight ?? m : m.name === "display" ? board ?? m : m);
+    const dim = new Map(), shut = (m) => { if (!m.transparent) return m; if (!dim.has(m)) dim.set(m, Object.assign(m.clone(), { opacity: 0.9 })); return dim.get(m); }; // 車内は描かない
+    const matrix = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), point = (e, s, out) => { const p = route.at(s), a = route.angle(s), d = lines.extraAt(e, s); return out.set(p.x + Math.cos(a) * d, p.h - p.deck + lines.deckAt(e, s, p.deck), p.z - Math.sin(a) * d); };
+    for (let i = 0; i < 6; i++) {
+      const shapes = parts(model.getObjectByName(`Car${i + 1}`)).map(([m, g]) => [shut(look(m)), g.applyMatrix4(home), false]);
+      for (const [material, geometry, cast] of [...shapes, [hidden, shadowBox, true]]) {
+        const mesh = new THREE.InstancedMesh(geometry, material, filled.length);
+        filled.forEach(({ e, center }, n) => {
+          const s = center + 50 - i * 20;
+          point(e, s + 7, front); point(e, s - 7, rear);
+          const middle = front.clone().add(rear).multiplyScalar(0.5);
+          front.sub(rear);
+          mesh.setMatrixAt(n, matrix.compose(middle, turn.setFromEuler(tilt.set(-Math.asin(front.y / front.length()), Math.atan2(front.x, front.z), 0)), one));
+        });
+        mesh.castShadow = cast; mesh.receiveShadow = !cast;
+        mesh.computeBoundingSphere();
+        group.add(mesh);
+      }
+    }
+    this.world.add(group);
+    this.depot = { root: group, s: filled[0].center, count: filled.length, of: slots.length, materials: [...dim.values()] };
   }
 
   /** 自分は way の向きに、stations（進む順の停車駅）へ停まりながら走る。前の列車を、駅 index を LEAD 秒前に出たことにして走らせる。 */
@@ -162,6 +198,7 @@ export class Traffic {
     this.list = [];
     this.openings.clear();
     if (this.waiting) this.waiting.root.visible = Math.abs(this.waiting.s - seen) < SHOWN;
+    if (this.depot) this.depot.root.visible = Math.abs(this.depot.s - seen) < SHOWN * 1.4;
     for (const journey of this.tables[-way]) {
       if (clock < journey.begin || clock > journey.end) continue;
       const now = journey.at(clock);

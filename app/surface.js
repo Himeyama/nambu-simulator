@@ -1,7 +1,7 @@
 // 材質の質感。のっぺりした面に、汚れ・むら・窓ごとの違い・谷間の暗さを足す。
 import * as THREE from "three";
-import { CARVE, CAVES, holes, RECESS } from "./facades.js?v=73";
-import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=73";
+import { CARVE, CAVES, holes, RECESS } from "./facades.js?v=74";
+import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=74";
 
 /** 午後の、西南西からの日差しの向き（x = 東、z = 南）。街の陰影も、この向きで焼いてある。 */
 export const SUN_AT = [-0.74, 0.56, 0.44].map((v) => v / Math.hypot(-0.74, 0.56, 0.44));
@@ -23,15 +23,15 @@ export const SOIL = `
   float stains(vec2 place) { return noise(place * 0.11) * 0.5 + noise(place * 0.6) * 0.3 + noise(place * 0.023) * 0.2; }
   vec3 asphalt(vec2 place, float depth) { return vec3(0.062, 0.062, 0.064) * (0.56 + 0.5 * stains(place) + 0.4 * grains(place, depth)); }
   vec4 tone(float kind) {
-    if (kind < 0.38) return vec4(0.128, 0.125, 0.120, 0.5);  // 古びた舗装
-    if (kind < 0.66) return vec4(0.225, 0.215, 0.195, 0.3);  // コンクリート
-    if (kind < 0.86) return vec4(0.200, 0.182, 0.152, 1.1);  // 砂利
-    if (kind < 1.5) return vec4(0.150, 0.130, 0.104, 0.7);   // 土
+    if (kind < 0.38) return vec4(0.100, 0.103, 0.106, 0.5);  // 古びた舗装
+    if (kind < 0.66) return vec4(0.192, 0.194, 0.192, 0.3);  // コンクリート
+    if (kind < 0.86) return vec4(0.150, 0.149, 0.145, 1.1);  // 砂利
+    if (kind < 1.5) return vec4(0.088, 0.073, 0.056, 0.7);   // 湿った黒い土
     return vec4(0.215, 0.150, 0.118, 0.3);                   // レンガ敷き
   }
   vec3 yard(vec4 look, vec2 place, float depth) { return look.rgb * (1.0 + 0.7 * (stains(place) - 0.5) + look.a * (grains(place, depth) - 0.5)); }
   vec3 meadow(vec2 place) {
-    return mix(vec3(0.062, 0.088, 0.026), vec3(0.17, 0.165, 0.068), noise(place * 0.045) * 0.6 + noise(fold(place) * 3.1) * 0.4);
+    return mix(vec3(0.040, 0.072, 0.020), vec3(0.098, 0.122, 0.042), noise(place * 0.045) * 0.6 + noise(fold(place) * 3.1) * 0.4);
   }`;
 /** 地面の写真。SOIL の色に、舗装・砂利・土・草の粒と凹凸を重ねる。傾きは tilt_ に残す。 */
 export const TERRAIN = `${SOIL}${PHOTO}
@@ -111,8 +111,11 @@ export function detail(material, name, { head = "", vertex = "", tail = "", pars
 
 /** 地面に重ねて描く面を、見た目の位置を変えずに、奥行きだけ手前へずらす。地面の三角形との、わずかな高さの違いで欠けないようにする。 */
 export const OVERLAY = `
+#ifndef DECK // 橋の床は、地面に重ねないので、手前へ寄せない
   float before_ = mvPosition.z * 0.96;
-  gl_Position.z = (projectionMatrix[2][2] * before_ + projectionMatrix[3][2]) / 0.96;`;
+  gl_Position.z = (projectionMatrix[2][2] * before_ + projectionMatrix[3][2]) / 0.96;
+#endif
+`;
 
 /** 壁の面に沿った座標と、窓に映る街。 */
 export const RUNS = `

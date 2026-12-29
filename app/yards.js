@@ -1,8 +1,8 @@
 // 建物の敷地。建物の周りの地面をコンクリート・砂利・土などに塗り分け、線路に近い家には塀や生け垣を付ける。
 // 近くの区画だけを作り、離れたら片づける。塀は、道路・線路・ホーム・川・ほかの建物にかかる所には立てない。
 import * as THREE from "three";
-import { PHOTO, SKIN } from "./photos.js?v=73";
-import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=73";
+import { PHOTO, SKIN } from "./photos.js?v=74";
+import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=74";
 
 const GROUND = -0.6;
 const CHUNK = 50; // buildings.json の1区画の長さ (m)
@@ -66,7 +66,7 @@ export class Yards {
         float joint = smoothstep(lot.w > 1.5 ? 0.44 : 0.485, 0.5, max(slab.x, slab.y)) * (lot.w > 1.5 || (lot.w > 0.34 && lot.w < 0.62) ? 1.0 : 0.0);
         bed *= 1.0 - 0.35 * joint * near_;
         bed = mix(bed, vec3(0.27, 0.265, 0.25), smoothstep(0.2, 0.14, lot.z) * smoothstep(160.0, 60.0, depth));
-        diffuseColor.rgb = mix(bed, yard(vec4(0.17, 0.158, 0.138, 0.0), local.xz, depth), smoothstep(450.0, 800.0, depth));`,
+        diffuseColor.rgb = mix(bed, yard(vec4(0.146, 0.149, 0.149, 0.0), local.xz, depth), smoothstep(450.0, 800.0, depth));`,
       bump: ROUGH,
       shade: BOUNCE,
       uniforms: PHOTOS,

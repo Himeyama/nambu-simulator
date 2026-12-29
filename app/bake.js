@@ -2,8 +2,8 @@
 // 壁の際・建物のすき間・屋上・高架の下の細かい陰影は scripts/bake_near.py で作り、近くだけに重ねる（NearShade）。
 // 街は、空の見える割合・照り返し・日なたを、2 m 間隔の点と高さごとの値で持ち、面のある場所と向きに合わせて読む。
 import * as THREE from "three";
-import { couple } from "./couplers.js?v=73";
-import { moved, shade, shade2 } from "./roomlight.js?v=73";
+import { couple } from "./couplers.js?v=74";
+import { moved, shades } from "./roomlight.js?v=74";
 
 const TILE = 512, PIXELS = 256, SLOTS = 8; // 1区画の大きさ (m) と画素、縦横に持っておく区画の数
 const WINDOW = TILE * SLOTS, SIZE = PIXELS * SLOTS;
@@ -14,28 +14,57 @@ const FAR = -1000; // 焼いていない区画の床の高さ。どこも高い�
 const FINE = { size: 1024, slots: 4, near: 500, far: 740 }; // 細かい陰影の1区画の画素、縦横に持つ区画の数、薄れ始める距離と消える距離 (m)
 const SUNLIGHT = "vec3(1.0, 0.93, 0.83) * 5.2"; // light.js の太陽の色と強さ
 
-const NEAR_VERSION = 6; // near/ を変えたら上げる
-const uniforms = { roomShade: shade, roomShade2: shade2, moved, townView: { value: new THREE.Matrix4() }, townCenter: { value: new THREE.Vector2() }, townRoom: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, townRoomFloor: { value: 0 }, townRoom2: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, townRoomFloor2: { value: 0 } }; // townRoom = 川崎駅の中心と、線路の向きの sin・cos。2 は京急川崎駅
+const NEAR_VERSION = 7; // near/ を変えたら上げる
+const uniforms = { ...Object.fromEntries(shades.map((v, i) => [`roomShade${i}`, v])), moved, townView: { value: new THREE.Matrix4() }, townCenter: { value: new THREE.Vector2() }, townRoom: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, townRoomFloor: { value: 0 }, townRoom2: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, townRoomFloor2: { value: 0 }, townRoom3: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, townRoomFloor3: { value: 0 }, townRoom4: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, townRoomFloor4: { value: 0 } }; // townRoom = 川崎駅の中心と、線路の向きの sin・cos。2 は京急川崎駅、3 と 4 は登戸駅の南武線と小田原線
 
 THREE.ShaderChunk.aomap_pars_fragment += `
   #ifdef USE_CSM
     uniform sampler2D townSky, townGlow, townBase, townNear;
     uniform mat4 townView;
     uniform vec2 townCenter;
-    uniform vec4 townRoom, townRoom2;
-    uniform float townRoomFloor, townRoomFloor2;
+    uniform vec4 townRoom, townRoom2, townRoom3, townRoom4;
+    uniform float townRoomFloor, townRoomFloor2, townRoomFloor3, townRoomFloor4;
+    /** 登戸駅の、南武線の改札階と広場のデッキ (noborito-inside.js) か。under は、駅舎の下のホームの明るさ。 */
+    bool inRoom3_(vec3 at, out float under) {
+      under = 0.0;
+      vec2 d = at.xz - townRoom3.xy;
+      if (dot(d, d) > 9000.0) return false;
+      vec2 p = vec2(d.x * townRoom3.w - d.y * townRoom3.z, d.x * townRoom3.z + d.y * townRoom3.w);
+      p.x += 0.0002 * p.y * p.y;
+      p.y /= 1.0 + 0.0004 * p.x;
+      float y = at.y - townRoomFloor3;
+      if (y > -1.0 && y < 5.9 && p.x > -11.8 && p.x < 10.0) under = smoothstep(-58.0, -50.0, p.y) * smoothstep(26.0, 18.0, p.y);
+      if (y > 11.05) return false;
+      if (p.x > -17.5) return y > 6.3 && p.y > -32.9 && (p.x < 16.9 ? p.y < 17.9 : p.x < 21.4 && y < 9.42 && p.y < -14.0);
+      if (y > 9.62 || p.x < -62.9 || p.y > min(-17.1, p.x + 12.9)) return false;
+      return p.y > (p.x > -25.0 ? -33.0 : p.x > -42.0 ? -33.0 + (p.x + 25.0) * 0.882 : -61.0) && y > (p.y < -50.0 ? 4.9 : 6.3);
+    }
+    /** 登戸駅の、小田急の中央口か。 */
+    bool inRoom4_(vec3 at) {
+      vec2 d = at.xz - townRoom4.xy;
+      if (dot(d, d) > 9000.0) return false;
+      vec2 p = vec2(d.x * townRoom4.w - d.y * townRoom4.z, d.x * townRoom4.z + d.y * townRoom4.w);
+      p.x += 0.00128 * p.y * p.y;
+      p.y /= 1.0 + 0.00256 * p.x;
+      float y = at.y - townRoomFloor4;
+      if (y < 4.9 || y > 8.75 || p.x < -27.0) return false;
+      if (p.x < -0.5) return p.y > 27.0 && p.y < 77.6;
+      return p.y > 56.9 && p.y < 77.6 && p.x < 1.41 + (p.y - 57.0) * 0.172;
+    }
     /** 京急川崎駅の中 (keikyu-kawasaki.js) か。 */
-    bool inRoom2_(vec3 at) {
+    bool inRoom2_(vec3 at, out float under) { // under は、高架の下の大師線のホームの明るさ
+      under = 0.0;
       vec2 d = at.xz - townRoom2.xy;
-      if (dot(d, d) > 3600.0) return false;
+      if (dot(d, d) > 15000.0) return false;
       vec2 p = vec2(d.x * townRoom2.w - d.y * townRoom2.z, d.x * townRoom2.z + d.y * townRoom2.w);
       float y = at.y - townRoomFloor2;
       if (y < -0.5 || y > 7.9) return false;
-      bool flight = (p.y > -3.8 && p.y < 10.2 || p.y > 29.9 && p.y < 44.2) && (abs(p.x - 5.8) < 1.7 || abs(p.x + 9.35) < 1.8);
+      if (p.y > 70.0) p.x -= 0.16 + 0.00066 * (p.y - 70.0) * (p.y - 70.0); // 線路の緩い曲がり
+      if (y > 0.9 && y < 5.0 && p.x > 8.86) under = smoothstep(22.0, 27.0, p.y) * smoothstep(84.0, 80.0, p.y) * smoothstep(31.0, 28.0, p.x);
+      bool flight = (p.y > 9.8 && p.y < 23.8 || p.y > -24.2 && p.y < -9.9) && (abs(p.x - 5.8) < 1.7 || abs(p.x + 9.35) < 1.8);
       if (y > 4.8) return flight;
-      if (p.y < 5.2) return p.x > -17.3 && p.x < 14.3 && p.y > -29.9;
-      if (p.x > 8.9) return p.x < 14.0 && p.y < 24.9;
-      return p.x > -16.7 && p.y < 30.1 || flight;
+      if (p.y > 14.8) return p.x > (p.y > 87.9 ? -18.7 : -17.3) && p.x < (p.y > 87.9 ? 9.36 : 8.845) && p.y < 115.9; // 1階と、中央口の前
+      return p.x > (p.y > -6.9 && p.y < -1.9 ? -17.35 : -16.7) && p.x < 8.8 && p.y > -10.1 || flight; // -6.9〜-1.9 は西口の階段
     }
     /** 天井の灯りが照らす、川崎駅の部屋 (kawasaki.js) の中か。線路の緩い曲がりは、二次の式で戻す。 */
     bool inRoom_(vec3 at) {
@@ -102,7 +131,9 @@ THREE.ShaderChunk.aomap_fragment += `
     #ifdef LAMPLIT
       bool lamp_ = true;
     #else
-      bool lamp_ = inRoom_(spot_) || inRoom2_(spot_);
+      float under2_ = 0.0, under3_ = 0.0;
+      bool lamp_ = inRoom_(spot_) || inRoom2_(spot_, under2_) || inRoom3_(spot_, under3_) || inRoom4_(spot_);
+      reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, material.diffuseColor * vec3(1.0, 0.985, 0.95) * 0.52 * max(under2_, under3_) * mix(0.7, 1.0, abs(face_.y)));
     #endif
     if (lamp_) { // 天井の灯りが照らす駅の中 (kawasaki.js)。向きごとに一様な明るさとし、天窓から入る日は残す
       reflectedLight.indirectDiffuse = material.diffuseColor * vec3(1.0, 0.985, 0.95) * (face_.y > 0.0 ? mix(0.8, 0.95, face_.y) : mix(0.8, 0.7, -face_.y)) * mix(0.93, 1.05, abs(face_.x));
@@ -129,7 +160,7 @@ class NearShade {
     uniforms.townNear = { value: map };
     fetch(new URL(`near/tiles.json?v=${NEAR_VERSION}`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(`near/tiles.json: ${r.status}`); return r.json(); })
       .then((names) => { this.tiles = new Set(names); }).catch((error) => { console.error(error); }); // 読めなければ、細かい陰影なしで描く
-    this.worker = new Worker(new URL("near-worker.js?v=73", import.meta.url));
+    this.worker = new Worker(new URL("near-worker.js?v=74", import.meta.url));
     this.worker.onmessage = ({ data: { id: [name, slot], made, error } }) => {
       this.busy = false;
       if (error) console.error(error);
@@ -193,7 +224,7 @@ export class TownLight {
     this.maps = [make(THREE.RGBAFormat, THREE.UnsignedByteType, bright()), make(THREE.RGBAFormat, THREE.UnsignedByteType, glow), make(THREE.RGFormat, THREE.HalfFloatType, floors(SIZE * SIZE))];
     this.uniforms = Object.assign(uniforms, { townSky: { value: this.maps[0] }, townGlow: { value: this.maps[1] }, townBase: { value: this.maps[2] } });
     this.near = new NearShade(renderer);
-    this.list = fetch(new URL("light/tiles.json?v=10", import.meta.url)).then((r) => { if (!r.ok) throw new Error(`tiles.json: ${r.status}`); return r.json(); })
+    this.list = fetch(new URL("light/tiles.json?v=11", import.meta.url)).then((r) => { if (!r.ok) throw new Error(`tiles.json: ${r.status}`); return r.json(); })
       .then((names) => { this.tiles = new Set(names); }).catch((error) => { console.error(error); }); // 読めなければ、焼いた明るさなしで描く
     const count = PIXELS * PIXELS;
     this.blank = [new Uint8Array(count * 4).fill(255), new Uint8Array(count * 4).map((_, i) => (i % 4 < 2 ? 0 : 255)), floors(count)];
@@ -211,7 +242,7 @@ export class TownLight {
   }
 
   async #load(a, c, slot) {
-    const name = `${a}_${c}`, data = await pixels(new URL(`light/${name}.webp?v=10`, import.meta.url));
+    const name = `${a}_${c}`, data = await pixels(new URL(`light/${name}.webp?v=11`, import.meta.url));
     if (this.slots[slot]?.name !== name) return; // 読んでいる間に、遠くへ移った
     const sky = new Uint8Array(PIXELS * PIXELS * 4), glow = new Uint8Array(PIXELS * PIXELS * 4), base = new Uint16Array(PIXELS * PIXELS * 2), step = TILE / PIXELS, WIDE = PIXELS * 3;
     for (let k = 0, n = 0; k < PIXELS; k++) for (let i = 0; i < PIXELS; i++, n++) {
@@ -260,6 +291,9 @@ export class TownLight {
   room({ x, z, g }, angle) { uniforms.townRoom.value.set(x, z, Math.sin(angle), Math.cos(angle)); uniforms.townRoomFloor.value = g; }
   /** 京急川崎駅の中心と、線路の向き。 */
   room2({ x, z, g }, angle) { uniforms.townRoom2.value.set(x, z, Math.sin(angle), Math.cos(angle)); uniforms.townRoomFloor2.value = g; }
+  /** 登戸駅の、南武線の側と小田原線の側。 */
+  room3({ x, z, g }, angle) { uniforms.townRoom3.value.set(x, z, Math.sin(angle), Math.cos(angle)); uniforms.townRoomFloor3.value = g; }
+  room4({ x, z, g }, angle) { uniforms.townRoom4.value.set(x, z, Math.sin(angle), Math.cos(angle)); uniforms.townRoomFloor4.value = g; }
 
   /** 毎フレーム呼ぶ。at は街の描く中心。 */
   update(at, world, camera) {

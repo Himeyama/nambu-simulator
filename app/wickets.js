@@ -2,12 +2,12 @@
 // 長さ 1.6・幅 0.175・本体の高さ 0.87・上の枠の高さ 1.0・台座 0.05 は、メーカーが公表している寸法（日本信号 GX-7）。通路の幅は 0.55、車いすなどが通る広い通路は 0.9。
 // 形・色・表示・扉は、JR東日本の改札機の写真（Wikimedia Commons の JR-East-ticket-gate-machine 01〜10）から、公表寸法を基準に測った値。会社の標章は入れない。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=73";
+import { MATERIALS } from "./scenery.js?v=74";
 
 const LENGTH = 1.6, WIDTH = 0.175, SHELL = 0.13, LANE = 0.55, BROAD = 0.9, TALL = 1; // SHELL は本体の幅。残りが、上へ回り込む枠
 export const LEAVES = new Set(), LEAF = 87; // できたばかりの扉の形と、扉1枚の頂点の数。動かすのは passage.js
-const STEEL = "#a3a6a7", BASE = "#2b2e31", DOOR = "#0c7a39";
-const LOOKS = { black: { shell: "#1e2023", hoop: ["brushed", "#cfd2d3"] }, green: { shell: "#57a044", hoop: ["enamel", "#468f34"] } }; // きっぷも入る黒い機械と、IC 専用の緑の機械
+const STEEL = "#a3a6a7", BASE = "#2b2e31", DOOR = "#0c7a39", GUARD = "#8d9396"; // DOOR は JR の緑の扉、GUARD は私鉄の灰色の扉
+const LOOKS = { black: { shell: "#1e2023", hoop: ["brushed", "#cfd2d3"] }, green: { shell: "#57a044", hoop: ["enamel", "#468f34"] }, steel: { shell: "#c3c7c9", kind: "brushed", hoop: ["brushed", "#dcdfe0"] } }; // きっぷも入る黒い機械と、IC 専用の緑の機械（どちらも JR）、私鉄のステンレス色の機械
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif';
 
 // ---------- 絵 ----------
@@ -17,7 +17,7 @@ const PLACES = {
   enter: [1170, 0, 330, 330], refuse: [1510, 0, 330, 330], only: [1170, 340, 330, 330], caution: [1510, 340, 330, 300], tape: [1850, 0, 96, 890],
   title: [0, 410, 380, 110], fare: [0, 530, 380, 200], pane: [390, 410, 380, 150], grille: [390, 570, 380, 60],
 };
-const PLATE = [1170, 690], SOLID = { ink: [1960, 10, 60, 60], yellow: [1960, 90, 60, 60], white: [1960, 170, 60, 60], door: [1960, 250, 60, 60] }; // PLATE は番号の札の並び。上の段が左、下の段が右を指す
+const PLATE = [1170, 690], SOLID = { ink: [1960, 10, 60, 60], yellow: [1960, 90, 60, 60], white: [1960, 170, 60, 60], door: [1960, 250, 60, 60], guard: [1960, 330, 60, 60] }; // PLATE は番号の札の並び。上の段が左、下の段が右を指す
 function draw(g, lit) {
   const fill = (color, ...r) => { g.fillStyle = color; g.fillRect(...r); };
   const text = (value, x, y, size, color, width) => { Object.assign(g, { fillStyle: color, font: `bold ${size}px ${GOTHIC}`, textAlign: "center", textBaseline: "middle" }); g.fillText(value, x, y, width); };
@@ -98,7 +98,7 @@ function draw(g, lit) {
     fill("#1e2023", x, y, 100, 80); g.fillStyle = "#c9cdcf"; g.beginPath(); p.forEach(([u, v], i) => g[i ? "lineTo" : "moveTo"](x + (flip ? 100 - u : u), y + v)); g.fill();
     text(String(n + 1), x + (flip ? 40 : 60), y + 44, 62, "#1b1c1e");
   }
-  for (const [name, tint] of [["ink", "#0c0d0e"], ["yellow", "#f2dd1f"], ["white", "#ffffff"], ["door", DOOR]]) fill(tint, ...SOLID[name]);
+  for (const [name, tint] of [["ink", "#0c0d0e"], ["yellow", "#f2dd1f"], ["white", "#ffffff"], ["door", DOOR], ["guard", GUARD]]) fill(tint, ...SOLID[name]);
 }
 const sheet = (lit) => {
   const canvas = document.createElement("canvas");
@@ -147,9 +147,9 @@ const LINES = { reader: new Outline(READER), plain: new Outline(PLAIN), hoop: ne
 /**
  * 改札機の列。通る向きは along（"x" か "z"）で、from が入る側の端、dir がその奥の向き（＋1 か −1）。
  * across は並びの範囲、guide は広い通路の中心を合わせたい位置（点字ブロックの線）。lanes は通路の数の上限。余った幅は柵でふさぐ。
- * cards は、IC 専用の緑の機械を混ぜるか。
+ * cards は、IC 専用の緑の機械を混ぜるか。steel は、私鉄のステンレス色の機械にするか（省くと b.steel に従う）。
  */
-export function wickets(b, { along, from, dir, across: [w0, w1], y, guide = (w0 + w1) / 2, lanes = 6, cards = false }) {
+export function wickets(b, { along, from, dir, across: [w0, w1], y, guide = (w0 + w1) / 2, lanes = 6, cards = false, steel = b.steel ?? false }) {
   const total = (n) => WIDTH * 2 * n + BROAD + (n - 1) * LANE;
   let n = 1;
   while (n < lanes && total(n + 1) <= w1 - w0) n++;
@@ -182,7 +182,7 @@ export function wickets(b, { along, from, dir, across: [w0, w1], y, guide = (w0 
 
   /** 閉じた扉。hinge は軸の [奥行き, 横]、reach は横へ伸びる長さ、end は手前の端の向き。初めの三角形は、軸・通路の手前の端・奥の端の位置を passage.js へ伝え、色の赤と緑が、手前と奥のそれぞれから入れるかを表す。 */
   const leaf = ([l, side], reach, end, middle, near, far) => {
-    const [x, t] = SOLID.door, plain = Array(4).fill([(x + 30) / ATLAS[0], 1 - (t + 30) / ATLAS[1]]), edge = end > 0 ? 0 : LENGTH;
+    const [x, t] = SOLID[steel ? "guard" : "door"], plain = Array(4).fill([(x + 30) / ATLAS[0], 1 - (t + 30) / ATLAS[1]]), edge = end > 0 ? 0 : LENGTH;
     b.face("flap", [spot(l, 0, side), spot(edge, 0, middle), spot(LENGTH - edge, 0, middle)], [0, 1, 0], plain.slice(1), new THREE.Color().setRGB(near ? 1 : 0, far ? 1 : 0, 0));
     // 詰め物の入った、縁の丸い板
     const w = [side, side + reach], h = [0.4, 0.68], half = 0.017, IN = 0.014, mid = [(w[0] + w[1]) / 2, (h[0] + h[1]) / 2];
@@ -196,7 +196,7 @@ export function wickets(b, { along, from, dir, across: [w0, w1], y, guide = (w0 
 
   // 通路ごとの、入れる向き。広い通路は両方、ほかは入口と出口が交互。扉は、通り抜ける先の端だけにある1組が閉じる
   const ways = Array.from({ length: n }, (_, k) => (k === wide ? 0 : (k + (k > wide ? 1 : 0)) % 2 ? -1 : 1)), width = (k) => (k === wide ? BROAD : LANE);
-  const looks = ways.map((v, k) => (cards && v && k % 4 > 1 ? "green" : "black"));
+  const looks = ways.map((v, k) => (steel ? "steel" : cards && v && k % 4 > 1 ? "green" : "black"));
   let w = start;
   for (let k = 0; k <= n; k++) {
     for (const [lane, side, o] of [[k - 1, w, 1], [k, w + WIDTH * ((k > 0) + (k < n)), -1]]) { // side は通路に面した面、o は機械の奥へ向かう向き
@@ -204,7 +204,7 @@ export function wickets(b, { along, from, dir, across: [w0, w1], y, guide = (w0 
       const alone = k === 0 || k === n, look = LOOKS[looks[lane]], s = -o, rim = side + o * SHELL, back = side + o * WIDTH, mine = turn ? s * -dir : s * dir; // mine は、当てる所のある端（＋1 が入る側）
       const near = mine > 0 ? whole(READER, PLAIN) : whole(PLAIN, READER);
       box(0.13, LENGTH - 0.13, 0, 0.09, side + o * 0.012, back - o * 0.012, BASE);
-      band(near, side, rim, "enamel", look.shell);
+      band(near, side, rim, look.kind ?? "enamel", look.shell);
       plate(near, side, s, "brushed", STEEL);
       const hoop = whole(HOOP, HOOP), inside = whole(INNER, INNER);
       band(hoop, rim, back, ...look.hoop);
@@ -226,9 +226,9 @@ export function wickets(b, { along, from, dir, across: [w0, w1], y, guide = (w0 
         if (shuts) leaf([q(hinge - 0.017), side + s * 0.02], s * (long - 0.024), end, side + s * (width(lane) / 2), ways[lane] === 0 || ways[lane] === end, ways[lane] === 0 || ways[lane] === -end);
         else { // しまったままの扉。面とほぼそろう
           const [a, c] = span(hinge - 0.017 - long + 0.02, hinge - 0.004), deep = side + s * 0.008;
-          put("wicket", [[a + 0.01, 0.41, deep], [c - 0.01, 0.41, deep], [c - 0.01, 0.67, deep], [a + 0.01, 0.67, deep]], [0, 0, s], "#ffffff", region(SOLID.door));
-          for (const [l0, l1, nl] of [[a, a + 0.01, -1], [c, c - 0.01, 1]]) put("wicket", [[l0, 0.4, skin], [l1, 0.41, deep], [l1, 0.67, deep], [l0, 0.68, skin]], [nl * 0.6, 0, s * 0.8], "#ffffff", region(SOLID.door));
-          for (const [h0, h1, nh] of [[0.4, 0.41, -1], [0.68, 0.67, 1]]) put("wicket", [[a, h0, skin], [c, h0, skin], [c - 0.01, h1, deep], [a + 0.01, h1, deep]], [0, nh * 0.6, s * 0.8], "#ffffff", region(SOLID.door));
+          put("wicket", [[a + 0.01, 0.41, deep], [c - 0.01, 0.41, deep], [c - 0.01, 0.67, deep], [a + 0.01, 0.67, deep]], [0, 0, s], "#ffffff", region(SOLID[steel ? "guard" : "door"]));
+          for (const [l0, l1, nl] of [[a, a + 0.01, -1], [c, c - 0.01, 1]]) put("wicket", [[l0, 0.4, skin], [l1, 0.41, deep], [l1, 0.67, deep], [l0, 0.68, skin]], [nl * 0.6, 0, s * 0.8], "#ffffff", region(SOLID[steel ? "guard" : "door"]));
+          for (const [h0, h1, nh] of [[0.4, 0.41, -1], [0.68, 0.67, 1]]) put("wicket", [[a, h0, skin], [c, h0, skin], [c - 0.01, h1, deep], [a + 0.01, h1, deep]], [0, nh * 0.6, s * 0.8], "#ffffff", region(SOLID[steel ? "guard" : "door"]));
         }
 
         // 端の面。輪郭に沿って絵を貼る。u は本体の幅の中の 0〜1 で、端に向かって立つ人から見て左から
@@ -241,7 +241,7 @@ export function wickets(b, { along, from, dir, across: [w0, w1], y, guide = (w0 
         for (const seam of [0.385, 0.665]) { patch("ink", seam, seam + 0.0025, 0, 1); patch("ink", seam, seam + 0.0025, 0, 1, { line: LINES.hoop, at: (u) => rim + (back - rim) * u, tint: "#777777" }); }
         const number = (flip, u0, u1) => patch(null, 0.17, 0.205, u0, u1, { cell: [PLATE[0] + (lane % 6) * 110, PLATE[1] + (flip ? 90 : 0), 100, 80] });
         if (end !== mine) { number(true, 0.36, 0.7); patch("pane", 0.9, 0.98, 0.06, 0.94); continue; }
-        const open = ways[lane] === 0 || ways[lane] === end, ticket = looks[lane] === "black";
+        const open = ways[lane] === 0 || ways[lane] === end, ticket = looks[lane] !== "green";
         number(false, 0.32, 0.66);
         patch("caution", 0.255, 0.35, 0.14, 0.86);
         patch(open ? (ticket ? "enter" : "only") : "refuse", 0.47, 0.585, 0.06, 0.94);

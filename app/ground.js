@@ -1,11 +1,11 @@
 // 地面。標高の格子どおりに起伏をつけ、街は区画ごとに舗装・コンクリート・砂利・土、草地と斜面は緑にし、OpenStreetMap の道路の位置に白線・歩道・横断歩道を描く。
 // 道路などは地面に沿わせ、奥行きを書かずに renderOrder の順で塗り重ねる。
 // 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
-import { pit, PIT } from "./underground.js?v=73";
+import { pit, PIT } from "./underground.js?v=74";
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=73";
-import { SKIN } from "./photos.js?v=73";
-import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=73";
+import { SIGHT } from "./light.js?v=74";
+import { SKIN } from "./photos.js?v=74";
+import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=74";
 
 const GROUND = -0.6;
 const flat = { depthWrite: false, roughness: 0.93 };
@@ -86,6 +86,8 @@ const PAINT = {
     float worn = smoothstep(0.25, 0.8, dot(shot_(place, ${SKIN.asphalt}.0), vec3(0.3)) * 0.55 + 0.55 * noise(place * 0.9) + 0.2 * noise(place * 5.0) - 0.05);
     diffuseColor.rgb = mix(tarmac(place, vViewPosition.z), vec3(0.60, 0.595, 0.57) * (0.84 + 0.16 * noise(place * 7.0)), bar * mix(0.16, 0.95, worn));`,
 };
+/** 道や歩道を塗る材質。両面を描く。 */
+export const surface = (name) => Object.assign(paint(name), { side: THREE.DoubleSide });
 const paint = (name) => detail(new THREE.MeshStandardMaterial(name === "road" || name === "zebra" ? { ...flat, roughness: 0.78 } : flat), `ground-${name}`, name === "base" ? {
   head: "attribute float aGreen, aBusy; varying float green, busy;", vertex: "green = aGreen; busy = aBusy;", pars: `varying float green, busy;${LINE}${PIT}`, paint: `if (pit_(local.xz)) discard;${PAINT.base}`, bump: ROUGH, shade: BOUNCE, uniforms: { ...PHOTOS, ...pit },
 } : {
@@ -101,22 +103,23 @@ const paint = (name) => detail(new THREE.MeshStandardMaterial(name === "road" ||
 
 const BLOCK = 1200; // 道路をまとめて描く区画の大きさ (m)。見えない区画は描かずに済む
 /** 帯状の面を集めて、区画ごとに1つのメッシュにする。 */
-class Ribbons {
+export class Ribbons {
   blocks = new Map();
-  constructor(terrain) { this.terrain = terrain; }
+  constructor(terrain, size = BLOCK) { Object.assign(this, { terrain, size }); }
 
-  add(corners, width, road, trim = [0, 0]) {
-    const points = [corners[0]]; // 地形に沿うように、格子と同じ間隔に区切る
+  /** heights は、橋のように地面から離れる道の、点ごとの標高。 */
+  add(corners, width, road, trim = [0, 0], heights = null) {
+    const points = [[...corners[0], heights?.[0]]]; // 地形に沿うように、格子と同じ間隔に区切る
     for (let i = 1; i < corners.length; i++) {
       const [p, q] = [corners[i - 1], corners[i]], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / this.terrain.cell));
-      for (let k = 1; k <= n; k++) points.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
+      for (let k = 1; k <= n; k++) points.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n, heights && heights[i - 1] + ((heights[i] - heights[i - 1]) * k) / n]);
     }
-    const key = `${Math.floor(points[0][0] / BLOCK)},${Math.floor(points[0][1] / BLOCK)}`;
+    const key = `${Math.floor(points[0][0] / this.size)},${Math.floor(points[0][1] / this.size)}`;
     if (!this.blocks.has(key)) this.blocks.set(key, { position: [], normal: [], along: [], road: [], ends: [], index: [] });
     const block = this.blocks.get(key), base = block.position.length / 3, last = points.length - 1;
     const distance = [0];
     for (let i = 1; i <= last; i++) distance.push(distance[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
-    points.forEach(([x, z], i) => {
+    points.forEach(([x, z, y], i) => {
       const a = points[Math.max(0, i - 1)], b = points[i], c = points[Math.min(last, i + 1)];
       const d1 = i ? Math.atan2(b[0] - a[0], b[1] - a[1]) : Math.atan2(c[0] - b[0], c[1] - b[1]);
       const d2 = i < last ? Math.atan2(c[0] - b[0], c[1] - b[1]) : d1;
@@ -124,8 +127,8 @@ class Ribbons {
       const reach = width / 2 / Math.max(0.5, Math.cos(bend)), angle = d1 + bend;
       for (const side of [1, -1]) {
         const px = x + Math.cos(angle) * reach * side, pz = z - Math.sin(angle) * reach * side;
-        block.position.push(px, GROUND + this.terrain.at(px, pz), pz);
-        block.normal.push(...this.terrain.normal(px, pz));
+        block.position.push(px, heights ? y : GROUND + this.terrain.at(px, pz), pz);
+        block.normal.push(...(heights ? [0, 1, 0] : this.terrain.normal(px, pz)));
         block.along.push((width / 2) * side, distance[i]);
         block.road.push(...road);
         block.ends.push(distance[last], ...trim);
@@ -137,9 +140,7 @@ class Ribbons {
     });
   }
 
-  build(name, order) {
-    const material = paint(name);
-    material.side = THREE.DoubleSide;
+  build(name, order, material) {
     return [...this.blocks.values()].map((block) => {
       const geometry = new THREE.BufferGeometry();
       for (const [key, list, size] of [["position", block.position, 3], ["normal", block.normal, 3], ["aAlong", block.along, 2], ["aRoad", block.road, 4], ["aEnds", block.ends, 3]]) geometry.setAttribute(key, new THREE.Float32BufferAttribute(list, size));
@@ -172,7 +173,7 @@ export class Ground {
       const width = w / 10, points = [];
       let x = 0, z = 0;
       for (let i = 0; i < steps.length; i += 2) points.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);
-      this.#index(points, width / 2 + (kind === 2 ? 2.4 : 0));
+      this.pave(points, width / 2 + (kind === 2 ? 2.4 : 0));
       if (kind === 0) {
         walks.add(points, width, [0, 0, 0, 0]);
         continue;
@@ -218,8 +219,9 @@ export class Ground {
       }
       return new THREE.BufferAttribute(new Uint16Array(list), 1);
     });
+    this.looks = { walk: surface("walk"), road: surface("road"), zebra: surface("zebra") };
     const layers = [];
-    for (const [ribbons, look, height] of [[walks, "walk", -0.6], [lanes, "road", -0.5], [marks, "zebra", -0.4]]) { layers.push(...ribbons.build(look, height)); yield; }
+    for (const [ribbons, look, height] of [[walks, "walk", -0.6], [lanes, "road", -0.5], [marks, "zebra", -0.4]]) { layers.push(...ribbons.build(look, height, this.looks[look])); yield; }
     const river = water.build((x, z) => this.hasRoad(x, z) || clear.hit(x, z, terrain.at(x, z) + GROUND, terrain.at(x, z) + 2, 3.4), terrain);
     world.add(...layers, ...river);
     this.materials = [this.base, ...new Set([...layers, ...river].map((mesh) => mesh.material))];
@@ -329,7 +331,7 @@ export class Ground {
   }
 
   /** 道の区間を、onRoad で探せるように登録する。half は、歩道を含む幅の半分。 */
-  #index(points, half) {
+  pave(points, half) {
     for (let i = 1; i < points.length; i++) {
       const [p, q] = [points[i - 1], points[i]], far = half + MARGIN, from = [0, 1].map((k) => Math.floor((Math.min(p[k], q[k]) - far) / WAY)), to = [0, 1].map((k) => Math.floor((Math.max(p[k], q[k]) + far) / WAY));
       for (let a = from[0]; a <= to[0]; a++) for (let c = from[1]; c <= to[1]; c++) {

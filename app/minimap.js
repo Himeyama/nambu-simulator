@@ -46,6 +46,7 @@ export class Minimap {
     // 沿線の外側の街。読み終わっている区画だけを描く
     g.fillStyle = INK.house;
     let waiting = false;
+    if (!this.data.streets.roads.length) waiting = true;
     for (const { a, c, name, x: cx, z: cz } of this.data.city.names ?? []) {
       const { tile } = this.data.city.head;
       if ((a + 1) * tile < box[0] || a * tile > box[2] || (c + 1) * tile < box[1] || c * tile > box[3]) continue;
@@ -61,7 +62,7 @@ export class Minimap {
       }
     }
     for (const { points } of near(this.houses)) { g.beginPath(); trace(points); g.fill(); }
-    const roads = near(this.roads);
+    const roads = [...near(this.roads), ...near(this.data.streets.roads)];
     stroke(roads, INK.edge, (s) => Math.max(1.6, s.width) + 1.8);
     stroke(roads, INK.road, (s) => Math.max(1.6, s.width));
     stroke(near(this.high), INK.high, (s) => s.width);
