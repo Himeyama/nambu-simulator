@@ -2,11 +2,12 @@
 // 部屋と階段の並びは JR 東日本の構内図、壁・天井・案内の見た目は駅の中を歩く動画と写真から。高さと細かい寸法は推定。
 // 座標は plaza.js と同じで、x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離（＋が東京寄り）。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=70";
-import { wickets } from "./wickets.js?v=70";
-import { escalator } from "./escalators.js?v=70";
-import { sellers } from "./sellers.js?v=70";
-import { mat, panel, write } from "./shukugawara.js?v=70";
+import { Builder, MATERIALS } from "./scenery.js?v=71";
+import { wickets } from "./wickets.js?v=71";
+import { escalator } from "./escalators.js?v=71";
+import { sellers } from "./sellers.js?v=71";
+import { mat, panel, write } from "./shukugawara.js?v=71";
+import { clockTower, fingerpost, gateBand, stationBand, westHall } from "./concourse.js?v=71";
 
 const GROUND = -0.6;
 export const FLOOR = 6.42, SLAB = 5.5; // 改札階の床と、その下の面
@@ -18,7 +19,7 @@ MATERIALS.glow = new THREE.MeshBasicMaterial({ vertexColors: true }); // 光る�
 
 MATERIALS.smooth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }); // 中の壁・天井・柱。コンクリートの肌を付けない
 /** 灯りの下に置く材質。元の材質を写し、外の陰の代わりに天井の灯りで照らす（bake.js の LAMPLIT）。 */
-const LAMPLIT = ["smooth", "plain", "pavers", "ribs", "wicket", "seller", "brushed", "enamel", "guideZ", "guideX", "tactile", "comb", "notice", "flap", "tread"];
+const LAMPLIT = ["smooth", "plain", "pavers", "ribs", "wicket", "seller", "brushed", "enamel", "guideZ", "guideX", "tactile", "comb", "notice", "flap", "tread", "marble", "lattice", "chrome"];
 export const CHARTED = LAMPLIT.filter((kind) => kind !== "flap" && kind !== "tread").map((kind) => `${kind}Lit`); // 明るさを焼いた絵 (roomlight.js) を持つ材質
 /** main.js が、材質に影を渡す前に呼ぶ。 */
 export function lampMaterials() {
@@ -31,7 +32,7 @@ export function lampMaterials() {
   }
 }
 /** 同じ所へ積むが、灯りの下の材質を使う Builder。 */
-const lamplit = (b) => Object.assign(Object.create(b), { part: (kind) => { const own = kind === "plain" ? "smooth" : kind; return b.part(MATERIALS[`${own}Lit`] ? `${own}Lit` : kind); } });
+export const lamplit = (b) => Object.assign(Object.create(b), { part: (kind) => { const own = kind === "plain" ? "smooth" : kind; return b.part(MATERIALS[`${own}Lit`] ? `${own}Lit` : kind); } });
 
 // ---------- 階段の並び ----------
 /** ホームごとの、中心の横位置 [距離, 横位置]、床の高さ [距離, 高さ]、階段の幅の半分、線路の側で見せる案内。値は、線路とホームのデータから測った。 */
@@ -317,9 +318,9 @@ export function* interior(town, hang, onRoad) {
   yield;
 
   // ---- 中央通路。両側から丸く立ち上がる天井の真ん中に、天窓が続く ----
-  const [WEST, FAR] = [49, -91.8], arch = [[-23, 10.2], [-22.2, 11.2], [-20.4, 12.1], [-18, 12.7], [-15, 12.92]], CREAM = "#e2dfd6";
-  for (let x = FAR; x < WEST - 0.1; x += (WEST - FAR) / 14) {
-    const e = x + (WEST - FAR) / 14;
+  const [WEST, FAR] = [4.8, -91.8], arch = [[-23, 10.2], [-22.2, 11.2], [-20.4, 12.1], [-18, 12.7], [-15, 12.92]], CREAM = "#e2dfd6";
+  for (let x = FAR; x < WEST - 0.1; x += (WEST - FAR) / 10) {
+    const e = x + (WEST - FAR) / 10;
     for (const flip of [false, true]) for (let i = 1; i < arch.length; i++) {
       const [p, q] = [arch[i - 1], arch[i]].map(([z, y]) => [flip ? -22 - z : z, y]), l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = [0, -Math.abs(q[0] - p[0]) / l, (flip ? -1 : 1) * ((q[1] - p[1]) / l)];
       const f = [[x, p[1], p[0]], [e, p[1], p[0]], [e, q[1], q[0]], [x, q[1], q[0]]];
@@ -331,7 +332,11 @@ export function* interior(town, hang, onRoad) {
     for (const k of [1, 2, 3]) b.box(x + ((e - x) * k) / 4, 12.82, -11, 0.07, 0.12, 8, "#c9cccb");
     for (const z of [-20, -2]) b.box((x + e) / 2, 12.12, z, 0.32, 0.05, 0.32, "#ffffff", "tube");
   }
-  guideX(b, -10.6, -96, 50);
+  westHall(b, hang, WEST, FLOOR);
+  guideX(b, -10.6, -96, 5);
+  guideZ(b, 5.15, -17.65, -4.35);
+  for (const z of [-17.8, -4.2]) guideX(b, z, 5, 49.5);
+  for (let x = 5.6; x < 48; x += 6) mat(b, x, Math.min(x + 6, 48), -11.5, -10.5, FLOOR + 0.01, "pavers", 2.4, "#a88c74"); // 真ん中の茶色の帯
   guideZ(b, -10.4, -23.4, -10.8);
   guideZ(b, -13.8, -10.4, 2.4);
   yield;
@@ -355,36 +360,19 @@ export function* interior(town, hang, onRoad) {
   hang(board([[null, "きっぷうりば", "Tickets"]], 6, 0.6, "#1f8a4c", "#ffffff"), 6, 0.6, -2.2, 8.7, 0.98, [0, -1]);
   block(b, -23.9, -18.4, FLOOR, 9.1, 2, 3, "#dfe0dd");
   yield;
-  // 時計台。ステンレスの二本の柱が上で弧になり、丸い時計を抱える
-  const [cx, cz] = [12, -11], pole = "#d2d7d9";
-  for (const u of [-0.75, 0.75]) b.tube([cx, FLOOR, cz + u], [cx, FLOOR + 4.1, cz + u], 0.09, pole, 12);
-  for (let i = 0; i < 10; i++) { const [p, q] = [i, i + 1].map((k) => { const a = (k / 10) * Math.PI; return [cx, FLOOR + 4.1 + Math.sin(a) * 0.75, cz - Math.cos(a) * 0.75]; }); b.tube(p, q, 0.09, pole, 10); }
-  for (const h of [0.5, 1.1, 2.4]) b.box(cx, FLOOR + h, cz, 0.06, 0.06, 1.5, pole);
-  b.tube([cx - 0.1, FLOOR + 3.9, cz], [cx + 0.1, FLOOR + 3.9, cz], 0.6, "#8b6a3c", 28);
-  const face = panel(256, 256, (g) => {
-    g.fillStyle = "#f6f3ea"; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill();
-    g.strokeStyle = "#22262a";
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.lineWidth = i % 3 ? 5 : 10; g.beginPath(); g.moveTo(128 + Math.sin(a) * 96, 128 - Math.cos(a) * 96); g.lineTo(128 + Math.sin(a) * 114, 128 - Math.cos(a) * 114); g.stroke(); }
-    for (const [a, l, w] of [[-1.05, 62, 11], [1.05, 92, 7]]) { g.lineWidth = w; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.sin(a) * l, 128 - Math.cos(a) * l); g.stroke(); } // 10時10分
-  }, { transparent: true, alphaTest: 0.5 });
-  for (const out of [-1, 1]) hang(face, 1.06, 1.06, cx + out * 0.112, FLOOR + 3.9, cz, [out, 0]);
-  for (const [x, z, yaw] of [[13.4, -10.2, 2], [13.8, -12, 1.2], [10.6, -12.2, -1], [10.4, -9.8, -2]]) stand(x, z, yaw);
+  clockTower(b, hang, 12, -11, FLOOR);
+  for (const [x, z, yaw] of [[14.2, -9.7, 2], [14.4, -12.4, 1.2], [9.7, -12.6, -1], [9.8, -9.4, -2]]) stand(x, z, yaw);
   // 西寄りの、窓の下のロッカーと低い壁
   for (const [z, out, e] of [[-22.95, 1, 54.6], [0.95, -1, 49.4]]) {
     block(b, 7, out > 0 ? 22.8 : 40.8, FLOOR, FLOOR + 1.12, Math.min(z, z + out * 0.1), Math.max(z, z + out * 0.1), "#d8d5cc");
     if (out > 0) block(b, 31.2, 46.8, FLOOR, FLOOR + 1.12, z, z + 0.1, "#d8d5cc");
-    lockers(b, 9, 22, z + out * 0.1, out, "#2f8f4c");
-    if (out < 0) lockers(b, 25, 38, z + out * 0.1, out, "#d9dcd8");
+    for (const [a, c, tint] of [[8, 14.2, "#2f8f4c"], [15.5, 21.8, "#2f8f4c"], ...(out < 0 ? [[23.2, 29.4, "#d9dcd8"], [30.8, 37, "#d9dcd8"]] : [])]) lockers(b, a, c, z + out * 0.1, out, tint); // 斜めの柱の間に置く
     for (const [a, c] of [[4.8, 7]]) block(b, a, c, SLAB, 13, Math.min(z, z - out * 0.2), Math.max(z, z - out * 0.2), "#dedbd2"); // 駅舎との継ぎ目
   }
-  // 吊り下げの案内。紺の地に白
-  const navy = (parts, wide, x, z, out, y = 8.3) => {
-    b.box(x, y, z, 0.12, 0.62, wide + 0.06, "#121b38");
-    for (const u of [-1, 1]) b.box(x, y + 0.62, z + u * wide * 0.42, 0.05, 12 - y, 0.05, "#c9cdcf");
-    for (const side of [1, -1]) hang(board(side > 0 ? parts : out, wide, 0.56, "#1b2750", "#ffffff"), wide, 0.56, x + side * 0.066, y + 0.31, z, [side, 0]);
-  };
-  navy([["left", "中央南改札", "Central Gate (South)"], ["up", "中央東口・京浜電鉄線", "Central East Exit"], ["right", "中央北改札", "Central Gate (North)"]], 9.6, 17, -11, [["left", "中央北改札", "Central Gate (North)"], ["up", "中央西口", "Central West Exit"], ["right", "中央南改札", "Central Gate (South)"]]);
-  navy([["up", "中央東口", "Central East Exit"], ["up", "京浜電鉄線・バスのりば", "Keihin Dentetsu Line / Buses", 1.3]], 8, -44, -11, [["up", "JR線　改札", "JR Lines Ticket Gates"], ["up", "中央西口", "Central West Exit"]]);
+  // 柱から行き先の向きへ板が伸びる案内
+  fingerpost(b, hang, 3, -12.6, FLOOR, ["east", "west", "south", "north"]);
+  fingerpost(b, hang, 38, -13, FLOOR, ["east", "west"]);
+  fingerpost(b, hang, -44, -12.6, FLOOR, ["east", "west"]);
   // 東の端の大きな画面
   block(b, -92.6, -92.2, 9.6, 12.9, -22.9, 0.9, "#dedbd2");
   b.box(-92.1, 9.75, -11, 0.2, 2.9, 5.4, "#101316");
@@ -396,11 +384,17 @@ export function* interior(town, hang, onRoad) {
   yield;
 
   /** 改札。x の範囲に改札機を並べ、上に光る案内の帯を付ける。z は通路の側の面、out は通路の側の向き。 */
-  const turnstiles = (xs, z, out, parts, inner, top) => {
+  const turnstiles = (xs, z, out, name, words, inner, top, lit = false, wall = z) => { // wall は、看板を付ける壁の面
     const m = (xs[0] + xs[1]) / 2, wide = xs[1] - xs[0];
     wickets(b, { along: "z", from: z - out * 0.5, dir: -out, across: xs, y: FLOOR + 0.006, guide: m, lanes: 18, cards: true });
     block(b, xs[0] - 0.4, xs[1] + 0.4, FLOOR + 2.58, top, Math.min(z, z - out * 0.5), Math.max(z, z - out * 0.5), "#d3d1ca");
-    hang(board(parts, wide, 0.66), wide, 0.66, m, FLOOR + 2.95, z + out * 0.03, [0, out]);
+    // 通路の側は、緑の帯の看板。その上に、白く光る駅名の板が張り出す
+    b.box(m, FLOOR + 2.6, wall + out * 0.1, wide + 0.8, 0.54, 0.4, "#14743a");
+    hang(gateBand(wide + 0.8, 0.54, name, words), wide + 0.8, 0.54, m, FLOOR + 2.87, wall + out * 0.31, [0, out]);
+    if (lit) {
+      b.box(m, FLOOR + 3.24, wall + out * 0.18, wide + 1.6, 0.8, 0.6, "#cfd4d1");
+      hang(stationBand(wide + 1.5, 0.72), wide + 1.5, 0.72, m, FLOOR + 3.64, wall + out * 0.49, [0, out]);
+    }
     hang(board(inner, wide, 0.66), wide, 0.66, m, FLOOR + 2.95, z - out * 0.53, [0, -out]);
     for (const x of xs) b.box(x + (x === xs[0] ? -0.2 : 0.2), FLOOR, z - out * 0.25, 0.4, 2.6, 0.5, "#8d9092");
     mat(b, m - 0.45, m + 0.45, z - out * 0.45 - 0.15, z - out * 0.45 + 0.15, FLOOR + 0.016, "tactile", 0.3);
@@ -414,11 +408,11 @@ export function* interior(town, hang, onRoad) {
     block(b, x0, x1, FLOOR + 2.57, 9.3, Math.min(z, z - out * 2.4), Math.max(z, z - out * 2.4), DARK);
     hang(board([[null, "ご案内", "Information"]], x1 - x0 - 0.3, 0.4, "#2a2d31", "#ffffff"), x1 - x0 - 0.3, 0.4, (x0 + x1) / 2, FLOOR + 2.82, z + out * 0.02, [0, out]);
   };
-  turnstiles(GATES.south, -23.1, 1, [["up", "中央南改札", "Central Gate (South)", 1.3], [null, "JR線", "JR Lines", 0.7]], [["left", "中央西口", "Central West Exit"], [null, "中央南改札", "Central Gate (South)", 1.1], ["right", "中央東口", "Central East Exit"]], 10.2);
+  turnstiles(GATES.south, -23.1, 1, "中央南改札", ["Central Gate (South)", "中央南检票口", "중앙 남쪽 개찰구"], [["left", "中央西口", "Central West Exit"], [null, "中央南改札", "Central Gate (South)", 1.1], ["right", "中央東口", "Central East Exit"]], 10.2, true);
   office(-2.9, 1.2, -23.3, 1);
   block(b, 1.2, 4.8, FLOOR, 9.3, -23.5, -23.2, "#dfe0dd");
-  turnstiles(GATES.central, 2.6, -1, [["up", "中央北改札", "Central Gate (North)", 1.3], [null, "JR線", "JR Lines", 0.7]], [["left", "中央東口", "Central East Exit"], ["up", "中央北改札", "Central Gate (North)", 1.2], ["right", "中央西口", "Central West Exit"]], 10.2);
-  turnstiles(GATES.north, 87, 1, [["up", "北改札", "North Gate"], [null, "JR線", "JR Lines", 0.7]], [["left", "北口西", "North Exit (West)"], ["up", "北改札", "North Gate"], ["right", "北口東", "North Exit (East)"]], CEIL);
+  turnstiles(GATES.central, 2.6, -1, "中央北改札", ["Central Gate (North)", "中央北检票口", "중앙 북쪽 개찰구"], [["left", "中央東口", "Central East Exit"], ["up", "中央北改札", "Central Gate (North)", 1.2], ["right", "中央西口", "Central West Exit"]], 10.2, true, 1.02);
+  turnstiles(GATES.north, 87, 1, "北改札", ["North Gate", "北检票口", "북쪽 개찰구"], [["left", "北口西", "North Exit (West)"], ["up", "北改札", "North Gate"], ["right", "北口東", "North Exit (East)"]], CEIL);
   yield;
 
   // ---- 南の改札内。天井の低い広間 ----
@@ -534,7 +528,7 @@ export function* interior(town, hang, onRoad) {
   overhead(-13.4, 80, 8.6, ways, [["up", "北改札", "North Gate"], ["up", "北口", "North Exit", 0.8]], 11.2);
   guideZ(b, -13.8, 4.4, 84.6);
   for (const [x, z, yaw] of [[-12, 7, 0.1], [-15.6, 11, 3], [-11, 18, 0.2], [-14.8, 28, 3.1], [-1.4, 27, 1.5], [-12.4, 34, -0.2], [-15.8, 47, -1.6], [-24, 47.6, -1.4], [-29, 36.4, 0.1], [-29.6, 58, 3], [-43.6, 23, -1.6], [-43.4, 41, -1.5], [-11.4, 62, 0.1], [-14.9, 70, 3.1], [-10.6, 77, 0], [-1, 62, 1.5], [-22.6, 40.4, -1.5], [-36, 48.4, 1.5], [-15, 82, 0.1]]) stand(x, z, yaw);
-  for (let i = 0; i < 34; i++) { const x = -84 + ((i * 37) % 128), z = -20 + ((i * 53) % 19); if (Math.hypot(x - 12, z + 11) > 2) stand(x, z, i % 2 ? Math.PI / 2 : -Math.PI / 2); }
+  for (let i = 0; i < 34; i++) { const x = -84 + ((i * 37) % 128), z = -20 + ((i * 53) % 19); if (Math.hypot(x - 12, z + 11) > 2.4) stand(x, z, i % 2 ? Math.PI / 2 : -Math.PI / 2); }
   yield;
 
   // ---- 南の端の、のりかえ専用通路 ----

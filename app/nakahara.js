@@ -1,9 +1,9 @@
 // 武蔵中原駅の周り。北口のデッキ、屋根付きの通路、高架下の店、駐輪場、南口の広場と、富士通の庭。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と OSM から、高さは推定。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=70";
-import { STEEL, bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=70";
-import { welfareName } from "./marks.js?v=70";
+import { MATERIALS } from "./scenery.js?v=71";
+import { STEEL, bar, flight, gap, glazing, inside, lerp, prism, rectangle, slope, upright } from "./plaza.js?v=71";
+import { welfareName } from "./marks.js?v=71";
 
 const GROUND = -0.6, DECK = 4.7, PINK = "#b98e86", ROOF = "#aeb4b1", PILLAR = "#c3c7c4";
 MATERIALS.water = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.2 });
@@ -28,14 +28,14 @@ export function* nakahara(b, sign, plate, onRoad, edges) {
   const post = (x, z, y0, y1, w = 0.6) => { if (y0 > 0 || !onRoad(x, z)) b.box(x, y0, z, w, y1 - y0, w, PILLAR); };
 
   // ---- 北口のデッキ ----
-  const plaza = rectangle(5, 12, -76, -26), bridge = rectangle(12, 30.5, -34, -26), walk = rectangle(6, 10.2, -155, -76), works = rectangle(10.2, 36, -153.4, -149.8), slope = rectangle(10.2, 13.6, -153.4, -149.8);
+  const plaza = rectangle(5, 12, -76, -26), bridge = rectangle(12, 30.5, -34, -26), walk = rectangle(6, 10.2, -155, -76), works = rectangle(10.2, 36, -153.4, -149.8);
   for (const [points, tint] of [[plaza, PINK], [bridge, PINK], [walk, "#b7b4ab"], [works, "#b7b4ab"]]) prism(b, points, DECK - 0.6, DECK, tint, { side: "#d3d6d3" });
   const rail = (p, q, y = DECK, y2 = y) => {
     const n = Math.max(1, Math.round(gap(p, q) / 3)), l = gap(p, q), side = [(q[1] - p[1]) / l, -(q[0] - p[0]) / l];
     for (let i = 0; i < n; i++) {
-      const a = lerp(p, q, i / n), c = lerp(p, q, (i + 1) / n), h = y + ((y2 - y) * (i + 0.5)) / n;
-      upright(b, a, c, h, h + 1.05, side, "#ffffff", "pane");
-      bar(b, a, c, 0.09, h + 1.05, h + 1.14, STEEL);
+      const a = lerp(p, q, i / n), c = lerp(p, q, (i + 1) / n), h = y + ((y2 - y) * i) / n, e = y + ((y2 - y) * (i + 1)) / n;
+      slope(b, a, c, 0.02, [h, h + 1.05], [e, e + 1.05], "#ffffff", "pane");
+      slope(b, a, c, 0.09, [h + 1.05, h + 1.14], [e + 1.05, e + 1.14], STEEL);
       b.box(a[0], h, a[1], 0.07, 1.1, 0.07, STEEL);
     }
   };
@@ -61,11 +61,9 @@ export function* nakahara(b, sign, plate, onRoad, edges) {
   // ---- 階段と、赤い舗装のスロープ ----
   const covered = (p, q, w) => { // 屋根が斜めに付いた階段。p が下
     flight(b, p, q, w, GROUND, DECK);
-    for (let i = 0; i < 6; i++) {
-      const a = lerp(p, q, i / 6), c = lerp(p, q, (i + 1) / 6), y = GROUND + ((DECK - GROUND) * (i + 0.8)) / 6 + 2.7, l = gap(p, q), u = ((q[1] - p[1]) / l) * (w / 2), v = (-(q[0] - p[0]) / l) * (w / 2);
-      bar(b, a, c, w + 0.7, y, y + 0.14, ROOF);
-      for (const s of [-1, 1]) b.box(a[0] + u * s, y - 2.9, a[1] + v * s, 0.12, 2.95, 0.12, STEEL);
-    }
+    const l = gap(p, q), u = ((q[1] - p[1]) / l) * (w / 2 + 0.08), v = (-(q[0] - p[0]) / l) * (w / 2 + 0.08), high = (t) => GROUND + (DECK - GROUND) * t + 2.75;
+    slope(b, p, q, w + 0.7, [high(0), high(0) + 0.14], [high(1), high(1) + 0.14], ROOF);
+    for (let i = 0; i <= 6; i++) for (const s of [-1, 1]) { const c = lerp(p, q, i / 6); b.box(c[0] + u * s, high(i / 6) - 2.75, c[1] + v * s, 0.12, 2.8, 0.12, STEEL); }
   };
   covered([7.6, -179], [8.1, -155], 3);
   prism(b, rectangle(34, 38, -154, -149.8), DECK - 0.6, DECK, "#b7b4ab", { side: "#d3d6d3" });
@@ -75,9 +73,9 @@ export function* nakahara(b, sign, plate, onRoad, edges) {
   ramp.slice(1).forEach((q, k) => {
     const p = ramp[k], l = gap(p, q), n = Math.round(l / 2);
     for (let i = 0; i < n; i++) {
-      const a = lerp(p, q, i / n), c = lerp(p, q, (i + 1) / n), y = DECK - ((DECK - GROUND) * (gone + (l * (i + 0.5)) / n)) / total;
-      bar(b, a, c, 3.2, Math.max(GROUND, y - 0.45), y, "#a34f47", { side: "#d3d6d3" });
-      for (const s of [-1.6, 1.6]) bar(b, [a[0] + s, a[1]], [c[0] + s, c[1]], 0.1, y, y + 1, "#d9dcd9");
+      const a = lerp(p, q, i / n), c = lerp(p, q, (i + 1) / n), [y, e] = [i, i + 1].map((k) => DECK - ((DECK - GROUND) * (gone + (l * k) / n)) / total);
+      slope(b, a, c, 3.2, [Math.max(GROUND - 0.1, y - 0.45), y], [Math.max(GROUND - 0.1, e - 0.45), e], "#a34f47");
+      for (const s of [-1.6, 1.6]) slope(b, [a[0] + s, a[1]], [c[0] + s, c[1]], 0.1, [y - 0.45, y + 1], [e - 0.45, e + 1], "#d9dcd9");
       if (i % 5 === 2 && y > 1) post(a[0], a[1], GROUND, y - 0.4, 0.7);
     }
     gone += l;

@@ -1,15 +1,15 @@
 // 駅に降りて街を歩くモード。WASD で歩き、Shift で走り、スペースで跳ぶ。マウスで見回す。
 // 位置は地図の座標（街を入れるグループ world の中の座標）で持つ。向き yaw は 0 が +z、左へ回ると増える。
 import * as THREE from "three";
-import { loadAvatar } from "./avatar.js?v=70";
-import { helmet } from "./helmet.js?v=70";
-import { FLOOR, RING, SEAT } from "./cabin.js?v=70";
-import { BASE, GRIPS, SADDLE, Scooter } from "./scooter.js?v=70";
-import { Solid } from "./solid.js?v=70";
+import { loadAvatar } from "./avatar.js?v=71";
+import { helmet } from "./helmet.js?v=71";
+import { FLOOR, RING, SEAT } from "./cabin.js?v=71";
+import { BASE, GRIPS, SADDLE, Scooter } from "./scooter.js?v=71";
+import { Solid } from "./solid.js?v=71";
 
 const GRAVITY = 9.80665; // 地球の標準重力 (m/s²)
 const LEAP = 2.97; // 踏み切る速さ (m/s)。人の垂直跳びと同じ、約 45 cm の高さになる
-const WALK = 1.6, RUN = 5.5; // m/s
+const WALK = 6 / 3.6, RUN = 25 / 3.6; // 歩きは 6 km/h、走りは 25 km/h (m/s)
 const RADIUS = 0.27, TALL = 1.62; // 体の半径と背の高さ (m)
 const STEP = 0.42; // 跳ばずに上がれる段の高さ (m)
 const ROLL = 0.24; // スクーターで越えられる段の高さ (m)
@@ -59,6 +59,8 @@ export class Walker {
   place(x, y, z, yaw) {
     this.mount(false);
     this.ride = null;
+    this.windup = 0;
+    this.at.y = y; // 地下にいるかどうかを、移った先の高さで決める
     this.solid.build(x, z);
     this.at.set(x, Math.max(this.solid.floor(x, z, y + 0.6), this.ground(x, z)), z);
     this.velocity.set(0, 0, 0);
@@ -240,7 +242,10 @@ export class Walker {
       velocity.z += (wz - velocity.z) * grip;
     }
 
-    if (!this.riding && this.grounded && keys.has("Space")) { velocity.y = LEAP; this.grounded = false; }
+    if (this.riding || !this.grounded) this.windup = 0;
+    else if (keys.has("Space") && !this.windup) this.windup = Math.hypot(velocity.x, velocity.z) > 3 ? 0.05 : 0.13; // 跳ぶ前に、ひざを曲げて力をためる時間 (s)
+    if (this.windup) { this.windup -= dt; if (this.windup <= 0) { this.windup = 0; velocity.y = LEAP; this.grounded = false; } }
+    this.avatar.ready = this.windup ? 1 : 0;
     const carry = this.grounded && !this.riding ? this.escalators.under(at) : null; // エスカレーターが運ぶ速さ
     const speed = Math.hypot(velocity.x + (carry?.x ?? 0), velocity.z + (carry?.z ?? 0)), fast = Math.max(speed, Math.abs(velocity.y)), parts = clamp(Math.ceil((fast * dt) / 0.12), 1, 40), t = dt / parts;
     for (let i = 0; i < parts; i++) {

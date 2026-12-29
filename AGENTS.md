@@ -88,7 +88,7 @@ blender -b --factory-startup -P scripts/build_n700s.py -- e233-nambu-6cars.glb n
 
 ## 高架の柱
 
-柱の列は `app/piers.js` の `Rows` が決める。線路は 20 m、道路は 30 m の一定の間隔で、並んで走るものは同じ列にそろえる。南武線の高架だけは `app/scenery.js` で、10 m おき、横は 5.3 m おきに立てる。下を車道や線路が通る列は、両側に立ててまたぐか、並びをずらさずに飛ばす。
+柱の列は `app/piers.js` の `Rows` が決める。線路は 20 m、道路は 30 m の一定の間隔で、並んで走るものは同じ列にそろえる。南武線の高架だけは `app/scenery.js` で、10 m おき、横は 5.3 m おきに立てる。下を車道や線路や別の高架道が通る列は、両側に立ててまたぐか、並びをずらさずに飛ばす。地上へ下りる高架道の端は、`app/overpasses.js` の `#settle` が地面の高さまで下ろす。
 
 ## 東名高速道路
 
@@ -180,12 +180,13 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 - 改札機は `app/wickets.js`。扉の開け閉めと、歩く人が IC カードを当てる動きは `app/passage.js`、「ピピッ」は `app/sound.js` の `tap`。扉はふだん閉じていて、入れる向きから当てると開く。逆向きでは開かない。各駅は、並べる場所を渡すだけにする。手本は宿河原駅。建物の入口の奥は `app/entrances.js` の `gateRoom` が床・壁・改札機ごと作り、建物の側は `hollow` で開口をあける。奥のエレベーターの前まで歩くと、ホームへ上がる（`app/main.js` の `takeLift`）。
 - 改札機の形は、[JR東日本の改札機の写真](https://commons.wikimedia.org/wiki/File:JR-East-ticket-gate-machine_01.jpg)（01〜10）から測ってある。IC カードの音は `app/sounds/ic-touch.mp3`。実際の音の録音から測った高さと長さを `scripts/build_touch.py` が MIDI に書き、MP3 にする。
 - エスカレーターは、どの駅でも `app/escalators.js` の `escalator` を使う。寸法は三菱電機のカタログ、形と色は写真による。踏段は動き、乗ると運ばれる。
-- 川崎駅の東口の、地下街アゼリアへの降り口は、`app/underground.js` が地面に穴をあけ、`app/plaza.js` が中を作る。地下の部屋の先はシャッターで閉じてある。
+- 階段の手すりや坂の側面は、`app/plaza.js` の `slope`（両端の高さを渡す斜めの板）で作る。箱を高さを変えて並べると、階段状に見える。
+- 川崎駅の東口の地下街アゼリアは `app/azalea.js`。降り口の穴の位置と深さは `app/underground.js`（地面にも同じ形の穴をあける）、降り口の上屋は `app/plaza.js`。通りと店の並びは[館内図](https://www.azalea.co.jp/floorguide/)から、見た目は中を歩く動画から決めた。市役所ロードの両端などはシャッターで閉じてある。地下は、駅の中心から 340 m 以内を歩くときだけ描く。
 - 道路標識は `app/roadsigns.js`。絵と板の輪郭は `app/sign-shapes.js` にあり、手元のサーバーで `/scripts/trace_signs.html` を開いて、標準図（Wikimedia Commons）から測り直せる。立てる場所は道路のデータから決めていて、実際の標識の位置ではない。
 
 ## 川崎駅の中
 
-中央通路・中央南改札・中央北改札・北改札・アトレ改札・のりかえ専用通路・中央東口の大階段と、3つのホームへの階段18本は `app/kawasaki.js`。外側の建物は `app/plaza.js`。部屋の並びは [JR東日本の構内図](https://www.jreast.co.jp/estation/stations/526.html)から、壁・天井・案内板の見た目は駅の中を歩く動画と写真から決めた。高さと細かい寸法は推定。
+中央通路・中央南改札・中央北改札・北改札・アトレ改札・のりかえ専用通路・中央東口の大階段と、3つのホームへの階段18本は `app/kawasaki.js`。外側の建物は `app/plaza.js`、柱型の案内板・改札の上の看板・時計台・ラゾーナへの通路は `app/concourse.js`。部屋の並びは [JR東日本の構内図](https://www.jreast.co.jp/estation/stations/526.html)から、壁・天井・案内板の見た目は駅の中を歩く動画と写真から決めた。高さと細かい寸法は推定。
 
 - 階段の位置は `STAIRS`、ホームの中心と高さは `ISLANDS`。同じ位置を、`app/stations-data.js`（南武線）と `app/rides.js`（京浜東北線。向きが逆）の `stairs` にも書く。駅のデータの `inside: true` は、階段を `app/stations.js` が描かず、改札の中まで歩いて行ける印。
 - 中の明るさは、天井の灯りと照り返しを面ごとに焼いた `app/textures/room.webp`。面を絵に並べるのは `app/roomlight.js` で、並べ方は形だけから決まる。形・部品の順番・改札機（`app/wickets.js`）・券売機（`app/sellers.js`）を変えたら、1つでも焼き直し、`app/roomlight.js` の `VERSION` を上げる。焼き直さないと、陰りが別の面に出る。
@@ -196,6 +197,7 @@ python -X utf8 scripts/export_room.py 形のフォルダー  # http://localhost:
 blender -b --factory-startup -P scripts/bake_room.py -- 形のフォルダー app/textures  # 末尾に again を付けると、計算はせず、絵だけを作り直す
 ```
 
+- 地下街の明るさも同じ `room.webp` に焼く。
 - 川崎駅の形を変えたら、`4,4 4,5 5,4 5,5` の区画の陰影を焼き直す。
 
 ## 車内
@@ -221,6 +223,7 @@ uv run --no-project --with numpy --with scipy python -I -X utf8 scripts/round_ri
 ## 街歩きとスクーター
 
 - 歩くのは `app/walker.js`。改札は、ボタンを押さずに歩いて通れる。水面には入れず、道路の橋の上だけ川を渡れる。沿線から離れた外側の街には道路のデータが無く、そこの川は渡れない。
+- 速さは、歩き 6 km/h・走り 25 km/h（`app/walker.js` の `WALK`・`RUN`）。
 - 歩く・走る動きは `app/gait.js`。関節の角度は動作分析の標準的な曲線、腰の上下は力学から決め、接地した足は地面に対して滑らない。モデルの脚の長さから歩幅を計算する。`app/avatar.js` が骨に当てる。
 - 右下の地図は `app/minimap.js`。音は、歩いている人の位置で聞こえる大きさを決める（`app/sound.js`）。
 - 歩いてホームに入るか、改札を通ると、運転画面の「いまの駅」が、その駅に切り替わる（`app/main.js` の `settle`）。別の路線の駅なら、路線も切り替わる。

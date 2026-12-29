@@ -1,7 +1,8 @@
 // 歩く・走るときの、体の動き。関節の角度は、歩行と走行の動作分析で知られる標準的な曲線に合わせ、体の上下は力学から決める。
-// 走りは、片足の接地（1周期の 25%）と、両足とも浮く時間を繰り返す。浮いている間の腰は放物線を描き、接地すると、その速さを受け止めて沈む。
+// 走りは、片足の接地（1周期の 22%）と、両足とも浮く時間を繰り返す。浮いている間の腰は放物線を描き、接地すると、その速さを受け止めて沈む。
 // 接地した足は、かかと→足の裏→つま先の順に転がり、その間は地面に対して動かない。
 // 位相 p は 0 が接地で、1 で同じ足の次の接地。角度は度で、曲げる向き（もも：前、ひざ：後ろ、足先：上）を正とする。
+const FAST = 25 / 3.6, STROLL = 6 / 3.6; // 走る・歩く速さ (m/s)。walker.js と同じ
 const RAD = Math.PI / 180, GRAVITY = 9.80665;
 const { max, min, sin, cos, sqrt, acos, atan2, PI } = Math;
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => min(b, max(a, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -12,12 +13,17 @@ const WALK = {
   knee: [[0, 5], [0.07, 13], [0.14, 18], [0.22, 15], [0.32, 8], [0.42, 6], [0.5, 12], [0.56, 25], [0.61, 38], [0.68, 57], [0.73, 61], [0.8, 50], [0.88, 24], [0.95, 5]],
   foot: [[0, 20], [0.05, 8], [0.1, 0], [0.2, 0], [0.32, 0], [0.4, -7], [0.5, -26], [0.56, -42], [0.61, -57], [0.68, -58], [0.76, -36], [0.85, 0], [0.93, 19]],
 };
-const RUN = {
-  duty: 0.25,
+/** 接地の割合を duty に変え、曲線の時刻も合わせて動かす。速く走るほど、足の付いている時間は短い。 */
+const quicken = (form, duty) => {
+  const at = (p) => (p <= form.duty ? (p * duty) / form.duty : duty + ((p - form.duty) * (1 - duty)) / (1 - form.duty)), move = (list) => list.map(([p, v]) => [at(p), v]);
+  return { duty, hip: move(form.hip), knee: move(form.knee), foot: move(form.foot) };
+};
+const RUN = quicken({
+  duty: 0.25, // 曲線を測った速さでの割合。quicken で、25 km/h の割合に縮める
   hip: [[0, 34], [0.12, 14], [0.25, -24], [0.33, -22], [0.42, -6], [0.52, 17], [0.62, 40], [0.72, 55], [0.8, 58], [0.88, 51], [0.95, 40]],
   knee: [[0, 18], [0.06, 36], [0.12, 45], [0.18, 36], [0.25, 18], [0.32, 30], [0.42, 70], [0.52, 102], [0.6, 113], [0.68, 108], [0.77, 82], [0.86, 44], [0.94, 19]],
   foot: [[0, 9], [0.03, 2], [0.06, 0], [0.12, 0], [0.16, -8], [0.21, -32], [0.25, -56], [0.33, -73], [0.44, -80], [0.55, -82], [0.65, -66], [0.75, -32], [0.84, 0], [0.92, 14]],
-};
+}, 0.22);
 /** 1周する曲線。点の間は、なめらかな3次の式でつなぐ（行き過ぎないように、傾きを抑える）。 */
 function curve(points) {
   const n = points.length, at = (i) => { const k = ((i % n) + n) % n; return [points[k][0] + (i - k) / n, points[k][1]]; };
@@ -65,7 +71,7 @@ export class Gait {
       g.front = x0 - o0;
       g.stride = (g.front + x1 + o1) / form.duty; // 2歩で進む距離
       if (running) {
-        const time = g.stride / 5.5, fall = (0.5 - form.duty) * time;
+        const time = g.stride / FAST, fall = (0.5 - form.duty) * time;
         g.dip = (GRAVITY * fall * form.duty * time) / (2 * PI); // 落ちてきた速さを、接地の間に受け止めて沈む深さ
         g.hop = (GRAVITY * fall * fall) / 8; // 浮いている間に上がる高さ
         g.base = g.low + g.dip;
@@ -97,7 +103,7 @@ export class Gait {
   }
   /** 速さ pace (m/s) のときの、歩きと走りの割合・歩幅の割合・2歩で進む距離。人は 2 m/s あたりで走りに変わる。 */
   at(pace) {
-    const run = smooth(1.9, 2.7, pace), size = lerp(sqrt(clamp(pace / 1.6, 0.12, 1)), lerp(0.62, 1, clamp((pace - 2) / 3.5, 0, 1)), run);
+    const run = smooth(1.9, 2.7, pace), size = lerp(sqrt(clamp(pace / STROLL, 0.12, 1)), lerp(0.62, 1, clamp((pace - 2) / (FAST - 2), 0, 1)), run);
     return { run, size, stride: lerp(this.walk.stride, this.run.stride, run) * size };
   }
   /** 片脚の角度 [もも, ひざ, 足先の上がり] (rad)。 */

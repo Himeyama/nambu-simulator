@@ -1,18 +1,18 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=70";
-import { fujitsu, nakahara } from "./nakahara.js?v=70";
-import { drinks } from "./drinks.js?v=70";
-import { noborito } from "./noborito.js?v=70";
-import { shukugawara } from "./shukugawara.js?v=70";
-import { kawasaki } from "./plaza.js?v=70";
-import { kashimada, shitte, yako } from "./houses.js?v=70";
-import { frontage, groundHouse, hollow, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=70";
-import { nameBoard } from "./fixtures.js?v=70";
-import { BLOCK, EDGE } from "./blocks.js?v=70";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=70";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=70";
-import { inGate } from "./lines.js?v=70";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=71";
+import { fujitsu, nakahara } from "./nakahara.js?v=71";
+import { drinks } from "./drinks.js?v=71";
+import { noborito } from "./noborito.js?v=71";
+import { shukugawara } from "./shukugawara.js?v=71";
+import { kawasaki } from "./plaza.js?v=71";
+import { kashimada, shitte, yako } from "./houses.js?v=71";
+import { frontage, groundHouse, hollow, nameplate, portal, stairBlock, underpass } from "./entrances.js?v=71";
+import { nameBoard } from "./fixtures.js?v=71";
+import { BLOCK, EDGE } from "./blocks.js?v=71";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=71";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=71";
+import { inGate } from "./lines.js?v=71";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -692,7 +692,9 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       const { done } = work.next();
       part.charts?.add(part.parts);
       const built = part.bend(route, middle, origin, false).build();
-      group.add(...built.children, ...signs.splice(0));
+      if (part.deep) (group.userData.deep ??= []).push(...built.children, ...signs); // 地下の物は、近くを歩くときだけ描く
+      const made = [...built.children, ...signs.splice(0)];
+      if (made.length) group.add(...made);
       part.parts = {};
       raise(part.lifts);
       part.lifts = [];

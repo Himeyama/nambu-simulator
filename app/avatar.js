@@ -1,13 +1,13 @@
 // 歩く人の姿。VRM 1.0 のモデルを読み込み、骨を動かして、立つ・歩く・走る・跳ぶの動きを付ける。
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { Gait } from "./gait.js?v=70";
+import { Gait } from "./gait.js?v=71";
 
 const FILE = "models/ningen-web.vrm?v=1";
 const BONES = ["hips", "spine", "chest", "neck", "head", "leftUpperLeg", "leftLowerLeg", "leftFoot", "rightUpperLeg", "rightLowerLeg", "rightFoot", "leftToes", "rightToes", "leftUpperArm", "leftLowerArm", "leftHand", "rightUpperArm", "rightLowerArm", "rightHand"];
 const FINGERS = ["Index", "Middle", "Ring", "Little"].flatMap((f) => ["Proximal", "Intermediate", "Distal"].map((part) => `right${f}${part}`));
 const LEFT = FINGERS.map((name) => name.replace("right", "left"));
-const { lerp, clamp } = THREE.MathUtils;
+const { lerp, clamp } = THREE.MathUtils, smooth = (a, b, v) => THREE.MathUtils.smoothstep(v, a, b);
 const euler = new THREE.Euler(), turn = new THREE.Quaternion(), wanted = new THREE.Quaternion(), above = new THREE.Quaternion();
 // つり革を握る手の向き。指は上へ、手のひらは前へ
 const UPWARD = new THREE.Vector3(0, 0.86, 0.51), PALM = new THREE.Vector3(0, -0.51, 0.86);
@@ -56,6 +56,8 @@ class Avatar {
     adopt(...made.values(), this.card.material);
     this.lit = [...made.values()].filter((m) => m.map);
     this.phase = this.time = this.air = this.pace = 0;
+    this.ready = this.sunk = this.shock = 0; // 踏み切る前にかがむ指示（walker.js が 0 か 1 にする）・いまのかがみ・着地で沈む深さ
+    this.fell = 0; this.since = 9; // 落ちてきた速さと、着地してからの時間
   }
   /** 頭に付ける。hat は、元の姿勢の座標で作った物。 */
   wear(hat) {
@@ -152,28 +154,34 @@ class Avatar {
     if (seat !== null) this.seat = seat;
     const { sit } = this;
     this.air = clamp(this.air + (grounded ? -dt : dt) / 0.12, 0, 1);
+    // 跳ぶ動き。かがんで腕を後ろへ引き、前へ振り上げて踏み切り、落ちながら腕を下ろして、ひざで受け止める
+    if (!grounded) { this.fell = Math.min(0, rise); this.since = 0; } else { if (!this.since) this.shock = clamp(-this.fell / 4.5, 0, 1); this.since += dt; }
+    const back = this.since < 0.08 ? this.since / 0.08 : 1 - smooth(0.08, 0.42, this.since);
+    this.sunk = lerp(this.sunk, this.ready, 1 - Math.exp(-dt * 30));
+    const crouch = grounded ? Math.max(this.sunk, back * this.shock) * (1 - sit) : 0, up = smooth(-1.8, 1.6, rise), dash = clamp(this.pace / 3.5, 0, 1), fold = 0.62 * crouch * lerp(1, 0.3, dash);
     const k = 1 - Math.exp(-dt * 22), { air, gait } = this, step = gait.at(this.pace), { run } = step, TURN = Math.PI * 2;
     this.phase = (this.phase + (this.pace * dt) / step.stride) % 1; // 2歩で進む距離で、足の運びを合わせる
     const go = clamp(this.pace / 0.7, 0, 1) * (1 - air) * (1 - sit), breath = Math.sin(this.time * 1.7) * 0.012;
     const beat = Math.cos(TURN * (this.phase - lerp(0.02, -0.13, run))) * go * step.size; // 左の脚が前にあるとき 1
     const sway = Math.cos(TURN * (this.phase - lerp(0.3, 0.125, run))) * lerp(0.018, 0.008, run) * go; // 体重を乗せた足の側へ、腰が寄る
     for (const [side, way, at] of [["left", 1, this.phase], ["right", -1, this.phase + 0.5]]) {
-      const [thigh, bent, pitch] = gait.leg(at, step), hip = -thigh * go - air * (way > 0 ? 0.75 : 0.25) - sit * 1.5;
-      const knee = bent * go + air * (way > 0 ? 1.1 : 0.7) * (rise > -2 ? 1 : 0.6) + sit * 1.5;
+      const [thigh, bent, pitch] = gait.leg(at, step), hip = -thigh * go - air * lerp(lerp(0.34, 0.1, up), way > 0 ? 0.95 : -0.3, dash) - sit * 1.5 - fold;
+      const knee = bent * go + air * lerp(lerp(0.55, 0.16, up), way > 0 ? lerp(0.6, 1.05, up) : 0.7, dash) + sit * 1.5 + fold * 2;
       const inward = ((lerp(0.75, 0.3, run) - 1) * this.wide * way * go - sway) / gait.long; // 走るほど、足を体の真ん中の近くへ着く
       this.#bend(`${side}UpperLeg`, 1, hip, 0, inward);
       this.#bend(`${side}LowerLeg`, 1, knee);
-      this.#bend(`${side}Foot`, 1, -(pitch * go + hip + knee) * (1 - sit) * (1 - air) + air * 0.15);
+      this.#bend(`${side}Foot`, 1, -(pitch * go + hip + knee) * (1 - sit) * (1 - air) + air * lerp(0.12, 0.62, up));
       this.#bend(`${side}Toes`, 1, Math.min(0, pitch) * go * (at % 1 < lerp(gait.walk.duty, gait.run.duty, run) ? 0.8 : 0.25)); // かかとが上がっても、指は地面に残る
+      const swing = air * lerp(-lerp(0.3, 1.25, up), way * 0.62 - 0.2, dash) + fold * (this.ready ? 1.1 : 0.35); // 走って跳ぶときは、前へ出した脚と逆の腕が前に出る
       const arm = way * beat; // 腕は、同じ側の脚と逆に振る
-      this.#bend(`${side}UpperArm`, k, arm * lerp(0.36, 0.66, run) + run * go * 0.16, 0, -way * (lerp(1.36, 1.22, run) - air * 0.45 + breath));
-      this.#bend(`${side}LowerArm`, k, 0, -way * (0.16 + go * lerp(0.12, 1.45, run) - arm * lerp(0.12, 0.22, run) + air * 0.5), 0);
+      this.#bend(`${side}UpperArm`, k, arm * lerp(0.36, 0.66, run) + run * go * 0.16 + swing, 0, -way * (lerp(1.36, 1.22, run) + breath));
+      this.#bend(`${side}LowerArm`, k, 0, -way * (0.16 + go * lerp(0.12, 1.45, run) - arm * lerp(0.12, 0.22, run) + air * lerp(lerp(0.45, 0.85, up), 1.2, dash) + fold * 0.5), 0);
     }
     // 上体は少し前へ倒し、肩は骨盤と逆へ回す。頭は前を向いたまま
-    this.#bend("spine", k, run * go * 0.1 + air * 0.08, beat * lerp(0.05, 0.08, run), sway * 1.2);
-    this.#bend("chest", k, run * go * 0.05 + breath, beat * lerp(0.06, 0.14, run));
-    this.#bend("neck", k, -run * go * 0.1, -beat * lerp(0.08, 0.17, run));
-    this.bones.hips.node.position.y = this.hips + gait.rise(this.phase, step) * go - air * 0.03 - (sit ? sit * (this.hips - this.seat - 0.1) : 0);
+    this.#bend("spine", k, run * go * 0.1 + air * lerp(0.14, 0.02, up) + fold * 0.42, beat * lerp(0.05, 0.08, run), sway * 1.2);
+    this.#bend("chest", k, run * go * 0.05 + breath + fold * 0.14, beat * lerp(0.06, 0.14, run));
+    this.#bend("neck", k, -run * go * 0.1 - fold * 0.4, -beat * lerp(0.08, 0.17, run));
+    this.bones.hips.node.position.y = this.hips + gait.rise(this.phase, step) * go - air * 0.02 - gait.long * (1 - Math.cos(fold)) - (sit ? sit * (this.hips - this.seat - 0.1) : 0);
     this.bones.hips.node.position.x = this.middle + sway;
     const fist = lerp(0.2, 0.75, run * go); // 指は軽く曲げ、走るときは握る
     for (const name of FINGERS) this.#bend(name, k, 0, 0, lerp(lerp(fist, 0.12, this.tap), 1.25, this.grip));

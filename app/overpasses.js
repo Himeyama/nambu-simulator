@@ -1,10 +1,10 @@
 // 線路をまたぐ、高架の大きな道路。東名高速・第三京浜・厚木街道・府中街道バイパス。
 // 形は data/overpasses.json（scripts の外で OpenStreetMap から作った、路面の中心線と標高）による。車は cars.js が走らせる。
-import { Rows } from "./piers.js?v=70";
+import { Rows } from "./piers.js?v=71";
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=70";
-import { MATERIALS, Builder } from "./scenery.js?v=70";
-import { DEEP } from "./water.js?v=70";
+import { SIGHT } from "./light.js?v=71";
+import { MATERIALS, Builder } from "./scenery.js?v=71";
+import { DEEP } from "./water.js?v=71";
 
 const GROUND = -0.6;
 const CELL = 24; // 路面を探す区画の大きさ (m)
@@ -46,6 +46,7 @@ export class Overpasses {
       for (let i = 0; i < flat.length; i += 3) pts.push([flat[i], flat[i + 1] - (chain.lanes === 1 ? 0.05 : 0), flat[i + 2]]); // 出入口は、本線と重なる所で下になる
       return { ...chain, id, pts, half: chain.width / 2, reach: chain.width / 2 + chain.walk };
     });
+    for (const c of this.chains) if (!c.far) this.#settle(c);
     for (const c of this.chains) for (let i = 1; i < c.pts.length; i++) {
       const [p, q] = [c.pts[i - 1], c.pts[i]], far = c.reach + 8, piece = { c, p, q };
       for (let a = Math.floor((Math.min(p[0], q[0]) - far) / CELL); a <= Math.floor((Math.max(p[0], q[0]) + far) / CELL); a++) for (let b = Math.floor((Math.min(p[2], q[2]) - far) / CELL); b <= Math.floor((Math.max(p[2], q[2]) + far) / CELL); b++) {
@@ -70,6 +71,21 @@ export class Overpasses {
     this.extend = () => { const near = this.blocks; this.blocks = new Map(); this.raise(true); this.#finish(world); for (const [key, block] of near) this.blocks.set(`near ${key}`, block); };
   }
 
+  /** 地上の道につながる端を、地面の高さまで下ろし、段差をなくす。 */
+  #settle(c) {
+    const { pts, solid } = c, floor = ([x, , z]) => this.terrain.at(x, z) + GROUND;
+    for (const [end, step] of [[0, 1], [pts.length - 1, -1]]) {
+      const p = pts[end], gap = p[1] - floor(p);
+      if (!solid[step > 0 ? 0 : solid.length - 1] || gap < 0.04 || gap > 1.6) continue;
+      if (this.chains.some((o) => o !== c && [o.pts[0], o.pts.at(-1)].some((q) => Math.hypot(q[0] - p[0], q[2] - p[2]) < 4 && q[1] - floor(q) > 0.3 && Math.abs(q[1] - p[1]) < 0.6))) continue; // ほかの高架へ続く端
+      for (let i = end, s = 0; i >= 0 && i < pts.length && s < 45; i += step) {
+        const q = pts[i], next = pts[i + step];
+        q[1] = Math.max(floor(q) + 0.03, q[1] - (gap - 0.03) * (1 - THREE.MathUtils.smoothstep(s, 0, 45)));
+        if (next) s += Math.hypot(next[0] - q[0], next[2] - q[2]);
+      }
+    }
+  }
+
   #finish(world) {
     for (const block of this.blocks.values()) {
       block.group = block.b.build();
@@ -84,6 +100,12 @@ export class Overpasses {
       const dx = q[0] - p[0], dz = q[2] - p[2], t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (z - p[2]) * dz) / (dx * dx + dz * dz)));
       yield { c, away: Math.hypot(p[0] + dx * t - x, p[2] + dz * t - z), y: p[1] + (q[1] - p[1]) * t };
     }
+  }
+
+  /** (x, z) で、高さ top より下を、ほかの高架の道が通るか。柱を立てない。 */
+  #crossed(c, x, z, top) {
+    for (const n of this.#near(x, z)) if (n.c !== c && n.y < top - 1 && n.away < n.c.reach + 1.5) return true;
+    return false;
   }
 
   /** (x, z) の真上か、radius 以内に、高架の道路があるか。 */
@@ -149,7 +171,7 @@ export class Overpasses {
       const b = this.#block(q[0], q[2]), off = (_, d) => [q[0] + u[1] * d, q[1], q[2] - u[0] * d], i = 0;
       const quad = (kind, a, e, f, g, n, uv, tint) => b.face(kind, [a, e, f, a, f, g], n, null, tint);
       const foot = floor(q[0], q[2]), wide = reach - 1.3, spots = [-1, -0.5, 0, 0.5, 1].map((k) => k * wide);
-      const free = spots.map((d) => { const [x, , z] = off(i, d); return [-1.6, 0, 1.6].every((k) => !clear.hit(x + u[0] * k, z + u[1] * k, foot, q[1] - DEPTH, 3.2)) && !land.hasRoad(x, z); });
+      const free = spots.map((d) => { const [x, , z] = off(i, d); return [-1.6, 0, 1.6].every((k) => !clear.hit(x + u[0] * k, z + u[1] * k, foot, q[1] - DEPTH, 3.2)) && !land.hasRoad(x, z) && !this.#crossed(c, x, z, q[1] - DEPTH); });
       // まん中に1本、だめなら両側に2本
       const legs = free[2] ? [[0, Math.min(2.2, wide * 0.42)]] : free[0] && free[4] ? [[spots[0], 0.8], [spots[4], 0.8]] : free[1] && free[3] && reach > 6 ? [[spots[1], 0.8], [spots[3], 0.8]] : null;
       if (!legs) continue;
@@ -171,6 +193,15 @@ export class Overpasses {
     // 道の切れ目をふさぐ
     for (const [i, s, wall] of [[0, -1, solid[0]], [pts.length - 1, 1, solid.at(-1)]]) {
       const [e, f] = [off(i, reach), off(i, -reach)], u = dir[i], low = (v) => (wall ? floor(v[0], v[2]) - 0.4 : v[1] - DEPTH), a = [e[0], low(e), e[2]], d = [f[0], low(f), f[2]], n = [s * u[0], 0, s * u[1]];
+      if (wall && pts[i][1] - floor(pts[i][0], pts[i][2]) < 0.5) { // 地上の道へ、横の位置ごとの地面の高さに合わせてすりつける
+        const LONG = 7, N = 10, b = this.#block(pts[i][0], pts[i][2]), edge = (k) => { const [x, y, z] = off(i, reach - (2 * reach * k) / N); return [[x, y - 0.004, z], [x + u[0] * s * LONG, floor(x + u[0] * s * LONG, z + u[1] * s * LONG) - 0.03, z + u[1] * s * LONG]]; };
+        for (let k = 0; k < N; k++) {
+          const [[p, q], [r, t]] = [edge(k), edge(k + 1)];
+          if (Math.max(p[1] - q[1], r[1] - t[1]) < 0.05) continue;
+          b.face("plain", s > 0 ? [p, r, t, p, t, q] : [p, t, r, p, q, t], [0, 1, 0], null, "#46484a");
+        }
+        continue;
+      }
       if (pts[i][1] - floor(pts[i][0], pts[i][2]) < 0.2) continue;
       this.#block(pts[i][0], pts[i][2]).face("plain", s > 0 ? [d, a, e, d, e, f] : [a, d, f, a, f, e], n, null, gray);
     }

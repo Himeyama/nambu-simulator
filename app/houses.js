@@ -1,12 +1,12 @@
 // 矢向・鹿島田・尻手の駅舎と駅前。形と色は駅前と空からの写真に合わせ、寸法は写真の人や柱から見積もったもの。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。会社の標章は入れない。
 import * as THREE from "three";
-import { STEEL, bar, flight, glazing, lerp, logo, prism, rectangle, upright, write } from "./plaza.js?v=70";
-import { gateRoom } from "./entrances.js?v=70";
-import { drinks } from "./drinks.js?v=70";
-import { sellers } from "./sellers.js?v=70";
-import { mat } from "./shukugawara.js?v=70";
-import { wickets } from "./wickets.js?v=70";
+import { STEEL, bar, flight, glazing, lerp, logo, prism, rectangle, upright, write } from "./plaza.js?v=71";
+import { gateRoom } from "./entrances.js?v=71";
+import { drinks } from "./drinks.js?v=71";
+import { sellers } from "./sellers.js?v=71";
+import { mat } from "./shukugawara.js?v=71";
+import { wickets } from "./wickets.js?v=71";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08;
 const DARK = "#3c4a52";

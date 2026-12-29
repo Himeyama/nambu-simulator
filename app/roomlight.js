@@ -2,9 +2,9 @@
 // 並べ方は形だけから決まり、焼くときと描くときで同じになる。形を変えたら焼き直す。
 import * as THREE from "three";
 
-export const ATLAS = [2048, 4096]; // 絵の大きさ
-const VERSION = 2; // textures/room.webp を変えたら上げる
-const FINE = 6, COARSE = 2; // 1 m あたりの画素。COARSE は、床下の裏の面
+export const ATLAS = [4096, 4096]; // 絵の大きさ
+const VERSION = 3; // textures/room.webp を変えたら上げる
+const FINE = 6, DEEP = 4, COARSE = 2; // 1 m あたりの画素。DEEP は地下街、COARSE は、床下の裏の面
 const NONE = 204; // 焼いた絵が届くまでの値。明るさ 1
 
 export const moved = { value: 0 }; // エスカレーターの踏段 (escalators.js) が、次の段の位置へどれだけ進んだか (0〜1)
@@ -39,6 +39,7 @@ export class Charts {
     if (!row || row.x + w > ATLAS[0]) { this.rows.set(h, (row = { x: 0, y: this.top })); this.top += h; }
     row.x += w;
     if (this.top > ATLAS[1] && !this.full) { this.full = true; console.error("room.webp に入りきらない"); }
+    Charts.high = this.top;
     return [row.x - w, row.y];
   }
 
@@ -64,7 +65,7 @@ export class Charts {
       const span = (axis) => { let low = Infinity, high = -Infinity; for (let k = i; k < end; k++) { const v = dot(axis, at(k)); low = Math.min(low, v); high = Math.max(high, v); } return [low, high - low]; };
       let [u, w] = span(a), [v, h] = span(c);
       if (h > w) [a, c, u, w, v, h] = [c, a, v, h, u, w];
-      const dense = n[1] < -0.9 && p[1] < 6 ? COARSE : FINE, pixels = (s) => (s < 0.12 ? 1 : Math.max(2, Math.round(s * dense) + 1)), nx = Math.min(ATLAS[0], pixels(w)), ny = pixels(h), [x, y] = this.#room(nx, ny);
+      const dense = p[1] < -1.5 ? DEEP : n[1] < -0.9 && p[1] < 6 ? COARSE : FINE, pixels = (s) => (s < 0.12 ? 1 : Math.max(2, Math.round(s * dense) + 1)), nx = Math.min(ATLAS[0], pixels(w)), ny = pixels(h), [x, y] = this.#room(nx, ny);
       for (let k = i; k < end; k++) {
         const q = at(k);
         chart[k * 2] = (x + 0.5 + (nx > 1 ? ((dot(a, q) - u) / w) * (nx - 1) : 0)) / ATLAS[0];
