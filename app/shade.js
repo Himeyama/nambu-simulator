@@ -1,7 +1,7 @@
 // 自動車・スクーター・自動販売機に、焼いた暗さを重ねる。値は scripts/bake_vehicles.py で作る。
 import * as THREE from "three";
 
-const VERSION = 1; // textures/cars-shade.jpg・contact.jpg・vending-shade.jpg・crossing-shade.jpg と data/*-shade.bin を変えたら上げる
+const VERSION = 1; // textures/cars-shade.jpg・contact.jpg・vending-shade.jpg・crossing-shade.jpg・signal-foot.jpg と data/*-shade.bin を変えたら上げる
 export const baked = (name) => new URL(`${name}?v=${VERSION}`, import.meta.url).href;
 
 const GRID = [4, 3], ROOM = 1; // contact.jpg の升の数と、物の大きさに足した幅 (m)
@@ -9,7 +9,7 @@ export const MARK = { scooter: 9, vending: 10 }; // 升の番号。0〜8 は、d
 export const SCOOTER = [0.8, 1.64, 0.233]; // スクーターの幅・長さ・中心の前後の位置 (m)
 
 /** 地面に落ちる陰り。届くまでは、何も描かない。 */
-function dim(name) {
+export function dim(name) {
   const map = new THREE.TextureLoader().load(baked(name), () => { material.opacity = 0.9; });
   map.flipY = false;
   map.anisotropy = 8;

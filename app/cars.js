@@ -2,13 +2,14 @@
 // 左側通行で、前の車との間を空け、赤信号と閉まった踏切の手前で止まる。自分の電車の近くだけを動かす。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { Rows, pickCar } from "./fleet.js?v=62";
-import { NamePlates } from "./plates.js?v=62";
+import { Rows, pickCar } from "./fleet.js?v=63";
+import { PLATE, SignalLamps } from "./lamps.js?v=63";
+import { NamePlates } from "./plates.js?v=63";
 
 const GROUND = -0.6;
 const NEAR = 430, FAR = 520; // この距離に入った道に車を置き、離れたら片づける (m)
 const MOST = 260; // 同時に走る台数の上限
-const LIGHTS = 620; // 信号機を描く距離
+const LIGHTS = 620, FINE = 170; // 信号機を描く距離と、細かい形で描く距離
 const SOON = 12; // 踏切の停止位置が道の始まりからこれより近いと、入ってからでは止まりきれない (m)
 // 主な道が青・黄・全赤、交わる道が青・黄・全赤の秒数
 const CYCLE = [26, 3, 3, 18, 3, 3], WALK = [34, 3, 3, 12, 0, 3];
@@ -101,7 +102,7 @@ export class Cars {
     this.color = new THREE.Color();
     this.buildLights(world);
     this.plates = new NamePlates(world, this.signals.filter((q) => q?.name).map((q) => q.name), 200); // 交差点の名前
-    this.materials = [this.metal, this.plates.material];
+    this.materials = [...this.lamps.materials, this.plates.material];
   }
 
   // ---------- 踏切 ----------
@@ -154,28 +155,7 @@ export class Cars {
 
   // ---------- 信号機 ----------
   buildLights(world) {
-    const tint = (g, value) => {
-      const f = g.index ? g.toNonIndexed() : g, c = new THREE.Color(value);
-      f.deleteAttribute("uv");
-      f.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: f.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));
-      return f;
-    };
-    // 日本の横型。x は左が正。灯は、走ってくる車（-z）から見て左から青・黄・赤。柱は道の左端、腕を車道の上へ伸ばす
-    const parts = [tint(new THREE.CylinderGeometry(0.09, 0.12, 6.2, 10).translate(0, 3.1, 0), "#b9bcb8"), tint(new THREE.CylinderGeometry(0.05, 0.06, 3, 8).rotateZ(Math.PI / 2).translate(-1.5, 5.75, 0), "#b9bcb8")];
-    parts.push(tint(new THREE.BoxGeometry(1.28, 0.44, 0.2).translate(-2.7, 5.4, -0.05), "#c9cccb"));
-    this.metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide });
-    for (const i of [-1, 0, 1]) parts.push(tint(new THREE.CylinderGeometry(0.17, 0.17, 0.2, 14, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(-2.7 + i * -0.4, 5.4, -0.24), "#3b3f41"));
-    // 歩行者用
-    parts.push(tint(new THREE.BoxGeometry(0.34, 0.68, 0.18).translate(-0.02, 3, -0.2), "#4a4f51"));
-    this.poles = new THREE.InstancedMesh(mergeGeometries(parts), this.metal, 500);
-    this.lamps = new THREE.InstancedMesh(new THREE.CircleGeometry(0.145, 14).rotateY(Math.PI), new THREE.MeshBasicMaterial(), 1500);
-    for (const mesh of [this.poles, this.lamps]) {
-      mesh.count = 0;
-      mesh.frustumCulled = false;
-      world.add(mesh);
-    }
-    this.poles.receiveShadow = true;
-    this.lamps.setColorAt(0, new THREE.Color());
+    this.lamps = new SignalLamps(world, 500);
     this.shownAt = null;
   }
 
@@ -194,41 +174,29 @@ export class Cars {
       this.shown = [];
       const { dummy } = this;
       this.plates.begin();
+      this.lamps.begin();
       this.signals.forEach((q, id) => {
         if (!q || Math.hypot(q.x - x, q.z - z) > LIGHTS || unseen(sight, q.x, q.z, 160)) return; // 次に選び直すまでに見えてくる分も含める
         for (const h of q.heads) {
           if (this.shown.length >= 500) return;
-          const i = this.shown.length;
           const foot = GROUND + this.terrain.at(h.x, h.z);
           dummy.position.set(h.x, foot, h.z);
           dummy.rotation.set(0, h.a, 0);
           dummy.scale.setScalar(1);
           dummy.updateMatrix();
-          this.poles.setMatrixAt(i, dummy.matrix);
-          if (q.name) this.plates.add(q.name[0], h.x, foot, h.z, h.a, this.plate);
-          for (let k = 0; k < 3; k++) {
-            const side = -2.7 + (1 - k) * 0.4; // 左（+x）から青・黄・赤
-            dummy.position.set(h.x + Math.cos(h.a) * side - Math.sin(h.a) * 0.16, foot + 5.4, h.z - Math.sin(h.a) * side - Math.cos(h.a) * 0.16);
-            dummy.updateMatrix();
-            this.lamps.setMatrixAt(i * 3 + k, dummy.matrix);
-          }
+          const type = id % 3 ? 0 : 1; // 交差点ごとに、灯器の種類をそろえる
+          this.lamps.add(type, dummy.matrix, Math.hypot(h.x - x, h.z - z) < FINE);
+          if (q.name) this.plates.add(q.name[0], h.x, foot + PLATE[type], h.z, h.a, this.plate);
           this.shown.push({ id, group: h.group, state: -1 });
         }
       });
       this.plates.end();
-      this.poles.count = this.shown.length;
-      this.lamps.count = this.shown.length * 3;
-      this.poles.instanceMatrix.needsUpdate = this.lamps.instanceMatrix.needsUpdate = true;
+      this.lamps.end();
     }
-    let changed = false;
     this.shown.forEach((h, i) => {
       const state = this.state(h.id, h.group);
-      if (state === h.state) return;
-      h.state = state;
-      changed = true;
-      for (let k = 0; k < 3; k++) this.lamps.setColorAt(i * 3 + k, k === state ? this.color.set(["#12e6a0", "#ffb81f", "#ff2b1e"][k]).multiplyScalar(1.7) : this.color.set(["#0f2a24", "#2d2411", "#2c1210"][k]));
+      if (state !== h.state) this.lamps.show(i, (h.state = state));
     });
-    if (changed) this.lamps.instanceColor.needsUpdate = true;
   }
 
   // ---------- 車 ----------

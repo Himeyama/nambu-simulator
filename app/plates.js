@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const CELL = [400, 128], COLS = 5; // 絵1枚の画素と、横に並べる数。いちばん初めの1枚は、板の裏と金具の灰色
 const TALL = 0.56, WIDE = (TALL * CELL[0]) / CELL[1]; // 板の高さと、いちばん広いときの幅 (m)
-const AT = [-1.08, 5.86, -0.13]; // 柱の足元から見た、板の中心 (m)
+const AT = [-1.08, -0.085]; // 柱から見た、板の中心の横と前後の位置 (m)
 const BLUE = "#1d3c94", FONT = '"BIZ UDPGothic", "Yu Gothic", "Hiragino Sans", sans-serif';
 
 export class NamePlates {
@@ -62,12 +62,12 @@ export class NamePlates {
   }
 
   begin() { this.mesh.count = 0; }
-  /** 向き a の信号機の柱が、(x, y, z) に立っている。 */
+  /** 向き a の信号機の柱が、(x, z) に立っている。y は、板の中心の高さ。 */
   add(name, x, y, z, a, dummy) {
     const cell = this.cells.get(name), i = this.mesh.count;
     if (!cell || i >= this.cell.count) return;
     const sin = Math.sin(a), cos = Math.cos(a), side = AT[0] - 0.875 + (cell.w * WIDE) / 2 + (1 - cell.w) * 0.55; // 灯器の近くへ寄せる
-    dummy.position.set(x + cos * side + sin * AT[2], y + AT[1], z - sin * side + cos * AT[2]);
+    dummy.position.set(x + cos * side + sin * AT[1], y, z - sin * side + cos * AT[1]);
     dummy.rotation.set(0, a, 0);
     dummy.scale.set(cell.w * WIDE, 1, 1);
     dummy.updateMatrix();

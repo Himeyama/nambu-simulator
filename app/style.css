@@ -47,6 +47,34 @@ button:focus-visible, #lever:focus-visible { outline: 2px solid var(--yellow); o
 #sound[aria-pressed="true"] .mute, #sound[aria-pressed="false"] .loud { display: none; }
 #views #more.auto { background: var(--yellow); color: #1c1a10; }
 
+/* 車両モデル一覧 */
+body.gallery > :not(canvas, #gallery, dialog), body.gallery #minimap { visibility: hidden; }
+#gallery { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+#gallery .pad { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; }
+#gallery .pad:active { cursor: grabbing; }
+#gallery :is(header, .trains, footer) { position: absolute; pointer-events: auto; background: #101416d9; border-radius: 8px; }
+#gallery header { top: 10px; left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 4px 14px; }
+#gallery h2 { margin: 0; font-size: 15px; }
+#gallery button { padding: 8px 12px; font-size: 13px; background: none; border-radius: 5px; white-space: nowrap; }
+#gallery button:hover { background: #ffffff1f; }
+#gallery button[aria-pressed="true"] { background: var(--yellow); color: #1c1a10; }
+#gallery kbd { margin-left: 8px; }
+#gallery .trains { top: 62px; left: 12px; width: 178px; display: grid; gap: 4px; padding: 6px; }
+#gallery .trains button { display: grid; gap: 2px; text-align: left; border-left: 5px solid var(--line); }
+#gallery .trains span { font-size: 11px; opacity: 0.75; }
+#gallery .state { position: absolute; inset: 45% 0 auto; margin: 0; text-align: center; color: #14181a; font-size: 14px; }
+#gallery footer { left: 12px; right: 12px; bottom: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+#gallery .about { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; font-size: 15px; }
+#gallery .about span, #gallery .deeds span { font-size: 12px; color: var(--dim); }
+#gallery .cars { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #5b666b transparent; }
+#gallery .deeds { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+#gallery .deeds button:not([aria-pressed="true"]) { background: #ffffff14; }
+#gallery .deeds span { margin-left: auto; }
+@media (max-width: 700px) {
+  #gallery .trains { left: 12px; right: 12px; width: auto; display: flex; overflow-x: auto; }
+  #gallery .deeds span { display: none; }
+}
+
 #licenses { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; padding: 20px 22px; color: var(--ink); background: #1a1f22; border: 1px solid #39414a; border-radius: 10px; font-size: 14px; line-height: 1.7; }
 #licenses::backdrop { background: #000a; }
 #licenses h2 { margin: 0 0 12px; font-size: 18px; }

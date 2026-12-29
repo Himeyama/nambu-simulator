@@ -1,10 +1,10 @@
-"""スクーターと、踏切の警報機・遮断機の形を、scripts/bake_vehicles.py で焼くために書き出す。
+"""スクーターと、踏切の警報機・遮断機と、交差点の信号機の形を、scripts/bake_vehicles.py で焼くために書き出す。
 
 使い方: python scripts/export_scooter.py 出力のフォルダー
 続けて http://localhost:8771/ をブラウザーで開き、「書き出しました」と表示されたら Ctrl+C で止める。
 
-形は app/scooter.js と app/crossings.js がブラウザーの中で作るので、部品の順と頂点の順を変えずに、そのまま受け取る。
-出力 scooter.bin・crossing.bin は、見出し (JSON) の長さ、見出し、部品ごとの頂点の位置 (float32) と三角形の番号 (uint32)。
+形は app/scooter.js・app/crossings.js・app/lamps.js がブラウザーの中で作るので、部品の順と頂点の順を変えずに、そのまま受け取る。
+出力 scooter.bin・crossing.bin・signal.bin は、見出し (JSON) の長さ、見出し、部品ごとの頂点の位置 (float32) と三角形の番号 (uint32)。
 """
 
 import sys
@@ -18,6 +18,7 @@ PAGE = """<!doctype html><meta charset="utf-8"><title>書き出し中</title>
 import * as THREE from "three";
 import { Scooter } from "/app/scooter.js";
 import { gear } from "/app/crossings.js";
+import { signalGear } from "/app/lamps.js";
 const scooter = new Scooter(), v = new THREE.Vector3();
 scooter.root.updateMatrixWorld(true);
 async function send(name, parts) {
@@ -33,7 +34,7 @@ text += " ".repeat((4 - (new TextEncoder().encode(text).length % 4)) % 4);
 const bytes = new TextEncoder().encode(text), sent = await fetch(name, { method: "POST", body: new Blob([new Uint32Array([bytes.length]), bytes, ...body]) });
 return sent.ok;
 }
-const done = [await send("/scooter.bin", scooter.parts), await send("/crossing.bin", gear().map((geometry) => ({ mesh: new THREE.Mesh(geometry), wheel: 0 })))];
+const done = [await send("/scooter.bin", scooter.parts), ...await Promise.all(Object.entries({ crossing: gear(), signal: signalGear() }).map(([name, list]) => send(`/${name}.bin`, list.map((geometry) => ({ mesh: new THREE.Mesh(geometry), wheel: 0 })))))];
 document.title = done.every(Boolean) ? "書き出しました" : "失敗しました";
 document.body.append(document.title);
 </script>"""
@@ -54,7 +55,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        (OUT / {"/scooter.bin": "scooter.bin", "/crossing.bin": "crossing.bin"}[self.path]).write_bytes(self.rfile.read(int(self.headers["Content-Length"])))
+        (OUT / {f"/{n}.bin": f"{n}.bin" for n in ("scooter", "crossing", "signal")}[self.path]).write_bytes(self.rfile.read(int(self.headers["Content-Length"])))
         self.send_response(204)
         self.end_headers()
 

@@ -3,13 +3,13 @@
 // 1両の三角形が多いので、同じ形をまとめて描き、近い車両だけに使う。遠い車両は rails.js の簡単な形のまま描く。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { wear } from "./bake.js?v=62";
-import { greenCar, greenMaterial } from "./greencar.js?v=62";
-import { destination, shadowBox, hidden } from "./trains.js?v=62";
+import { wear } from "./bake.js?v=63";
+import { greenCar, greenMaterial } from "./greencar.js?v=63";
+import { destination, shadowBox, hidden } from "./trains.js?v=63";
 
 const NEAR = 280, MOST = 44; // 細かい形で描く距離 (m) と、1種類あたりの両数の上限
 // 帯の色は、上から [窓の下の帯, その下の帯, いちばん下の細い線, 窓の上の帯]。to は [東京方面, 横浜方面] の行先。model は、E233系でない車両のモデルの種類
-const LIVERIES = {
+export const LIVERIES = {
   sky: { bands: ["#16a4da", "#16a4da", "#0f86bd", "#16a4da"], kind: "各停", to: ["大宮", "大船"] }, // 京浜東北線
   navy: { kind: "普通", to: ["千葉", "逗子"], model: "e235" }, // 横須賀線。帯は、モデルの色のまま
   citrus: { bands: ["#ee7d1c", "#2c8a4b", "#2c8a4b", "#2c8a4b"], kind: "普通", to: ["東京", "熱海"], green: true }, // 東海道線
@@ -17,14 +17,14 @@ const LIVERIES = {
   express: { to: [], model: "n700s", near: 800, pans: [4, 11], box: [3.3, 3.2, 24.9] }, // 東海道新幹線。near は細かい形で描く距離、pans はパンタグラフのある車両（5・12号車）、box は影の箱の大きさ (m)
 };
 const BANDS = ["band_yellow", "band_orange", "band_brown", "band_top"];
-const WHEELS = new Set(["bogie", "wheel", "tread"]);
+export const WHEELS = new Set(["bogie", "wheel", "tread"]);
 const SKIP = new Set(["interior", "lamp"]); // 走っている車両の外からは、ほとんど見えない
 
 /** 車体に貼った面を、遠くでも車体より手前に描く。前にあるものほど大きくする。 */
-const LAYERS = { n700_blue: 1, n700_seam: 1, n700_frame: 1, n700_glass: 2, n700_case: 2, n700_head: 3, n700_tail: 3 };
+export const LAYERS = { n700_blue: 1, n700_seam: 1, n700_frame: 1, n700_glass: 2, n700_case: 2, n700_head: 3, n700_tail: 3 };
 
 /** 窓の上と下の帯は同じ材質なので、高さで分ける。返す値は [名前, 材質, 形]。 */
-function split([material, geometry]) {
+export function split([material, geometry]) {
   if (material.name !== "band_yellow") return [[material.name, material, geometry]];
   const lists = [[], []], { index, attributes: { position } } = geometry;
   for (let i = 0; i < index.count; i += 3) lists[position.getY(index.getX(i)) > 2.5 ? 1 : 0].push(index.getX(i), index.getX(i + 1), index.getX(i + 2));

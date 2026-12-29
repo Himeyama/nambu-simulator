@@ -2,20 +2,20 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=62";
-import { WALLS, wallTexture } from "./facades.js?v=62";
-import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=62";
-import { SIGHT, SUN } from "./light.js?v=62";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=62";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=62";
-import { Turnouts } from "./turnouts.js?v=62";
-import { Skyline } from "./skyline.js?v=62";
-import { DEEP } from "./water.js?v=62";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=63";
+import { WALLS, wallTexture } from "./facades.js?v=63";
+import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=63";
+import { SIGHT, SUN } from "./light.js?v=63";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=63";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=63";
+import { Turnouts } from "./turnouts.js?v=63";
+import { Skyline } from "./skyline.js?v=63";
+import { DEEP } from "./water.js?v=63";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
 const BEHIND = 450;
-const FINE = 650; // 枕木・柵を描く距離
+const FINE = 650; // 枕木を描く距離
 const GROUND = -0.6; // レール面から見た地面の高さ
 const LEFT_EDGE = 9; // 自動生成の建物はこれより外側に置く
 const RIGHT_EDGE = -13;
@@ -562,15 +562,13 @@ function buildChunk(town, index) {
     }
   }
 
-  /** 地上の電車区。砕石を敷き、外側の柵と、線路をまたぐ架線の柱を立てる。 */
+  /** 地上の電車区。砕石を敷き、線路をまたぐ架線の柱を立てる。 */
   function layYard() {
     for (let z = 0; z < run; z += 5) {
       const spans = [z, z + 5].map((t) => lines.yard(start + t));
       if (!spans[0] || !spans[1]) continue;
       const at = (t, side) => spans[t > z ? 1 : 0][side];
       yard.ribbon(-0.6, 0.33, z, z + 5, (t) => at(t, "left") + 2.6, (t) => at(t, "right") - 2.6, "#8b8781", { kind: "ballast" });
-      for (const y of [0, 0.6]) yardFine.ribbon(y, 0.06, z, z + 5, (t) => at(t, "right") - 3.4, (t) => at(t, "right") - 3.45, "#d8dbdb");
-      for (const t of [z + 1.2, z + 3.7]) yardFine.box(spans[0].right + ((spans[1].right - spans[0].right) * (t - z)) / 5 - 3.42, GROUND, t, 0.07, 1.3, 0.07, "#c4c8c8");
     }
     const here = yardGantry(town, index);
     if (!here) return;
@@ -585,7 +583,7 @@ function buildChunk(town, index) {
     for (let x = right + 2; x < left - 1.9; x += 2) { const p = clear.at(s, x); if (town.land.onRoad(p.x, p.z)) return true; }
     return false;
   });
-  // 高架・盛土・柵
+  // 高架・盛土。地上の柵は fences.js
   for (let z = 2.5; z < run; z += 5) {
     const { deck: h } = route.at(start + z), { left, right, station } = lines.bounds(start + z);
     const l = (t) => lines.bounds(start + t).left, r = (t) => lines.bounds(start + t).right;
@@ -608,18 +606,14 @@ function buildChunk(town, index) {
     }
     // 川を渡る所は橋げたで支える
     if (h <= 0.3 && [-2.5, 0, 2.5].some((dz) => [0, lines.downAt(start + z)].some((d) => { const p = clear.at(start + z + dz, d); return water.at(p.x, p.z); }))) track.ribbon(-1.25, 0.66, z - 2.5, z + 2.5, (t) => high(t) + 2.3, (t) => low(t) - 2.3, "#6f7f7c", { under: true, caps: true });
-    for (const [x, at] of [[left, l], [right, r]]) {
+    if (h > 0.3) for (const [x, at] of [[left, l], [right, r]]) {
       if ([-2.5, -1.25, 0, 1.25, 2.5].some((dz) => atCrossing(z + dz, at(z + dz)))) continue;
       const open = station?.platforms.some((p) => {
         const s = start + z - station.middle, edge = lines.edge(x === left ? p.left : p.right, start + z);
         return s > p.from - 3 && s < p.to + 3 && Math.abs(edge - x) < 0.6;
       });
       if (open || [-2.5, -1.25, 0, 1.25, 2.5].some((dz) => hits(at(z + dz), z + dz, -0.6, 1.1, 1.55))) continue;
-      if (h > 0.3) track.ribbon(-0.6, 1.7, z - 2.5, z + 2.5, (t) => at(t) + 0.09, (t) => at(t) - 0.09, "#c0c4c6");
-      else {
-        for (const y of [0, 0.6]) fine.ribbon(y, 0.06, z - 2.5, z + 2.5, (t) => at(t) + 0.025, (t) => at(t) - 0.025, "#d8dbdb");
-        for (const dz of [-1.25, 1.25]) fine.box(at(z + dz), GROUND, z + dz, 0.07, 1.3, 0.07, "#c4c8c8");
-      }
+      track.ribbon(-0.6, 1.7, z - 2.5, z + 2.5, (t) => at(t) + 0.09, (t) => at(t) - 0.09, "#c0c4c6");
     }
   }
 

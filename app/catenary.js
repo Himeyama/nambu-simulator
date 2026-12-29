@@ -3,7 +3,7 @@
 // 柱とビームは街や線路の形に混ぜ、架線と金具は、近くの分だけをまとめて描く。高さはレール面から。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { tint } from "./utility.js?v=62";
+import { tint } from "./utility.js?v=63";
 
 const SPAN = 50, FIRST = 2; // 南武線の架線柱の間隔と、最初の柱の距離程 (m)
 const CONTACT = 5.02, MESSENGER = 5.9; // トロリ線と、支える所でのちょう架線の高さ

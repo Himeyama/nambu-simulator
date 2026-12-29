@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="武蔵中原駅に停車中のE233系と運転台の計器">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app/style.css?v=62">
+<link rel="stylesheet" href="app/style.css?v=63">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -83,6 +83,7 @@
     <button id="ats-off" aria-pressed="false">ATS オフ</button>
     <button id="shinkansen" aria-pressed="false">新幹線モード</button>
     <button id="linear" aria-pressed="false">リニアモード</button>
+    <button id="show-trains">車両モデル一覧</button>
     <button id="show-licenses">ライセンス情報</button>
   </div>
 </nav>
@@ -126,6 +127,18 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</pre></details>
   <form method="dialog"><button>閉じる</button></form>
 </dialog>
+
+<section id="gallery" role="dialog" aria-modal="true" aria-labelledby="gallery-title" hidden>
+  <div class="pad" aria-hidden="true"></div>
+  <header><h2 id="gallery-title">車両モデル一覧</h2><button class="close">閉じる<kbd>Esc</kbd></button></header>
+  <div class="trains" role="group" aria-label="車両"></div>
+  <p class="state" role="status"></p>
+  <footer>
+    <p class="about"></p>
+    <div class="cars" role="group" aria-label="見る車両"></div>
+    <div class="deeds" role="group" aria-label="操作"><button data-do="inside">車内を見る</button><button data-do="doors">ドアを開ける</button><button data-do="lamps">尾灯にする</button><button data-do="spin">自動回転</button><span>ドラッグ：回す　ホイール：遠近　右ドラッグ：動かす</span></div>
+  </footer>
+</section>
 
 <canvas id="minimap" role="img" aria-label="周りの地図"></canvas>
 <section id="stroll" aria-label="歩くときの操作">
@@ -171,6 +184,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   <div id="brief"></div>
 </section>
 
-<script id="main" type="module" src="app/main.js?v=62"></script>
+<script id="main" type="module" src="app/main.js?v=63"></script>
 </body>
 </html>

@@ -2,11 +2,13 @@
 
 使い方: python scripts/export_town.py 出力のフォルダー
 続けて http://localhost:8770/ をブラウザーで開いたままにする。街を端から端まで組み立て、数分で「書き出しました」と表示する。終わったら Ctrl+C で止める。
+http://localhost:8770/?city を開くと、外側の街 (city_*) だけを書き出す。
 
 街はブラウザーの中で組み立てるので、配るときにだけ app/main.js の末尾へ書き出しの処理を足す。元のファイルは変えない。
 
 出力（どれも float32 の並び。座標は地図と同じで、x = 東、y = 上、z = 南）
   chunk_* station_* rail_* over_*  三角形の頂点
+  city_*   外側の街の建物の、三角形の頂点
   trees    木の x, y, z, 半径, 高さ
   deck     高架の床の x, z, 高さ。後に並ぶものほど優先する
   line     南武線の x, z
@@ -43,7 +45,12 @@ EXPORT = r"""
     lists.reduce((n, l) => (all.set(l, n), n + l.length), 0);
     return all;
   };
+  // 外側の街。全部の区画を組み立ててから送る
+  while (!city.names) await pause();
+  for (const all = () => city.names.every(({ name }) => city.tiles.get(name)?.group); !all(); ) { city.update({ x: 0, z: 0 }, { x: 0, z: 0 }, 1e9, false); await pause(); }
   world.updateMatrixWorld(true);
+  for (const [, { a, c, mesh }] of city.tiles) if (mesh) await send(`city_${a}_${c}`, soup(mesh));
+  if (location.search === "?city") return void (document.title = "書き出しました");
   town.gaps = [];
   town.reset();
   await send("terrain", terrain.heights);

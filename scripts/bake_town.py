@@ -14,6 +14,7 @@
   deck    床の、地面からの高さ (m)
 """
 
+import gzip
 import json
 import sys
 from pathlib import Path
@@ -25,7 +26,7 @@ SOURCE, OUT, *ONLY = sys.argv[sys.argv.index("--") + 1 :]
 SOURCE, OUT = Path(SOURCE), Path(OUT)
 TILE, PIXELS = 512, 256
 CELL = TILE / PIXELS
-AWAY = 900  # 線路からこれより遠い区画は焼かない (m)
+AWAY = 900  # 線路からこれより遠い区画は、外側の街 (city_*.bin) の建物があるときだけ焼く (m)
 REACH = 260  # 区画の外側で、影や照り返しを考える範囲 (m)
 LAYERS = (1.9, 7.0, 18.0)
 GROUND = -0.6
@@ -41,12 +42,37 @@ def load(name):
 heights = load("terrain.bin").reshape(TERRAIN["nz"], TERRAIN["nx"])
 
 
+def outskirts():
+    """外側の街の、粗い地形 (app/data/city/terrain.bin)。"""
+    folder = Path(__file__).resolve().parent.parent / "app/data/city"
+    head = json.loads((folder / "tiles.json").read_text("utf-8"))["terrain"]
+    count, shape = head["nx"] * head["nz"], (head["nz"], head["nx"])
+    raw = np.frombuffer(gzip.decompress((folder / "terrain.bin").read_bytes()), np.uint8)
+    steps = (raw[:count].astype(np.uint16) | raw[count : count * 2].astype(np.uint16) << 8).astype(np.int16).reshape(shape)
+    return head, np.cumsum(steps.astype(np.int64), 1) * head["unit"], raw[count * 2 : count * 3].reshape(shape)
+
+
+FAR, far_heights, far_marks = outskirts()
+
+
+def node(i, k):
+    """格子の点の高さ。app/terrain.js の node と同じ。"""
+    step = FAR["cell"] / TERRAIN["cell"]
+    u, v = (i - (FAR["x"] - TERRAIN["x"]) / TERRAIN["cell"]) / step, (k - (FAR["z"] - TERRAIN["z"]) / TERRAIN["cell"]) / step
+    a, c = np.clip(np.floor(u).astype(int), 0, FAR["nx"] - 2), np.clip(np.floor(v).astype(int), 0, FAR["nz"] - 2)
+    s, t, h = np.clip(u - a, 0, 1), np.clip(v - c, 0, 1), far_heights
+    p, q = h[c, a + 1], h[c + 1, a]
+    rough = np.where(s + t <= 1, h[c, a] + (p - h[c, a]) * s + (q - h[c, a]) * t, h[c + 1, a + 1] * (s + t - 1) + q * (1 - s) + p * (1 - t))
+    inside = (i >= 0) & (k >= 0) & (i < TERRAIN["nx"]) & (k < TERRAIN["nz"]) & ((far_marks[c, a] & 2) > 0)
+    return np.where(inside, heights[np.clip(k, 0, TERRAIN["nz"] - 1), np.clip(i, 0, TERRAIN["nx"] - 1)], rough)
+
+
 def ground_at(x, z):
     """地面の高さ。app/terrain.js の at と同じ補間。"""
     u, v = (x - TERRAIN["x"]) / TERRAIN["cell"], (z - TERRAIN["z"]) / TERRAIN["cell"]
-    i, k = np.clip(np.floor(u).astype(int), 0, TERRAIN["nx"] - 2), np.clip(np.floor(v).astype(int), 0, TERRAIN["nz"] - 2)
-    s, t = np.clip(u - i, 0, 1), np.clip(v - k, 0, 1)
-    a, b, c, d = heights[k, i], heights[k, i + 1], heights[k + 1, i], heights[k + 1, i + 1]
+    i, k = np.floor(u).astype(int), np.floor(v).astype(int)
+    s, t = u - i, v - k
+    a, b, c, d = node(i, k), node(i + 1, k), node(i, k + 1), node(i + 1, k + 1)
     return np.where(s + t <= 1, a + (b - a) * s + (c - a) * t, d + (c - d) * (1 - s) + (b - d) * (1 - t)) + GROUND
 
 
@@ -164,20 +190,26 @@ def land(x, z):
     return np.concatenate([np.stack([a, c, b], 2).reshape(-1, 3), np.stack([b, c, d], 2).reshape(-1, 3)])
 
 
+def wanted(middle):
+    """焼く区画。線路の近くか、外側の街の、建物のある所。"""
+    line = load("line.bin").reshape(-1, 2)
+    key, count = np.unique(np.floor(middle[:, [0, 2]] / TILE).astype(int), axis=0, return_counts=True)
+    outside = {tuple(map(int, p.stem.split("_")[1:])) for p in SOURCE.glob("city_*.bin")}  # 1024 m の区画
+    want = []
+    for (a, c), n in zip(key.tolist(), count, strict=True):
+        corner = np.array([a, c]) * TILE
+        gap = np.hypot(*(line - np.clip(line, corner, corner + TILE)).T).min()
+        if n > (200 if gap < AWAY else 20) and (gap < AWAY or (a // 2, c // 2) in outside):
+            want.append((a, c))
+    return want
+
+
 def main():
     scene, sky, light = setup()
     OUT.mkdir(parents=True, exist_ok=True)
     soup, middle = solids()
-    line, decks = load("line.bin").reshape(-1, 2), load("deck.bin").reshape(-1, 3)
-    # 焼く区画。線路の近くに建物のある所
-    key = np.unique(np.floor(middle[:, [0, 2]] / TILE).astype(int), axis=0)
-    want = []
-    for a, c in key:
-        here = (np.floor(middle[:, 0] / TILE) == a) & (np.floor(middle[:, 2] / TILE) == c)
-        corner = np.array([a, c]) * TILE
-        gap = np.hypot(*(line - np.clip(line, corner, corner + TILE)).T).min()
-        if here.sum() > 200 and gap < AWAY:
-            want.append((int(a), int(c)))
+    decks = load("deck.bin").reshape(-1, 3)
+    want = wanted(middle)
     print("tiles", len(want), flush=True)
     share = next((s for s in ONLY if "/" in s), None)
     if share:  # 何番目/いくつに分けるか。焼き終えた区画は飛ばす

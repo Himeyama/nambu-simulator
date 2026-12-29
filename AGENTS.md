@@ -83,24 +83,36 @@ uv run --no-project --with numpy --with scipy --with pillow python -I -X utf8 sc
 
 ### 自動車・スクーター・自動販売機・踏切の陰影
 
-すき間と足元の暗さは `bake_vehicles.py` で計算し、`app/textures/` の `cars-shade.jpg`・`vending-shade.jpg`・`contact.jpg`（地面に落ちる陰り）・`crossing-shade.jpg`（踏切の溝と、警報機の足元）と、`app/data/` の `scooter-shade.bin`・`crossing-shade.bin` に焼いてある。画面に重ねるのは `app/shade.js`。`app/data/cars.bin`、スクーターの形、踏切の警報機と遮断機の形（`app/crossings.js` の `gear`）、自動販売機の正面の絵の配置のどれかを変えたら焼き直し、`app/shade.js` の `VERSION` を上げる。自動販売機の凹凸は、スクリプトの `relief` に、絵と同じ画素の位置で書いてある。
+すき間と足元の暗さは `bake_vehicles.py` で計算し、信号機は `signal-foot.jpg`（柱の足元）と `signal-shade.bin`、ほかは `app/textures/` の `cars-shade.jpg`・`vending-shade.jpg`・`contact.jpg`（地面に落ちる陰り）・`crossing-shade.jpg`（踏切の溝と、警報機の足元）と、`app/data/` の `scooter-shade.bin`・`crossing-shade.bin` に焼いてある。画面に重ねるのは `app/shade.js`。`app/data/cars.bin`、スクーターの形、踏切の警報機と遮断機の形（`app/crossings.js` の `gear`）、信号機の形（`app/lamps.js` の `signalGear`）、自動販売機の正面の絵の配置のどれかを変えたら焼き直し、`app/shade.js` の `VERSION` を上げる。自動販売機の凹凸は、スクリプトの `relief` に、絵と同じ画素の位置で書いてある。
 
 ```powershell
 python scripts/export_scooter.py 書き出しのフォルダー  # http://localhost:8771/ を開き、「書き出しました」と出たら Ctrl+C で止める
-blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app  # 末尾に crossing を付けると、踏切だけを焼く
+blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app  # 末尾に crossing か signal を付けると、踏切か信号機だけを焼く
 ```
 
 ## 踏切の坂
 
 道から踏切の路面へ上がる坂は `app/ramps.js` が作る。走る車と、歩く人・スクーターの足元の高さも、ここの `at` で決める。
 
-## 信号機の地名標識
+## 信号機
+
+灯器・腕・柱・制御箱は `app/lamps.js`。[信号機の資料](https://signal-net.sakura.ne.jp/sig_now.htm)の写真に合わせた2種類（平型 250 mm と、薄型 300 mm）があり、交差点ごとに決まる。
+
+### 地名標識
 
 信号機の腕に付ける交差点の名前は `app/plates.js` が描く。名前は `app/data/traffic.json` の `signals` の6番目の値で、OpenStreetMap から取る。35 m 以内に名前の無い信号には付けない。取り方は、スクリプトの先頭にある。
 
 ```powershell
 python -I -X utf8 scripts/build_signal_names.py names.json app/data
 ```
+
+## 線路ぎわの柵
+
+高架でも橋でもない線路の両側の柵は、`app/fences.js` が、線路・ホーム・踏切・道路の位置から作る。
+
+## 車両モデル一覧
+
+メニューの「車両モデル一覧」は `app/gallery.js`。車両を足したら `TRAINS` に足す。`.glb` の `?v=` は、`app/main.js`・`app/rides.js` とそろえる。
 
 ## 空と表面の写真
 
@@ -127,7 +139,7 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 
 ## 車内
 
-- ドアの上の画面（南武線・京浜東北線）は `app/doorheads.js`。左右とも駅の案内で、片方が日本語のとき、もう片方は英語にする。
+- ドアの上の画面（南武線・京浜東北線・横須賀線）は `app/doorheads.js`。左右とも駅の案内で、片方が日本語のとき、もう片方は英語にする。
 - 車内の明かりは `bake_cabin.py` で計算し、`app/textures/cabin.webp` に焼いてある。全路線で同じものを使う。車内の形を変えたら焼き直し、`app/bake.js` の `cabin.webp?v=` を上げる。
 
 ```powershell

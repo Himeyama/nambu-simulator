@@ -1,13 +1,15 @@
 """自動車・スクーター・自動販売機・踏切の、すき間や足元の暗さを Blender (Cycles) で計算して焼き込む。
 
-使い方: blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app [crossing = 踏切だけ]
-書き出しのフォルダーは、scripts/export_scooter.py の出力 (scooter.bin・crossing.bin)。自動車の形は app/data/cars.bin を使う。
+使い方: blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app [crossing = 踏切だけ、signal = 信号機だけ]
+書き出しのフォルダーは、scripts/export_scooter.py の出力 (scooter.bin・crossing.bin・signal.bin)。自動車の形は app/data/cars.bin を使う。
 
 - textures/cars-shade.jpg     自動車。textures/cars.jpg と同じ並びで、明るいほど開けた所
 - textures/vending-shade.jpg  自動販売機。左から、JR の駅の正面、ほかの正面、側面
 - textures/contact.jpg        地面に落ちる陰り。横4 x 縦3 の升に、自動車9種・スクーター・自動販売機。明るいほど暗い
 - textures/crossing-shade.jpg 踏切。左半分は、レールの脇の溝と敷板の継ぎ目 (横 2 m x 縦 1.2 m)、右半分は、警報機と遮断機の足元。明るいほど暗い
 - data/crossing-shade.bin     警報機と遮断機。app/crossings.js の gear の順に、頂点ごとに1バイト
+- textures/signal-foot.jpg    信号機の柱の足元。1.2 m 四方
+- data/signal-shade.bin       信号機。app/lamps.js の signalGear の順に、頂点ごとに1バイト
 - data/scooter-shade.bin      スクーター。app/scooter.js の部品の順に、頂点ごとに1バイト
 """
 
@@ -370,9 +372,29 @@ def crossing():
     save("crossing-shade", sheet, 92)
 
 
+def signal():
+    out = []
+    for points, faces in parts_of("signal.bin"):
+        clear()
+        shape = solid(points, faces)
+        ground()
+        out.append(bake_points(shape, 0.35))
+    (APP / "data/signal-shade.bin").write_bytes((np.clip(np.concatenate(out), 0, 1) * 255).round().astype("u1").tobytes())
+    size = 128
+    clear()
+    solid(points, faces)
+    foot = solid([(-0.6, 0.002, -0.6), (-0.6, 0.002, 0.6), (0.6, 0.002, 0.6), (0.6, 0.002, -0.6)], [(0, 1, 2, 3)], [(0, 0), (0, 1), (1, 1), (1, 0)])
+    away = np.minimum(np.arange(size) + 0.5, size - np.arange(size) - 0.5) / size * 1.2
+    edge = np.clip(np.minimum(away[None], away[:, None]) / 0.3, 0, 1)
+    save("signal-foot", (1 - bake(foot, size, size, 0.9)) * edge * edge * (3 - 2 * edge), 92)
+
+
 setup()
-crossing()
-if "crossing" in ONLY:
+if "signal" not in ONLY:
+    crossing()
+if "crossing" not in ONLY:
+    signal()
+if ONLY:
     sys.exit()
 marks = np.zeros((MARK[1] * MARKS[1], MARK[0] * MARKS[0]), np.float32)
 cars(marks)

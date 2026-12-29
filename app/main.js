@@ -1,50 +1,52 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=62";
-import { markCars, TownLight } from "./bake.js?v=62";
-import { Buffers } from "./buffers.js?v=62";
-import { Cars } from "./cars.js?v=62";
-import { Catenary } from "./catenary.js?v=62";
-import { beside, Clearance } from "./clear.js?v=62";
-import { Crossings } from "./crossings.js?v=62";
-import { Ramps } from "./ramps.js?v=62";
-import { clockText, Desk, START } from "./desk.js?v=62";
-import { Forest } from "./forest.js?v=62";
-import { Ground } from "./ground.js?v=62";
-import { Grass } from "./grass.js?v=62";
-import { Lines } from "./lines.js?v=62";
-import { doorways, Gates } from "./gates.js?v=62";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=62";
-import { Mascon } from "./mascon.js?v=62";
-import { Lots } from "./lots.js?v=62";
-import { Overpasses } from "./overpasses.js?v=62";
-import { People } from "./people.js?v=62";
-import { surfaces } from "./photos.js?v=62";
-import { Post } from "./post.js?v=62";
-import { loadFleet } from "./fleet.js?v=62";
-import { Props } from "./props.js?v=62";
-import { Rails } from "./rails.js?v=62";
-import { RoadSigns } from "./roadsigns.js?v=62";
-import { Roam } from "./roam.js?v=62";
-import { loadRoute } from "./route.js?v=62";
-import { Halts, READINGS as MORE, Ride } from "./rides.js?v=62";
-import { dispose, MATERIALS, Town } from "./scenery.js?v=62";
-import { Signals } from "./signals.js?v=62";
-import { Signs } from "./signs.js?v=62";
-import { CHANNELS, hasMelody, Sound } from "./sound.js?v=62";
-import { Site } from "./site.js?v=62";
-import { buildStation } from "./stations.js?v=62";
-import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=62";
-import { Utility } from "./utility.js?v=62";
-import { Cabin, FLOOR } from "./cabin.js?v=62";
-import { DoorHeads } from "./doorheads.js?v=62";
-import { Minimap } from "./minimap.js?v=62";
-import { Walker } from "./walker.js?v=62";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=63";
+import { markCars, TownLight } from "./bake.js?v=63";
+import { Buffers } from "./buffers.js?v=63";
+import { Cars } from "./cars.js?v=63";
+import { Catenary } from "./catenary.js?v=63";
+import { beside, Clearance } from "./clear.js?v=63";
+import { Crossings } from "./crossings.js?v=63";
+import { Ramps } from "./ramps.js?v=63";
+import { clockText, Desk, START } from "./desk.js?v=63";
+import { Forest } from "./forest.js?v=63";
+import { Ground } from "./ground.js?v=63";
+import { Grass } from "./grass.js?v=63";
+import { Lines } from "./lines.js?v=63";
+import { doorways, Gates } from "./gates.js?v=63";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=63";
+import { Mascon } from "./mascon.js?v=63";
+import { Lots } from "./lots.js?v=63";
+import { Overpasses } from "./overpasses.js?v=63";
+import { People } from "./people.js?v=63";
+import { surfaces } from "./photos.js?v=63";
+import { Post } from "./post.js?v=63";
+import { loadFleet } from "./fleet.js?v=63";
+import { Props } from "./props.js?v=63";
+import { Rails } from "./rails.js?v=63";
+import { RoadSigns } from "./roadsigns.js?v=63";
+import { Roam } from "./roam.js?v=63";
+import { loadRoute } from "./route.js?v=63";
+import { Halts, READINGS as MORE, Ride } from "./rides.js?v=63";
+import { dispose, MATERIALS, Town } from "./scenery.js?v=63";
+import { Signals } from "./signals.js?v=63";
+import { Signs } from "./signs.js?v=63";
+import { CHANNELS, hasMelody, Sound } from "./sound.js?v=63";
+import { Site } from "./site.js?v=63";
+import { buildStation } from "./stations.js?v=63";
+import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=63";
+import { Utility } from "./utility.js?v=63";
+import { Cabin, FLOOR } from "./cabin.js?v=63";
+import { DoorHeads } from "./doorheads.js?v=63";
+import { Gallery } from "./gallery.js?v=63";
+import { Minimap } from "./minimap.js?v=63";
+import { Walker } from "./walker.js?v=63";
 
-import { Water } from "./water.js?v=62";
-import { City } from "./city.js?v=62";
-import { Yards } from "./yards.js?v=62";
+import { Water } from "./water.js?v=63";
+import { City } from "./city.js?v=63";
+import { Fences } from "./fences.js?v=63";
+import { Yards } from "./yards.js?v=63";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -142,6 +144,7 @@ light.adopt(...rides.flatMap((ride) => ride.materials), ...Object.values(MATERIA
 const town = await stage(0.52, "車と人を並べています", () => new Town(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain, roofs, overpasses));
 const halts = new Halts(world, rides, town, buildStation, dispose); // 南武線でない路線の駅
 const site = await stage(0.52, "車と人を並べています", () => new Site({ route, lines, buildings, roads: roads.roads, zebras: roads.zebras, props, streets, layout, clear, water, overpasses, lots, crossings, terrain, streetcars, land })); // 人や電柱を立ててよい所
+const fences = await stage(0.53, "車と人を並べています", () => new Fences(world, { route, lines, tracks: [...layout.tracks, layout.tail], platforms: layout.platforms, clear, terrain, land, water, site, ramps, halts })); // 地上の線路の柵
 const roadsigns = await stage(0.53, "車と人を並べています", () => new RoadSigns(world, site)); // 道路標識。電柱より先に場所を取る
 const people = await stage(0.54, "車と人を並べています", () => new People(world, site));
 const catenary = await stage(0.55, "車と人を並べています", () => new Catenary(world, town, rails)); // 架線と、それを吊る金具
@@ -424,7 +427,7 @@ function makeTrain(ride, root, signs) {
     doors.push(doorways(node, base));
   }
   ride.train = { root, cars, doors, turn: () => { lamps(way); for (const mesh of boards) mesh.material = signs[way]; } };
-  if (ride === nambu || ride.id === "keihin") ride.heads = new DoorHeads(cars, (car) => cabin.plan(car, cars.length).doors, ride.id); // ドアの上の画面
+  if (ride.id !== "odakyu") ride.heads = new DoorHeads(cars, (car) => cabin.plan(car, cars.length).doors, ride.id); // ドアの上の画面
   root.visible = false;
   scene.add(root);
 }
@@ -823,6 +826,15 @@ function openPopup(name) {
 for (const [button, popup] of Object.entries(POPUPS)) $(`#${button}`).onclick = () => openPopup($(`#${popup}`).hidden ? button : null);
 addEventListener("pointerdown", (e) => { if (!e.target.closest?.(".popup, #mix, #more")) openPopup(null); });
 addEventListener("keydown", (e) => { if (e.key === "Escape") openPopup(null); });
+let gallery = null; // 車両モデル一覧
+$("#show-trains").onclick = async () => {
+  openPopup(null);
+  const loud = sound.on;
+  gallery ??= new Gallery($("#gallery"), renderer, scene, () => { gallery.after(); resize(); last = performance.now(); $("#more").focus(); });
+  gallery.after = () => { if (loud) sound.set(true); }; // 見ている間は、街の音を止める
+  if (loud) sound.set(false);
+  await gallery.show();
+};
 $("#show-licenses").onclick = () => { openPopup(null); $("#licenses").showModal(); };
 $("#licenses").onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }; // 枠の外を押したら閉じる
 $("#auto").onclick = () => { openPopup(null); setAuto(!auto.on); };
@@ -1425,6 +1437,10 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let last = 0;
 function frame(now) {
   if (busy) return void (last = now);
+  if (gallery?.on) { // 車両モデル一覧を見ている間は、街を止める
+    gallery.draw(Math.min(0.1, (now - last) / 1000));
+    return void (last = now);
+  }
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   clock += dt;
@@ -1452,6 +1468,7 @@ function frame(now) {
   const opened = (station, track) => track === ownTrack() && station === stations[next]?.station && arrived && doorsOpen();
   for (const ride of rides) ride.update(at.here, dt, time, ride === line ? { center: way * (position - half()), way, half: half() } : null, opened);
   ramps.update();
+  fences.update(at.here);
   streetcars.update(at.ahead(60), dt, sight(), at.here); // 踏切の開閉が決まってから動かす
   moveDoors(dt);
   gates.update(at.s, dt, (station, track) => opened(station, track) || others.openings.has(`${station.name} ${track}`));

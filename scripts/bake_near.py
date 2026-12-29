@@ -3,7 +3,7 @@
 使い方: blender -b --factory-startup -P scripts/bake_near.py -- 街の形のフォルダー 出力のフォルダー [区画の番号 "a,c" ... か、同時に動かすときの分担 "0/3"]
 続けて: python scripts/pack_near.py 出力のフォルダー app/near
 
-街の形は scripts/export_town.py で書き出す。焼く区画は app/light/tiles.json と同じ。bake_town.py の値（2 m 間隔）では出ない、壁の際や柱の足元を受け持つ。
+街の形は scripts/export_town.py で書き出す。焼く区画は bake_town.py と同じ。bake_town.py の値（2 m 間隔）では出ない、壁の際や柱の足元を受け持つ。
 
 出力 a_c.npz（どれも 1024 × 1024 の 0〜255。明るいほど開けている）
   low   地面の、6 m 以内の開け方
@@ -15,7 +15,6 @@
   deck  高架の下か。1 m 間隔
 """
 
-import json
 import sys
 from pathlib import Path
 
@@ -83,8 +82,7 @@ def main():
     town.OUT.mkdir(parents=True, exist_ok=True)
     soup, middle = town.solids()
     decks = town.load("deck.bin").reshape(-1, 3)
-    names = json.loads((Path(__file__).resolve().parent.parent / "app/light/tiles.json").read_text("utf-8"))
-    want = [tuple(map(int, n.split("_"))) for n in names]
+    want = town.wanted(middle)
     share = next((s for s in town.ONLY if "/" in s), None)
     if share:
         part, parts = map(int, share.split("/"))
