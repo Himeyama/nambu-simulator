@@ -2,13 +2,13 @@
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // 東海道新幹線は N700S (scripts/build_n700s.py)。ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { mast } from "./catenary.js?v=59";
-import { Builder } from "./scenery.js?v=59";
-import { E233 } from "./e233.js?v=59";
-import { Journey } from "./motion.js?v=59";
-import { DEEP } from "./water.js?v=59";
-import { SIGHT } from "./light.js?v=59";
-import { FULL, Junctions, WIDE } from "./turnouts.js?v=59";
+import { mast } from "./catenary.js?v=60";
+import { Builder } from "./scenery.js?v=60";
+import { E233 } from "./e233.js?v=60";
+import { Journey } from "./motion.js?v=60";
+import { DEEP } from "./water.js?v=60";
+import { SIGHT } from "./light.js?v=60";
+import { FULL, Junctions, WIDE } from "./turnouts.js?v=60";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)

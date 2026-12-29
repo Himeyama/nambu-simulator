@@ -1,10 +1,11 @@
 // 駅に降りて街を歩くモード。WASD で歩き、Shift で走り、スペースで跳ぶ。マウスで見回す。
 // 位置は地図の座標（街を入れるグループ world の中の座標）で持つ。向き yaw は 0 が +z、左へ回ると増える。
 import * as THREE from "three";
-import { loadAvatar } from "./avatar.js?v=59";
-import { FLOOR, RING, SEAT } from "./cabin.js?v=59";
-import { BASE, GRIPS, SADDLE, Scooter } from "./scooter.js?v=59";
-import { Solid } from "./solid.js?v=59";
+import { loadAvatar } from "./avatar.js?v=60";
+import { helmet } from "./helmet.js?v=60";
+import { FLOOR, RING, SEAT } from "./cabin.js?v=60";
+import { BASE, GRIPS, SADDLE, Scooter } from "./scooter.js?v=60";
+import { Solid } from "./solid.js?v=60";
 
 const GRAVITY = 9.80665; // 地球の標準重力 (m/s²)
 const LEAP = 2.97; // 踏み切る速さ (m/s)。人の垂直跳びと同じ、約 45 cm の高さになる
@@ -71,14 +72,16 @@ export class Walker {
   mount(on) {
     if (on && !this.scooter) {
       this.scooter = new Scooter();
-      this.adopt(...this.scooter.materials);
+      this.helmet = helmet();
+      this.avatar.wear(this.helmet.root);
+      this.adopt(...this.scooter.materials, ...this.helmet.materials);
       this.world.add(this.scooter.root);
     }
     if (this.riding === on) return;
     this.riding = on;
     this.pace = this.bend = this.lean = this.tilt = 0;
     this.velocity.set(0, 0, 0);
-    this.scooter.root.visible = on;
+    this.scooter.root.visible = this.helmet.root.visible = on;
     this.avatar.root.rotation.set(0, this.face, 0, on ? "YXZ" : "XYZ");
     if (on) { this.yaw = this.face; this.far = Math.max(this.far, 4.8); }
   }

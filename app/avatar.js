@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const FILE = "models/ningen-web.vrm?v=1";
-const BONES = ["hips", "spine", "chest", "neck", "leftUpperLeg", "leftLowerLeg", "leftFoot", "rightUpperLeg", "rightLowerLeg", "rightFoot", "leftUpperArm", "leftLowerArm", "leftHand", "rightUpperArm", "rightLowerArm", "rightHand"];
+const BONES = ["hips", "spine", "chest", "neck", "head", "leftUpperLeg", "leftLowerLeg", "leftFoot", "rightUpperLeg", "rightLowerLeg", "rightFoot", "leftUpperArm", "leftLowerArm", "leftHand", "rightUpperArm", "rightLowerArm", "rightHand"];
 const FINGERS = ["Index", "Middle", "Ring", "Little"].flatMap((f) => ["Proximal", "Intermediate", "Distal"].map((part) => `right${f}${part}`));
 const { lerp, clamp } = THREE.MathUtils;
 const euler = new THREE.Euler(), turn = new THREE.Quaternion(), wanted = new THREE.Quaternion(), above = new THREE.Quaternion();
@@ -32,6 +32,7 @@ class Avatar {
       return [name, { node, local: node.quaternion.clone(), rest, back: rest.clone().invert(), x: 0, y: 0, z: 0 }];
     }));
     this.hips = bones.hips.position.y;
+    this.crown = bones.head.matrixWorld.clone().invert(); // 元の姿勢の座標から、頭の骨の座標へ
     const reach = (from, to) => bones[from].getWorldPosition(new THREE.Vector3()).distanceTo(bones[to].getWorldPosition(new THREE.Vector3()));
     this.arm = [reach("rightUpperArm", "rightLowerArm"), reach("rightLowerArm", "rightHand")];
     this.sit = this.grip = 0; // 座る姿勢と、つり革を握る姿勢の度合い
@@ -46,6 +47,11 @@ class Avatar {
     adopt(...made.values());
     this.lit = [...made.values()].filter((m) => m.map);
     this.phase = this.time = this.air = this.pace = 0;
+  }
+  /** 頭に付ける。hat は、元の姿勢の座標で作った物。 */
+  wear(hat) {
+    hat.applyMatrix4(this.crown);
+    this.bones.head.node.add(hat);
   }
   /** 街の光を受ける材質に替える。 */
   #cloth({ name, map, color, transparent, alphaTest, side, depthWrite }) {

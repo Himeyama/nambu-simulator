@@ -106,7 +106,7 @@ uv run --no-project --with numpy --with scipy --with pillow python -I -X utf8 sc
 
 ## 車内
 
-- ドアの上の画面（南武線・京浜東北線）は `app/doorheads.js`。
+- ドアの上の画面（南武線・京浜東北線）は `app/doorheads.js`。左右とも駅の案内で、片方が日本語のとき、もう片方は英語にする。
 - 車内の明かりは `bake_cabin.py` で計算し、`app/textures/cabin.webp` に焼いてある。全路線で同じものを使う。車内の形を変えたら焼き直し、`app/bake.js` の `cabin.webp?v=` を上げる。
 
 ```powershell
@@ -123,7 +123,7 @@ uv run --no-project --with numpy --with scipy python -I -X utf8 scripts/round_ri
 
 - 歩くのは `app/walker.js`。改札は、ボタンを押さずに歩いて通れる。水面には入れず、道路の橋の上だけ川を渡れる。沿線から離れた外側の街には道路のデータが無く、そこの川は渡れない。
 - 右下の地図は `app/minimap.js`。音は、歩いている人の位置で聞こえる大きさを決める（`app/sound.js`）。
-- スクーターは `app/scooter.js`。形は、真横から撮った写真の画素の座標から作り、公表値の軸距で縮尺を合わせてある。
+- スクーターは `app/scooter.js`。形は、真横から撮った写真の画素の座標から作り、公表値の軸距で縮尺を合わせてある。乗る間だけかぶるヘルメットは `app/helmet.js`。
 
 ## 陰影の焼き直し
 
