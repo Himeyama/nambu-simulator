@@ -1,4 +1,5 @@
 // Blender で焼いた明るさ。街は scripts/bake_town.py、車両は scripts/bake_train.py で作る。
+// 壁の際・建物のすき間・屋上・高架の下の細かい陰影は scripts/bake_near.py で作り、近くだけに重ねる（NearShade）。
 // 街は、空の見える割合・照り返し・日なたを、2 m 間隔の点と高さごとの値で持ち、面のある場所と向きに合わせて読む。
 import * as THREE from "three";
 
@@ -8,13 +9,15 @@ const NEAR = 700; // 走り出す前に、必ず読んでおく範囲 (m)
 const MOST = 4; // 同時に読む数
 const GROUND = -0.6;
 const FAR = -1000; // 焼いていない区画の床の高さ。どこも高い所とみなし、空がすべて見えることにする
+const FINE = { size: 1024, slots: 4, near: 500, far: 740 }; // 細かい陰影の1区画の画素、縦横に持つ区画の数、薄れ始める距離と消える距離 (m)
 const SUNLIGHT = "vec3(1.0, 0.93, 0.83) * 5.2"; // light.js の太陽の色と強さ
 
+const NEAR_VERSION = 1; // near/ を変えたら上げる
 const uniforms = { townView: { value: new THREE.Matrix4() }, townCenter: { value: new THREE.Vector2() } };
 
 THREE.ShaderChunk.aomap_pars_fragment += `
   #ifdef USE_CSM
-    uniform sampler2D townSky, townGlow, townBase;
+    uniform sampler2D townSky, townGlow, townBase, townNear;
     uniform mat4 townView;
     uniform vec2 townCenter;
   #endif`;
@@ -26,23 +29,81 @@ THREE.ShaderChunk.aomap_fragment += `
     vec2 uv_ = (spot_.xz + face_.xz * 2.4) / ${WINDOW.toFixed(1)}; // 壁は、すぐ外側の点を読む
     float known_ = 1.0 - smoothstep(1450.0, 1750.0, distance(spot_.xz, townCenter));
     vec4 open_ = texture2D(townSky, uv_), glow_ = texture2D(townGlow, uv_);
-    float high_ = spot_.y - texture2D(townBase, uv_).r;
+    vec2 base_ = texture2D(townBase, uv_).rg; // 床の高さと、床の地面からの高さ
+    float high_ = spot_.y - base_.r, above_ = high_ + base_.g; // above_ は、地面からの高さ
+    // 細かい陰影。r = 低い所、g = 高い所（屋上と高架の裏も）、b = 高架の下の空、a = 高架の下か
+    vec4 near_ = texture2D(townNear, (spot_.xz + face_.xz * 0.6) / ${(TILE * FINE.slots).toFixed(1)});
+    float close_ = 1.0 - smoothstep(${FINE.near.toFixed(1)}, ${FINE.far.toFixed(1)}, distance(spot_.xz, townCenter));
+    float below_ = max(smoothstep(-0.45, -0.8, high_), step(face_.y, -0.7) * step(high_, 0.8)) * step(3.0, base_.g); // 高架の下
+    float under_ = mix(near_.b, 1.0, 0.1 + 0.25 * smoothstep(-0.4, -0.9, face_.y)); // 高架の裏は、地面からの照り返しの分だけ明るい
+    float wall_ = mix(min(1.0, near_.r * 1.7) * mix(0.62, 1.0, smoothstep(-0.2, 1.7, above_)), min(1.0, near_.g * 1.7), smoothstep(1.0, 6.0, above_)); // 開けた所の壁を 1 とする
+    wall_ = mix(wall_, 1.0, smoothstep(8.0, 18.0, above_) * (1.0 - below_));
+    float flat_ = above_ < 2.2 ? near_.r : below_ > 0.5 || base_.g < 3.0 ? near_.g : 1.0;
+    float tight_ = mix(1.0, mix(wall_, flat_, smoothstep(0.35, 0.75, abs(face_.y))), close_);
     float seen_ = mix(mix(mix(open_.r, open_.g, clamp((high_ - 1.9) / 5.1, 0.0, 1.0)), open_.b, clamp((high_ - 7.0) / 11.0, 0.0, 1.0)), 1.0, clamp((high_ - 18.0) / 30.0, 0.0, 1.0));
     float roof_ = smoothstep(0.5, 0.8, face_.y) * smoothstep(2.4, 3.4, high_); // 屋根や屋上
-    seen_ = mix(seen_, open_.a, roof_) * mix(1.0, 0.45, smoothstep(-1.5, -3.0, high_)); // 高架の下は暗い
+    seen_ = mix(seen_, open_.a, roof_) * mix(mix(1.0, 0.45, smoothstep(-1.5, -3.0, high_)), mix(1.0, under_, below_), close_); // 高架の下は暗い
     glow_.rg *= glow_.rg;
-    float bounce_ = mix(glow_.g, glow_.r, 0.5 + 0.5 * face_.y) * (1.0 - roof_) * mix(1.0, 0.4, smoothstep(10.0, 50.0, high_));
+    float bounce_ = mix(glow_.g, glow_.r, 0.5 + 0.5 * face_.y) * (1.0 - roof_) * mix(1.0, 0.4, smoothstep(10.0, 50.0, high_)) * mix(1.0, min(1.0, near_.b + 0.12), below_ * close_);
     float lit_ = mix(mix(glow_.b, 1.0, smoothstep(2.0, 5.0, high_)), glow_.a, roof_);
     seen_ = mix(1.0, sqrt(seen_ * seen_ + 0.12) / 1.058, known_); // 屋根に覆われた駅や高架の下にも、照明の分の明るさを残す
     reflectedLight.indirectDiffuse *= seen_;
     reflectedLight.indirectDiffuse += material.diffuseColor * RECIPROCAL_PI * ${SUNLIGHT} * bounce_ * known_;
     reflectedLight.indirectSpecular *= mix(0.12, 1.0, seen_);
+    reflectedLight.indirectDiffuse *= tight_;
+    reflectedLight.indirectSpecular *= tight_;
+    reflectedLight.directDiffuse *= mix(0.72, 1.0, tight_);
     // 影の計算が届かない遠くでは、焼いた影を使う
     float beyond_ = smoothstep(560.0, 740.0, vViewPosition.z) * known_;
     reflectedLight.directDiffuse *= mix(1.0, lit_, beyond_);
     reflectedLight.directSpecular *= mix(1.0, lit_, beyond_);
   }
   #endif`;
+
+/** 細かい陰影。近くの区画だけを、別のスレッドで復号して読む。 */
+class NearShade {
+  constructor(renderer) {
+    const { size, slots } = FINE, wide = size * slots, map = new THREE.DataTexture(new Uint8Array(wide * wide * 4).fill(255), wide, wide);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.minFilter = map.magFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
+    renderer.initTexture(map);
+    map.image.data = null; // GPU へ送ったら、手元には残さない
+    Object.assign(this, { renderer, map, tiles: new Set(), slots: new Array(slots * slots).fill(null), busy: false });
+    uniforms.townNear = { value: map };
+    fetch(new URL(`near/tiles.json?v=${NEAR_VERSION}`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(`near/tiles.json: ${r.status}`); return r.json(); })
+      .then((names) => { this.tiles = new Set(names); }).catch((error) => { console.error(error); }); // 読めなければ、細かい陰影なしで描く
+    this.worker = new Worker(new URL("near-worker.js?v=61", import.meta.url));
+    this.worker.onmessage = ({ data: { id: [name, slot], made, error } }) => {
+      this.busy = false;
+      if (error) console.error(error);
+      else if (this.slots[slot] === name) this.#write(name, made);
+    };
+    this.worker.onerror = (event) => { console.error(event.message); }; // 復号できなければ、busy のままにして、もう頼まない
+  }
+  #write(name, list) {
+    const { size, slots } = FINE, [a, c] = name.split("_").map(Number), part = new THREE.DataTexture(list, size, size);
+    part.needsUpdate = true;
+    this.renderer.copyTextureToTexture(part, this.map, null, new THREE.Vector2(THREE.MathUtils.euclideanModulo(a, slots) * size, THREE.MathUtils.euclideanModulo(c, slots) * size));
+    part.dispose();
+  }
+  /** 毎フレーム呼ぶ。(x, z) に近い区画から、1つずつ読む。 */
+  update({ x, z }) {
+    if (this.busy || !this.tiles.size) return;
+    const { size, slots } = FINE, ci = Math.round(x / TILE), ck = Math.round(z / TILE);
+    let best = null;
+    for (let a = ci - slots / 2; a < ci + slots / 2; a++) for (let c = ck - slots / 2; c < ck + slots / 2; c++) {
+      const slot = THREE.MathUtils.euclideanModulo(c, slots) * slots + THREE.MathUtils.euclideanModulo(a, slots), name = `${a}_${c}`, away = Math.hypot((a + 0.5) * TILE - x, (c + 0.5) * TILE - z);
+      if (this.slots[slot] !== name && (!best || away < best.away)) best = { name, slot, away };
+    }
+    if (!best) return;
+    const { name, slot } = best, old = this.slots[slot];
+    this.slots[slot] = name;
+    if (!this.tiles.has(name)) { if (this.tiles.has(old)) this.#write(name, (this.blank ??= new Uint8Array(size * size * 4).fill(255))); return; }
+    this.busy = true;
+    this.worker.postMessage({ id: [name, slot], url: new URL(`near/${name}.webp?v=${NEAR_VERSION}`, import.meta.url).href });
+  }
+}
 
 /** 灰色の絵を読み、1画素1バイトの並びにする。 */
 async function pixels(url) {
@@ -68,16 +129,18 @@ export class TownLight {
       map.image.data = null; // GPU へ送ったら、手元には残さない
       return map;
     };
+    /** 床の高さと、床の地面からの高さ。焼いていない所の値で埋める。 */
+    const floors = (count) => { const list = new Uint16Array(count * 2), far = THREE.DataUtils.toHalfFloat(FAR); for (let i = 0; i < list.length; i += 2) list[i] = far; return list; };
     const bright = () => new Uint8Array(SIZE * SIZE * 4).fill(255);
     const glow = bright();
     for (let i = 0; i < glow.length; i += 4) glow[i] = glow[i + 1] = 0;
-    this.maps = [make(THREE.RGBAFormat, THREE.UnsignedByteType, bright()), make(THREE.RGBAFormat, THREE.UnsignedByteType, glow), make(THREE.RedFormat, THREE.HalfFloatType, new Uint16Array(SIZE * SIZE).fill(THREE.DataUtils.toHalfFloat(FAR)))];
+    this.maps = [make(THREE.RGBAFormat, THREE.UnsignedByteType, bright()), make(THREE.RGBAFormat, THREE.UnsignedByteType, glow), make(THREE.RGFormat, THREE.HalfFloatType, floors(SIZE * SIZE))];
     this.uniforms = Object.assign(uniforms, { townSky: { value: this.maps[0] }, townGlow: { value: this.maps[1] }, townBase: { value: this.maps[2] } });
-    this.at = new THREE.Vector2();
+    this.near = new NearShade(renderer);
     this.list = fetch(new URL("light/tiles.json?v=5", import.meta.url)).then((r) => { if (!r.ok) throw new Error(`tiles.json: ${r.status}`); return r.json(); })
       .then((names) => { this.tiles = new Set(names); }).catch((error) => { console.error(error); }); // 読めなければ、焼いた明るさなしで描く
     const count = PIXELS * PIXELS;
-    this.blank = [new Uint8Array(count * 4).fill(255), new Uint8Array(count * 4).map((_, i) => (i % 4 < 2 ? 0 : 255)), new Uint16Array(count).fill(THREE.DataUtils.toHalfFloat(FAR))];
+    this.blank = [new Uint8Array(count * 4).fill(255), new Uint8Array(count * 4).map((_, i) => (i % 4 < 2 ? 0 : 255)), floors(count)];
   }
 
   /** 区画の値を、GPU の絵の決まった場所へ書く。場所は、区画の番号を SLOTS で割った余りで決まる。 */
@@ -94,11 +157,12 @@ export class TownLight {
   async #load(a, c, slot) {
     const name = `${a}_${c}`, data = await pixels(new URL(`light/${name}.webp?v=5`, import.meta.url));
     if (this.slots[slot]?.name !== name) return; // 読んでいる間に、遠くへ移った
-    const sky = new Uint8Array(PIXELS * PIXELS * 4), glow = new Uint8Array(PIXELS * PIXELS * 4), base = new Uint16Array(PIXELS * PIXELS), step = TILE / PIXELS, WIDE = PIXELS * 3;
+    const sky = new Uint8Array(PIXELS * PIXELS * 4), glow = new Uint8Array(PIXELS * PIXELS * 4), base = new Uint16Array(PIXELS * PIXELS * 2), step = TILE / PIXELS, WIDE = PIXELS * 3;
     for (let k = 0, n = 0; k < PIXELS; k++) for (let i = 0; i < PIXELS; i++, n++) {
       const at = (q) => data[((Math.floor(q / 3) * PIXELS + k) * WIDE + (q % 3) * PIXELS + i) * 4];
       for (let q = 0; q < 4; q++) { sky[n * 4 + q] = at(q); glow[n * 4 + q] = at(q + 4); }
-      base[n] = THREE.DataUtils.toHalfFloat(this.terrain.at(a * TILE + (i + 0.5) * step, c * TILE + (k + 0.5) * step) + GROUND + at(8) / 10);
+      base[n * 2] = THREE.DataUtils.toHalfFloat(this.terrain.at(a * TILE + (i + 0.5) * step, c * TILE + (k + 0.5) * step) + GROUND + at(8) / 10);
+      base[n * 2 + 1] = THREE.DataUtils.toHalfFloat(at(8) / 10);
     }
     this.#write(a, c, [sky, glow, base]);
   }
@@ -139,6 +203,7 @@ export class TownLight {
   /** 毎フレーム呼ぶ。at は街の描く中心。 */
   update(at, world, camera) {
     this.#gather(at.x, at.z);
+    this.near.update(at);
     world.updateMatrix();
     uniforms.townCenter.value.set(at.x, at.z);
     uniforms.townView.value.multiplyMatrices(this.inverse.copy(world.matrix).invert(), camera.matrixWorld);

@@ -285,4 +285,5 @@ def main():
         print("baked", number + 1, "/", len(want), a, c, flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

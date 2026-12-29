@@ -146,7 +146,14 @@ blender -b --factory-startup -P scripts/bake_town.py -- 街の形のフォルダ
 python scripts/pack_town.py 焼いた値のフォルダー app/light
 ```
 
-- 一部の区画だけ焼いたときは、その `.webp` だけを `app/light/` へ写し、`tiles.json` は上書きしない。
+- 建物と高架の細かい陰影（壁の際・建物のすき間・屋上・橋脚の足元・高架の裏）は、同じ街の形から 0.5 m 間隔で焼き、`app/near/` に入れる。街の形を変えたら、上の `app/light/` に続けて作り直し、`app/bake.js` の `NEAR_VERSION` を上げる。近く（740 m まで）だけに重ねる。焼く計算は、分担を付けて3つ同時に動かすと約8分で終わる。
+
+```powershell
+0..2 | ForEach-Object -Parallel { blender -b --factory-startup -P scripts/bake_near.py -- 街の形のフォルダー 焼いた値のフォルダー "$_/3" }
+uv run --no-project --with numpy --with scipy --with pillow python scripts/pack_near.py 焼いた値のフォルダー app/near
+```
+
+- 一部の区画だけ焼いたときは、その `.webp` だけを `app/light/`（`app/near/`）へ写し、`tiles.json` は上書きしない。
 
 - 車両を変えたら、`app/textures/train.jpg` を作り直す。
 
