@@ -1,11 +1,13 @@
-"""自動車・スクーター・自動販売機の、すき間や足元の暗さを Blender (Cycles) で計算して焼き込む。
+"""自動車・スクーター・自動販売機・踏切の、すき間や足元の暗さを Blender (Cycles) で計算して焼き込む。
 
-使い方: blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app
-書き出しのフォルダーは、scripts/export_scooter.py の出力 (scooter.bin)。自動車の形は app/data/cars.bin を使う。
+使い方: blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app [crossing = 踏切だけ]
+書き出しのフォルダーは、scripts/export_scooter.py の出力 (scooter.bin・crossing.bin)。自動車の形は app/data/cars.bin を使う。
 
 - textures/cars-shade.jpg     自動車。textures/cars.jpg と同じ並びで、明るいほど開けた所
 - textures/vending-shade.jpg  自動販売機。左から、JR の駅の正面、ほかの正面、側面
 - textures/contact.jpg        地面に落ちる陰り。横4 x 縦3 の升に、自動車9種・スクーター・自動販売機。明るいほど暗い
+- textures/crossing-shade.jpg 踏切。左半分は、レールの脇の溝と敷板の継ぎ目 (横 2 m x 縦 1.2 m)、右半分は、警報機と遮断機の足元。明るいほど暗い
+- data/crossing-shade.bin     警報機と遮断機。app/crossings.js の gear の順に、頂点ごとに1バイト
 - data/scooter-shade.bin      スクーター。app/scooter.js の部品の順に、頂点ごとに1バイト
 """
 
@@ -18,6 +20,7 @@ import bpy
 import numpy as np
 
 SOURCE, APP = (Path(p).resolve() for p in sys.argv[sys.argv.index("--") + 1 :][:2])
+ONLY = sys.argv[sys.argv.index("--") + 3 :]
 SAMPLES = 256
 CELL, STRIP = 512, 128  # 自動車1台の絵の大きさと、下の段（ナンバープレートなど）の高さ
 MARK, MARKS, ROOM = (128, 256), (4, 3), 1.0  # 地面の升の画素、升の数、物の大きさに足す幅 (m)。app/shade.js とそろえる
@@ -314,7 +317,63 @@ def vending(marks):
     save("vending-shade", sheet)
 
 
+def parts_of(name):
+    """書き出した部品の [頂点の位置, 三角形の番号] の並び。"""
+    data = (SOURCE / name).read_bytes()
+    head = int.from_bytes(data[:4], "little")
+    at, out = 4 + head, []
+    for part in json.loads(data[4 : 4 + head]):
+        points = np.frombuffer(data, "<f4", part["points"] * 3, at).reshape(-1, 3)
+        faces = np.frombuffer(data, "<u4", part["corners"], at + points.nbytes).reshape(-1, 3)
+        at += points.nbytes + faces.nbytes
+        out.append((points, faces))
+    return out
+
+
+def crossing():
+    wide, high = 256, 512
+    sheet = np.ones((high, wide * 2), np.float32)
+    (still, still_faces), (bar, bar_faces) = parts_of("crossing.bin")
+    # 警報機と遮断機。地面は、レール面から 0.6 m 下
+    clear()
+    shape = solid(still + [0, 0.6, 0], still_faces)
+    x0, x1, z0, z1 = 4.6, 6.6, -4.9, -2.5  # app/crossings.js の FOOT
+    foot = solid([(x0, 0.002, z0), (x0, 0.002, z1), (x1, 0.002, z1), (x1, 0.002, z0)], [(0, 1, 2, 3)], [(0, 0), (0, 1), (1, 1), (1, 0)])
+    dark = 1 - bake(foot, wide, high, 0.9)
+    x, y = (np.minimum(np.arange(n) + 0.5, n - np.arange(n) - 0.5) / n * s for n, s in ((wide, x1 - x0), (high, z1 - z0)))
+    edge = np.clip(np.minimum(x[None], y[:, None]) / 0.3, 0, 1)
+    sheet[:, wide:] = dark * edge * edge * (3 - 2 * edge)
+    bpy.data.objects.remove(foot)
+    ground()
+    out = [bake_points(shape, 0.5)]
+    clear()
+    out.append(bake_points(solid(bar, bar_faces), 0.15))
+    (APP / "data/crossing-shade.bin").write_bytes((np.clip(np.concatenate(out), 0, 1) * 255).round().astype("u1").tobytes())
+    # レールの脇の溝。横 2 m を線路の中心から左右に、縦 1.2 m に敷板1枚。前後に同じ物が続くので、3枚分を焼いて、まん中を使う
+    clear()
+    across = np.abs((np.arange(wide) + 0.5) / wide * 2 - 1)
+    deep = np.zeros((high * 3, wide), np.float32)
+    deep[:, (across > 0.46) & (across < 0.535)] = 0.06  # 車輪の通る溝
+    deep[:, (across > 0.598) & (across < 0.618)] = 0.05  # 外側のすき間
+    deep[:, (across >= 0.535) & (across <= 0.598)] = -0.02  # レールの頭
+    joint = np.arange(high * 3) % high
+    deep[np.ix_((joint < 4) | (joint >= high - 4), across <= 0.46)] = 0.03  # 敷板の継ぎ目
+    pad = np.pad(deep, 1, mode="edge")
+    corner = np.maximum(np.maximum(pad[:-1, :-1], pad[1:, :-1]), np.maximum(pad[:-1, 1:], pad[1:, 1:]))
+    v, u = np.mgrid[0 : high * 3 + 1, 0 : wide + 1]
+    points = np.stack([(u / wide - 0.5) * 2, -corner, (v / high - 1.5) * 1.2], -1).reshape(-1, 3)
+    n = (np.arange(high * 3)[:, None] * (wide + 1) + np.arange(wide)[None]).ravel()
+    panel = solid(points, np.stack([n, n + wide + 1, n + wide + 2, n + 1], -1), np.stack([u / wide, v / (high * 3)], -1).reshape(-1, 2))
+    groove = (1 - bake(panel, wide, high * 3, 0.25))[high : high * 2]
+    groove[:, (across >= 0.535) & (across <= 0.598)] = 0
+    sheet[:, :wide] = np.clip(groove, 0, 1) ** 0.7 * np.clip((1 - across) / 0.1, 0, 1)
+    save("crossing-shade", sheet, 92)
+
+
 setup()
+crossing()
+if "crossing" in ONLY:
+    sys.exit()
 marks = np.zeros((MARK[1] * MARKS[1], MARK[0] * MARKS[0]), np.float32)
 cars(marks)
 scooter(marks)

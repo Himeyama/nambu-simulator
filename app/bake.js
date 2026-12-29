@@ -73,7 +73,7 @@ class NearShade {
     uniforms.townNear = { value: map };
     fetch(new URL(`near/tiles.json?v=${NEAR_VERSION}`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(`near/tiles.json: ${r.status}`); return r.json(); })
       .then((names) => { this.tiles = new Set(names); }).catch((error) => { console.error(error); }); // 読めなければ、細かい陰影なしで描く
-    this.worker = new Worker(new URL("near-worker.js?v=61", import.meta.url));
+    this.worker = new Worker(new URL("near-worker.js?v=62", import.meta.url));
     this.worker.onmessage = ({ data: { id: [name, slot], made, error } }) => {
       this.busy = false;
       if (error) console.error(error);

@@ -2,7 +2,8 @@
 // 左側通行で、前の車との間を空け、赤信号と閉まった踏切の手前で止まる。自分の電車の近くだけを動かす。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { Rows, pickCar } from "./fleet.js?v=61";
+import { Rows, pickCar } from "./fleet.js?v=62";
+import { NamePlates } from "./plates.js?v=62";
 
 const GROUND = -0.6;
 const NEAR = 430, FAR = 520; // この距離に入った道に車を置き、離れたら片づける (m)
@@ -29,7 +30,8 @@ function unseen(sight, x, z, margin) {
 
 export class Cars {
   /** fleet は、駐車中の車と共通の形と材質（fleet.js）。 */
-  constructor(world, { nodes, edges, signals }, crossings, fleet, onRail, terrain, overpasses) {
+  constructor(world, { nodes, edges, signals }, crossings, fleet, onRail, terrain, overpasses, ramps) {
+    this.ramps = ramps; // 踏切と、その坂の高さ (ramps.js)
     this.terrain = terrain;
     this.overpasses = overpasses;
     this.crossings = crossings;
@@ -64,7 +66,7 @@ export class Cars {
       const mid = pts[pts.length >> 1], from = pts[0], to = pts.at(-1);
       for (const lane of twin) lane.box = [(from[0] + to[0] + mid[0]) / 3, (from[1] + to[1] + mid[1]) / 3, lane.length / 2];
     }
-    this.signals = signals.map((q) => q && { x: q[0] / 10, z: q[1] / 10, turn: q[2] / 1000, cross: q[3], heads: q[4].map(([x, z, a, group, w]) => ({ x: x / 10, z: z / 10, a: a / 1000, group, w: w / 10 })) });
+    this.signals = signals.map((q) => q && { x: q[0] / 10, z: q[1] / 10, turn: q[2] / 1000, cross: q[3], name: q[5], heads: q[4].map(([x, z, a, group, w]) => ({ x: x / 10, z: z / 10, a: a / 1000, group, w: w / 10 })) });
     for (const lane of this.lanes) {
       const end = this.nodes[lane.to], start = this.nodes[lane.from], n = lane.line.length, [p, q] = [lane.line[n - 2], lane.line[n - 1]];
       lane.end = Math.atan2(q[0] - p[0], q[1] - p[1]);
@@ -94,10 +96,12 @@ export class Cars {
     this.fleet = fleet;
     this.rows = new Rows(world, fleet, [20, 90, MOST]);
     this.dummy = new THREE.Object3D();
+    this.plate = new THREE.Object3D();
     this.dummy.rotation.order = "YXZ"; // 坂では、進む向きに傾ける
     this.color = new THREE.Color();
     this.buildLights(world);
-    this.materials = [this.metal];
+    this.plates = new NamePlates(world, this.signals.filter((q) => q?.name).map((q) => q.name), 200); // 交差点の名前
+    this.materials = [this.metal, this.plates.material];
   }
 
   // ---------- 踏切 ----------
@@ -189,6 +193,7 @@ export class Cars {
       this.shownAt = { x, z, all: !sight };
       this.shown = [];
       const { dummy } = this;
+      this.plates.begin();
       this.signals.forEach((q, id) => {
         if (!q || Math.hypot(q.x - x, q.z - z) > LIGHTS || unseen(sight, q.x, q.z, 160)) return; // 次に選び直すまでに見えてくる分も含める
         for (const h of q.heads) {
@@ -200,6 +205,7 @@ export class Cars {
           dummy.scale.setScalar(1);
           dummy.updateMatrix();
           this.poles.setMatrixAt(i, dummy.matrix);
+          if (q.name) this.plates.add(q.name[0], h.x, foot, h.z, h.a, this.plate);
           for (let k = 0; k < 3; k++) {
             const side = -2.7 + (1 - k) * 0.4; // 左（+x）から青・黄・赤
             dummy.position.set(h.x + Math.cos(h.a) * side - Math.sin(h.a) * 0.16, foot + 5.4, h.z - Math.sin(h.a) * side - Math.cos(h.a) * 0.16);
@@ -209,6 +215,7 @@ export class Cars {
           this.shown.push({ id, group: h.group, state: -1 });
         }
       });
+      this.plates.end();
       this.poles.count = this.shown.length;
       this.lamps.count = this.shown.length * 3;
       this.poles.instanceMatrix.needsUpdate = this.lamps.instanceMatrix.needsUpdate = true;
@@ -413,7 +420,7 @@ export class Cars {
       const f = this.point(car, car.s + car.half * 0.6);
       if (unseen(sight, f[0], f[1], 20)) continue;
       const r = this.point(car, car.s - car.half * 0.6);
-      const level = (p) => (lane.deck === null ? null : this.overpasses.height(lane.deck, ...p)) ?? this.terrain.at(...p) + GROUND, nose = level(f), tail = level(r);
+      const level = (p) => (lane.deck === null ? null : this.overpasses.height(lane.deck, ...p)) ?? this.ramps.at(...p) ?? this.terrain.at(...p) + GROUND, nose = level(f), tail = level(r);
       dummy.position.set((f[0] + r[0]) / 2, (nose + tail) / 2, (f[1] + r[1]) / 2);
       dummy.rotation.set(-Math.atan2(nose - tail, car.half * 1.2), Math.hypot(f[0] - r[0], f[1] - r[1]) > 0.3 ? Math.atan2(f[0] - r[0], f[1] - r[1]) : lane.start, 0);
       dummy.scale.setScalar(1);

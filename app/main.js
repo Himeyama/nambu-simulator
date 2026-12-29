@@ -1,49 +1,50 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=61";
-import { markCars, TownLight } from "./bake.js?v=61";
-import { Buffers } from "./buffers.js?v=61";
-import { Cars } from "./cars.js?v=61";
-import { Catenary } from "./catenary.js?v=61";
-import { beside, Clearance } from "./clear.js?v=61";
-import { Crossings } from "./crossings.js?v=61";
-import { clockText, Desk, START } from "./desk.js?v=61";
-import { Forest } from "./forest.js?v=61";
-import { Ground } from "./ground.js?v=61";
-import { Grass } from "./grass.js?v=61";
-import { Lines } from "./lines.js?v=61";
-import { doorways, Gates } from "./gates.js?v=61";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=61";
-import { Mascon } from "./mascon.js?v=61";
-import { Lots } from "./lots.js?v=61";
-import { Overpasses } from "./overpasses.js?v=61";
-import { People } from "./people.js?v=61";
-import { surfaces } from "./photos.js?v=61";
-import { Post } from "./post.js?v=61";
-import { loadFleet } from "./fleet.js?v=61";
-import { Props } from "./props.js?v=61";
-import { Rails } from "./rails.js?v=61";
-import { RoadSigns } from "./roadsigns.js?v=61";
-import { Roam } from "./roam.js?v=61";
-import { loadRoute } from "./route.js?v=61";
-import { Halts, READINGS as MORE, Ride } from "./rides.js?v=61";
-import { dispose, MATERIALS, Town } from "./scenery.js?v=61";
-import { Signals } from "./signals.js?v=61";
-import { Signs } from "./signs.js?v=61";
-import { CHANNELS, hasMelody, Sound } from "./sound.js?v=61";
-import { Site } from "./site.js?v=61";
-import { buildStation } from "./stations.js?v=61";
-import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=61";
-import { Utility } from "./utility.js?v=61";
-import { Cabin, FLOOR } from "./cabin.js?v=61";
-import { DoorHeads } from "./doorheads.js?v=61";
-import { Minimap } from "./minimap.js?v=61";
-import { Walker } from "./walker.js?v=61";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=62";
+import { markCars, TownLight } from "./bake.js?v=62";
+import { Buffers } from "./buffers.js?v=62";
+import { Cars } from "./cars.js?v=62";
+import { Catenary } from "./catenary.js?v=62";
+import { beside, Clearance } from "./clear.js?v=62";
+import { Crossings } from "./crossings.js?v=62";
+import { Ramps } from "./ramps.js?v=62";
+import { clockText, Desk, START } from "./desk.js?v=62";
+import { Forest } from "./forest.js?v=62";
+import { Ground } from "./ground.js?v=62";
+import { Grass } from "./grass.js?v=62";
+import { Lines } from "./lines.js?v=62";
+import { doorways, Gates } from "./gates.js?v=62";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=62";
+import { Mascon } from "./mascon.js?v=62";
+import { Lots } from "./lots.js?v=62";
+import { Overpasses } from "./overpasses.js?v=62";
+import { People } from "./people.js?v=62";
+import { surfaces } from "./photos.js?v=62";
+import { Post } from "./post.js?v=62";
+import { loadFleet } from "./fleet.js?v=62";
+import { Props } from "./props.js?v=62";
+import { Rails } from "./rails.js?v=62";
+import { RoadSigns } from "./roadsigns.js?v=62";
+import { Roam } from "./roam.js?v=62";
+import { loadRoute } from "./route.js?v=62";
+import { Halts, READINGS as MORE, Ride } from "./rides.js?v=62";
+import { dispose, MATERIALS, Town } from "./scenery.js?v=62";
+import { Signals } from "./signals.js?v=62";
+import { Signs } from "./signs.js?v=62";
+import { CHANNELS, hasMelody, Sound } from "./sound.js?v=62";
+import { Site } from "./site.js?v=62";
+import { buildStation } from "./stations.js?v=62";
+import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=62";
+import { Utility } from "./utility.js?v=62";
+import { Cabin, FLOOR } from "./cabin.js?v=62";
+import { DoorHeads } from "./doorheads.js?v=62";
+import { Minimap } from "./minimap.js?v=62";
+import { Walker } from "./walker.js?v=62";
 
-import { Water } from "./water.js?v=61";
-import { City } from "./city.js?v=61";
-import { Yards } from "./yards.js?v=61";
+import { Water } from "./water.js?v=62";
+import { City } from "./city.js?v=62";
+import { Yards } from "./yards.js?v=62";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -133,9 +134,10 @@ const signs = await stage(0.24, "踏切と標識を並べています", () => ne
 const signals = (nambu.signals = new Signals(world, route, lines));
 const rails = await build(0.25, 0.47, "並走する線路を並べています", 5400, new Rails(world, { ...layout, tracks: [...layout.tracks, layout.tail] }, clear, water, terrain, (x, z) => land.hasRoad(x, z), offStairs)); // 並行・交差するほかの路線
 const others = await stage(0.47, "並走する線路を並べています", () => new Traffic(world, route, lines)); // 南武線のほかの列車
-const streetcars = await stage(0.48, "車と人を並べています", () => new Cars(world, streets, crossings, fleet, (x, z) => strikes(x, z, -0.6, 1.5, 1.2), terrain, overpasses));
-others.reset(0, way, stations);
 for (const ride of rides) ride.build(world, clear, rails, roads.roads);
+const ramps = new Ramps(world, [{ route, lines, list: crossings.list }, ...rides.map((r) => ({ route: r.route, lines: r.lines, list: r.crossings.list }))], terrain); // 道から踏切へ上がる坂
+const streetcars = await stage(0.48, "車と人を並べています", () => new Cars(world, streets, crossings, fleet, (x, z) => strikes(x, z, -0.6, 1.5, 1.2), terrain, overpasses, ramps));
+others.reset(0, way, stations);
 light.adopt(...rides.flatMap((ride) => ride.materials), ...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...grass.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials, ...lots.materials, ...overpasses.materials, ...yards.materials);
 const town = await stage(0.52, "車と人を並べています", () => new Town(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain, roofs, overpasses));
 const halts = new Halts(world, rides, town, buildStation, dispose); // 南武線でない路線の駅
@@ -431,7 +433,7 @@ function makeTrain(ride, root, signs) {
 const unsolid = new Set([...land.materials, land.depth, town.skyline.material, water.looks.sea]); // 当たらない材質。地面の高さは terrain から求める
 const cabin = new Cabin(world, [], () => (doorWidth > 0.85 && doorsOpen() ? stations[next].side : 0));
 const walker = new Walker(world, camera, renderer.domElement, {
-  ground: (x, z) => terrain.at(x, z) - 0.6,
+  ground: (x, z) => ramps.at(x, z) ?? terrain.at(x, z) - 0.6, // 踏切の路面は、街の区画を読む前でも落ちないように、計算した高さを使う
   wet: (x, z, y) => y < terrain.at(x, z) + 0.6 && (water.at(x, z) || city.wet(x, z)) && !land.onRoad(x, z, 0.3), // 高架の道や、道路の橋の上なら渡れる
   skip: (o) => unsolid.has(o.material) || others.pool.some((f) => f.root === o),
   trains: (x, z) => {
@@ -1449,6 +1451,7 @@ function frame(now) {
   /** 自分の電車が停まっていて、ドアを開けているホームか。 */
   const opened = (station, track) => track === ownTrack() && station === stations[next]?.station && arrived && doorsOpen();
   for (const ride of rides) ride.update(at.here, dt, time, ride === line ? { center: way * (position - half()), way, half: half() } : null, opened);
+  ramps.update();
   streetcars.update(at.ahead(60), dt, sight(), at.here); // 踏切の開閉が決まってから動かす
   moveDoors(dt);
   gates.update(at.s, dt, (station, track) => opened(station, track) || others.openings.has(`${station.name} ${track}`));

@@ -2,7 +2,7 @@
 // 形は、真横から撮った写真の輪郭を画素で測り、断面をつないで作る。縮尺は前後の車輪の間隔 1.18 m で決めた。
 // 座標は x = 左、y = 上、z = 前（メートル）。原点は、足元の地面の、乗る人の真下。
 import * as THREE from "three";
-import { baked, contact, MARK, markShape, SCOOTER, shadePoints } from "./shade.js?v=61";
+import { contact, MARK, markShape, SCOOTER, shadePoints, shadeShapes } from "./shade.js?v=62";
 
 export const BASE = 1.18; // 前後の車輪の間隔
 const PX = BASE / 878; // 写真1画素の長さ。車輪の中心は (253, 767) と (1131, 767)
@@ -185,8 +185,7 @@ export class Scooter {
     // 焼いた暗さ。部品の順と頂点の順は、scripts/export_scooter.py が書き出すときと同じ。wheel は 1 = 前の車輪、2 = 後ろの車輪
     this.parts = [];
     this.root.traverse((mesh) => { if (mesh.isMesh) this.parts.push({ mesh, wheel: this.wheels.indexOf(mesh.parent) + 1 }); });
-    for (const { mesh: { geometry } } of this.parts) geometry.setAttribute("shade", new THREE.BufferAttribute(new Uint8Array(geometry.attributes.position.count).fill(255), 1, true));
-    this.#shade().catch((error) => { console.error(error); });
+    shadeShapes(this.parts.map(({ mesh }) => mesh.geometry), "data/scooter-shade.bin");
     // 地面の陰り。車体を傾けても、地面に付けたままにする
     this.mark = new THREE.Mesh(markShape(MARK.scooter, SCOOTER), contact);
     this.mark.geometry.translate(0, 0, SCOOTER[2]);
@@ -194,14 +193,6 @@ export class Scooter {
     this.root.visible = false;
   }
 
-  async #shade() {
-    const response = await fetch(baked("data/scooter-shade.bin"));
-    if (!response.ok) throw new Error(`scooter-shade.bin: ${response.status}`);
-    const all = new Uint8Array(await response.arrayBuffer());
-    if (all.length !== this.parts.reduce((n, { mesh }) => n + mesh.geometry.attributes.shade.count, 0)) throw new Error("scooter-shade.bin: 形を変えたら焼き直す");
-    let at = 0;
-    for (const { mesh: { geometry: { attributes: { shade } } } } of this.parts) { shade.array.set(all.subarray(at, (at += shade.count))); shade.needsUpdate = true; }
-  }
   /** went は進んだ距離 (m)、angle はハンドルを切った角度（左が正）、braking はブレーキをかけているか。 */
   update(went, angle, braking) {
     for (const w of this.wheels) w.rotation.x = (w.rotation.x + went / WHEEL) % (Math.PI * 2);

@@ -1,7 +1,7 @@
 // 南武線と京浜東北線の車内の、ドアの上。駅の案内の画面を2つ並べ、片方を日本語、もう片方を英語にして入れ替え、その右に非常用ドアコックのふたを付ける。
 // 並び方と画面の割り付けは、E233系の車内の写真から測った。
 import * as THREE from "three";
-import { NAMES } from "./scenery.js?v=61";
+import { NAMES } from "./scenery.js?v=62";
 
 const FOOT = [1.325, 2.872], HEAD = [1.12, 3.126]; // 斜めのふたの、下の端と上の端の [x, y]。x は車両の中心から
 const SLOPE = Math.hypot(HEAD[0] - FOOT[0], HEAD[1] - FOOT[1]), HALF = 0.72; // ふたの斜めの長さと、幅の半分 (m)

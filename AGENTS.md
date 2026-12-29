@@ -81,13 +81,25 @@ blender -b --factory-startup -P scripts/slim_cars.py -- 元のGLBのフォルダ
 uv run --no-project --with numpy --with scipy --with pillow python -I -X utf8 scripts/pack_cars.py 軽くした車のフォルダー app
 ```
 
-### 自動車・スクーター・自動販売機の陰影
+### 自動車・スクーター・自動販売機・踏切の陰影
 
-すき間と足元の暗さは `bake_vehicles.py` で計算し、`app/textures/` の `cars-shade.jpg`・`vending-shade.jpg`・`contact.jpg`（地面に落ちる陰り）と、`app/data/scooter-shade.bin` に焼いてある。画面に重ねるのは `app/shade.js`。`app/data/cars.bin`、スクーターの形、自動販売機の正面の絵の配置のどれかを変えたら焼き直し、`app/shade.js` の `VERSION` を上げる。自動販売機の凹凸は、スクリプトの `relief` に、絵と同じ画素の位置で書いてある。
+すき間と足元の暗さは `bake_vehicles.py` で計算し、`app/textures/` の `cars-shade.jpg`・`vending-shade.jpg`・`contact.jpg`（地面に落ちる陰り）・`crossing-shade.jpg`（踏切の溝と、警報機の足元）と、`app/data/` の `scooter-shade.bin`・`crossing-shade.bin` に焼いてある。画面に重ねるのは `app/shade.js`。`app/data/cars.bin`、スクーターの形、踏切の警報機と遮断機の形（`app/crossings.js` の `gear`）、自動販売機の正面の絵の配置のどれかを変えたら焼き直し、`app/shade.js` の `VERSION` を上げる。自動販売機の凹凸は、スクリプトの `relief` に、絵と同じ画素の位置で書いてある。
 
 ```powershell
 python scripts/export_scooter.py 書き出しのフォルダー  # http://localhost:8771/ を開き、「書き出しました」と出たら Ctrl+C で止める
-blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app
+blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフォルダー app  # 末尾に crossing を付けると、踏切だけを焼く
+```
+
+## 踏切の坂
+
+道から踏切の路面へ上がる坂は `app/ramps.js` が作る。走る車と、歩く人・スクーターの足元の高さも、ここの `at` で決める。
+
+## 信号機の地名標識
+
+信号機の腕に付ける交差点の名前は `app/plates.js` が描く。名前は `app/data/traffic.json` の `signals` の6番目の値で、OpenStreetMap から取る。35 m 以内に名前の無い信号には付けない。取り方は、スクリプトの先頭にある。
+
+```powershell
+python -I -X utf8 scripts/build_signal_names.py names.json app/data
 ```
 
 ## 空と表面の写真

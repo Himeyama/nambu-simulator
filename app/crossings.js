@@ -2,7 +2,8 @@
 // 1組を線路の左側の向きで作り、反対側には 180 度回して置く。座標は x = 線路から外向き、z = 進行方向、y = レール面から。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { SPREAD } from "./lines.js?v=61";
+import { SPREAD } from "./lines.js?v=62";
+import { crossingShade, shadePoints, shadeShapes } from "./shade.js?v=62";
 
 const OUT = 5.6; // 部品を作るときの、中央から遮断機までの距離 (m)。置くときに線路の本数に合わせてずらす
 const POST = -4; // 道路の中心から警報機の柱までの距離 (m)
@@ -91,6 +92,18 @@ function boom() {
   return mergeGeometries(parts);
 }
 
+/** 陰影を焼く形。scripts/export_scooter.py が書き出す。 */
+export const gear = () => [fixed(), boom()];
+/** 足元の陰りの板。crossing-shade.jpg の右半分を、柱と遮断機の台座の周りに敷く。 */
+const FOOT = { x: [OUT - 1, OUT + 1], z: [POST - 0.9, POST + 1.5] };
+function shadow() {
+  const g = new THREE.BufferGeometry(), { x: [a, b], z: [c, d] } = FOOT;
+  g.setAttribute("position", new THREE.Float32BufferAttribute([a, c, a, d, b, d, b, c].flatMap((v, i, l) => (i % 2 ? [] : [v, GROUND + 0.02, l[i + 1]])), 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute([0.5, 0, 0.5, 1, 1, 1, 1, 0], 2));
+  g.setIndex([0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]); // 裏返して置く側もあるので、両面を張る
+  return g;
+}
+
 /** 警報灯のレンズ。side は柱のどちら側か。 */
 const lens = (side) => mergeGeometries([1, -1].map((face) => {
   const g = new THREE.SphereGeometry(0.115, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1).rotateZ(-face * Math.PI / 2);
@@ -107,11 +120,12 @@ function arrow(way, y) {
 
 export class Crossings {
   constructor(world, route, lines, roads, clear) {
-    const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide });
+    const body = shadePoints(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }));
     this.dark = new THREE.MeshStandardMaterial({ color: "#4a0f0c", roughness: 0.25, side: THREE.DoubleSide });
     this.lit = new THREE.MeshStandardMaterial({ color: "#d01208", emissive: "#ff0a00", emissiveIntensity: 1.5, roughness: 0.3, side: THREE.DoubleSide });
     this.materials = [body, this.dark, this.lit];
-    const shapes = { fixed: fixed(), boom: boom(), left: lens(-0.34), right: lens(0.34), arrows: [[arrow(1, 2.07), arrow(-1, 1.82)], [arrow(-1, 2.07), arrow(1, 1.82)]] }; // 上が川崎方面、下が登戸方面
+    const [still, bar_] = gear(), shapes = { fixed: still, boom: bar_, shadow: shadow(), left: lens(-0.34), right: lens(0.34), arrows: [[arrow(1, 2.07), arrow(-1, 1.82)], [arrow(-1, 2.07), arrow(1, 1.82)]] }; // 上が川崎方面、下が登戸方面
+    shadeShapes([still, bar_], "data/crossing-shade.bin");
     this.clock = 0;
     this.list = route.crossings.map((s) => {
       const { x, z, h } = route.at(s), angle = route.angle(s), group = new THREE.Group();
@@ -148,6 +162,7 @@ export class Crossings {
         half.scale.z = flip;
         half.position.set((turn ? -1 : 1) * (out - OUT), 0, (way > 0 ? from : to) - way * (POST + 0.75));
         add(half, shapes.fixed, body);
+        add(half, shapes.shadow, crossingShade, false);
         const bar = add(half, shapes.boom, body);
         bar.position.set(OUT - 0.36, HINGE, POST + 0.62);
         bar.scale.z = Math.min(1.2, wide > REACH ? (wide / 2 - 0.1) / REACH : 1);

@@ -1,7 +1,7 @@
 // 自動車・スクーター・自動販売機に、焼いた暗さを重ねる。値は scripts/bake_vehicles.py で作る。
 import * as THREE from "three";
 
-const VERSION = 1; // textures/cars-shade.jpg・contact.jpg・vending-shade.jpg と data/scooter-shade.bin を変えたら上げる
+const VERSION = 1; // textures/cars-shade.jpg・contact.jpg・vending-shade.jpg・crossing-shade.jpg と data/*-shade.bin を変えたら上げる
 export const baked = (name) => new URL(`${name}?v=${VERSION}`, import.meta.url).href;
 
 const GRID = [4, 3], ROOM = 1; // contact.jpg の升の数と、物の大きさに足した幅 (m)
@@ -9,10 +9,17 @@ export const MARK = { scooter: 9, vending: 10 }; // 升の番号。0〜8 は、d
 export const SCOOTER = [0.8, 1.64, 0.233]; // スクーターの幅・長さ・中心の前後の位置 (m)
 
 /** 地面に落ちる陰り。届くまでは、何も描かない。 */
-const map = new THREE.TextureLoader().load(baked("textures/contact.jpg"), () => { contact.opacity = 0.9; });
-map.flipY = false;
-export const contact = new THREE.MeshBasicMaterial({ color: "#050506", alphaMap: map, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
-contact.userData.flat = true; // 影を落とさない
+function dim(name) {
+  const map = new THREE.TextureLoader().load(baked(name), () => { material.opacity = 0.9; });
+  map.flipY = false;
+  map.anisotropy = 8;
+  const material = new THREE.MeshBasicMaterial({ color: "#050506", alphaMap: map, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+  material.userData.flat = true; // 影を落とさない
+  return material;
+}
+export const contact = dim("textures/contact.jpg");
+/** 踏切。左半分はレールの脇の溝、右半分は警報機と遮断機の足元。 */
+export const crossingShade = dim("textures/crossing-shade.jpg");
 
 /** 升 i の陰りを描く四角の、角の [横, 前後, 絵の u, v]。size は物の幅と長さ (m)。 */
 export function markCorners(i, [wide, long]) {
@@ -40,6 +47,18 @@ export const darken = (shader, value) => {
       reflectedLight.directSpecular *= open_;
     }`);
 };
+
+/** 形の並び geometries の頂点に、焼いた暗さを持たせる。初めは、すべて開けた所とする。 */
+export function shadeShapes(geometries, name) {
+  for (const g of geometries) g.setAttribute("shade", new THREE.BufferAttribute(new Uint8Array(g.attributes.position.count).fill(255), 1, true));
+  fetch(baked(name)).then(async (response) => {
+    if (!response.ok) throw new Error(`${name}: ${response.status}`);
+    const all = new Uint8Array(await response.arrayBuffer());
+    if (all.length !== geometries.reduce((n, g) => n + g.attributes.position.count, 0)) throw new Error(`${name}: 形を変えたら焼き直す`);
+    let at = 0;
+    for (const { attributes: { shade } } of geometries) { shade.array.set(all.subarray(at, (at += shade.count))); shade.needsUpdate = true; }
+  }).catch((error) => { console.error(error); });
+}
 
 /** 頂点の shade に、焼いた暗さを持つ材質にする。 */
 export function shadePoints(material) {
