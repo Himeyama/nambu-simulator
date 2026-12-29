@@ -1,11 +1,11 @@
-// 南武線と京浜東北線の車内の、ドアの上。左に広告の画面、右に駅の案内の画面を並べ、その右に非常用ドアコックのふたを付ける。
-// 並び方と画面の割り付けは、E233系の車内の写真から測った。広告の中身は架空のもの。
+// 南武線と京浜東北線の車内の、ドアの上。同じ駅の案内を映す画面を2つ並べ、その右に非常用ドアコックのふたを付ける。
+// 並び方と画面の割り付けは、E233系の車内の写真から測った。
 import * as THREE from "three";
-import { NAMES } from "./scenery.js?v=58";
+import { NAMES } from "./scenery.js?v=59";
 
 const FOOT = [1.325, 2.872], HEAD = [1.12, 3.126]; // 斜めのふたの、下の端と上の端の [x, y]。x は車両の中心から
 const SLOPE = Math.hypot(HEAD[0] - FOOT[0], HEAD[1] - FOOT[1]), HALF = 0.72; // ふたの斜めの長さと、幅の半分 (m)
-const AD = -0.43, GUIDE = 0.06, COCK = 0.5, MIDDLE = SLOPE * 0.52; // 画面の大きさと、ドアの中心から右への位置 (m)
+const GUIDES = [-0.43, 0.06], COCK = 0.5, MIDDLE = SLOPE * 0.52; // 画面の大きさと、ドアの中心から右への位置 (m)
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', LATIN = "Arial, sans-serif";
 const W = 835, H = 506, FINE = 1.25; // 案内の画面の座標の大きさと、絵の細かさ
 
@@ -25,20 +25,6 @@ const box = (g, x, y, w, h, r, fill) => { g.beginPath(); g.roundRect(x, y, w, h,
 /** 文字を [from, to] に均等に散らして書く。 */
 const spread = (g, text, from, to, y, font, fill) => [...text].forEach((c, i, all) => write(g, c, all.length < 2 ? (from + to) / 2 : from + ((to - from) * i) / (all.length - 1), y, font, fill, "center"));
 
-/** 左の画面。架空のお知らせ。 */
-function advert() {
-  const s = screen(700, 424), g = s.canvas.getContext("2d"), sky = g.createLinearGradient(0, 0, 0, 424);
-  sky.addColorStop(0, "#1b8fb4"); sky.addColorStop(1, "#5cc0c9");
-  g.fillStyle = sky; g.fillRect(0, 0, 700, 424);
-  g.fillStyle = "#fff6c9"; g.beginPath(); g.arc(590, 92, 44, 0, 7); g.fill();
-  shape(g, [[0, 320], [150, 250], [300, 315], [470, 235], [700, 310], [700, 424], [0, 424]], "#2f8a62");
-  shape(g, [[0, 372], [240, 330], [480, 368], [700, 338], [700, 424], [0, 424]], "#f2d24a");
-  write(g, "この街を、あるこう。", 40, 104, `bold 54px ${GOTHIC}`, "#fff", "left", 480);
-  write(g, "多摩川さんぽ　春の一日", 42, 172, `bold 32px ${GOTHIC}`, "#fff");
-  write(g, "車内では、まわりの方へのお心くばりをお願いします", 350, 396, `bold 22px ${GOTHIC}`, "#3c3a22", "center");
-  s.map.needsUpdate = true;
-  return s;
-}
 /** 左半分がドアコックの説明、右半分がスピーカーの穴。 */
 function labels() {
   const s = screen(512, 256), g = s.canvas.getContext("2d"), red = "#d2483f";
@@ -53,7 +39,7 @@ function labels() {
   return s;
 }
 
-/** 右の画面。info は { list: [{ name, roman, minutes }], at: いまの駅か次の駅の番号, stopped, soon, english, time, bound, car }。 */
+/** 南武線の画面。info は { list: [{ name, roman, minutes }], at: いまの駅か次の駅の番号, stopped, soon, english, time, bound, car }。 */
 function guide(g, { list, at, stopped, soon, english, time, bound, car }) {
   g.setTransform(FINE, 0, 0, FINE, 0, 0);
   g.fillStyle = "#dfe4f3"; g.fillRect(0, 0, W, H);
@@ -184,14 +170,14 @@ export class DoorHeads {
   /** cars は [{ node }]、doorsOf(car) はその車両のドアの前後の位置、id は路線（"nambu" か "keihin"）。 */
   constructor(cars, doorsOf, id) {
     this.id = id;
-    this.right = id === "keihin" ? screen(WIDE * 0.76, TALL * 0.76) : screen(W * FINE, H * FINE);
+    this.screen = id === "keihin" ? screen(WIDE * 0.76, TALL * 0.76) : screen(W * FINE, H * FINE);
     const SCREEN = [0.35, id === "keihin" ? 0.197 : 0.212]; // 画面の大きさ (m)
     this.key = "";
     let inner = null;
     cars[0].node.traverse((o) => { if (o.isMesh && o.material.name === "interior") inner = o.material; });
-    const left = advert(), notes = labels(), WALL = "#e9e6da";
+    const notes = labels(), WALL = "#e9e6da";
     this.meshes = cars.flatMap(({ node }, car) => {
-      const shell = new Sheet(), ads = new Sheet(), guides = new Sheet(), cards = new Sheet();
+      const shell = new Sheet(), guides = new Sheet(), cards = new Sheet();
       for (const side of [1, -1]) for (const z of doorsOf(car)) {
         const [dx, dy] = [(HEAD[0] - FOOT[0]) / SLOPE, (HEAD[1] - FOOT[1]) / SLOPE];
         const place = ([u, v, w]) => new THREE.Vector3(side * (FOOT[0] + dx * v - dy * w), FOOT[1] + dy * v + dx * w, z + side * u);
@@ -199,18 +185,19 @@ export class DoorHeads {
         shell.flat(place, 0, SLOPE / 2, 0, HALF * 2, SLOPE, WALL);
         shell.quad(([x, y, u]) => raw(x, y, u), [[1.375, FOOT[1], -HALF], [1.375, FOOT[1], HALF], [...FOOT, HALF], [...FOOT, -HALF]], "#cfccc1"); // 下の面
         for (const e of [-1, 1]) shell.quad(([x, y]) => raw(x, y, e * HALF), [[...FOOT], [1.375, FOOT[1]], [1.375, 3.045], [...HEAD]], WALL);
-        for (const u of [AD, GUIDE]) shell.box(place, u, MIDDLE, 0, 0.004, SCREEN[0] + 0.012, SCREEN[1] + 0.012, "#17181a");
-        ads.flat(place, AD, MIDDLE, 0.0055, ...SCREEN);
-        guides.flat(place, GUIDE, MIDDLE, 0.0055, ...SCREEN);
+        for (const u of GUIDES) {
+          shell.box(place, u, MIDDLE, 0, 0.004, SCREEN[0] + 0.012, SCREEN[1] + 0.012, "#17181a");
+          guides.flat(place, u, MIDDLE, 0.0055, ...SCREEN);
+        }
         // 非常用ドアコックのふた。黒いすき間から浮いた箱で、下が手をかける厚い縁になる
         shell.flat(place, COCK, MIDDLE, 0.002, 0.268, 0.238, "#26272a");
         shell.box(place, COCK, MIDDLE, 0, 0.022, 0.256, 0.226, "#efece1");
         shell.box(place, COCK, MIDDLE - 0.093, 0.02, 0.03, 0.256, 0.04, "#e6e3d8");
         cards.flat(place, COCK, MIDDLE + 0.022, 0.0235, 0.128, 0.128, "#fff", [0, 0, 0.5, 1]);
-        cards.flat(place, (AD + GUIDE) / 2, MIDDLE - 0.07, 0.0015, 0.042, 0.042, "#fff", [0.5, 0, 1, 1]);
+        cards.flat(place, (GUIDES[0] + GUIDES[1]) / 2, MIDDLE - 0.07, 0.0015, 0.042, 0.042, "#fff", [0.5, 0, 1, 1]);
         for (const u of [-HALF + 0.03, HALF - 0.045]) shell.flat(place, u, 0.05, 0.002, 0.014, 0.014, "#6f6f6c"); // 錠
       }
-      const list = [shell.mesh(inner), ads.mesh(left.material), guides.mesh(this.right.material), cards.mesh(notes.material)];
+      const list = [shell.mesh(inner), guides.mesh(this.screen.material), cards.mesh(notes.material)];
       for (const mesh of list) { mesh.visible = false; node.add(mesh); }
       return list;
     });
@@ -233,7 +220,7 @@ export class DoorHeads {
     const key = JSON.stringify(info);
     if (key === this.key) return;
     this.key = key;
-    paint(this.right.canvas.getContext("2d"), info);
-    this.right.map.needsUpdate = true;
+    paint(this.screen.canvas.getContext("2d"), info);
+    this.screen.map.needsUpdate = true;
   }
 }
