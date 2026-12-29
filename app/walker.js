@@ -1,11 +1,11 @@
 // 駅に降りて街を歩くモード。WASD で歩き、Shift で走り、スペースで跳ぶ。マウスで見回す。
 // 位置は地図の座標（街を入れるグループ world の中の座標）で持つ。向き yaw は 0 が +z、左へ回ると増える。
 import * as THREE from "three";
-import { loadAvatar } from "./avatar.js?v=67";
-import { helmet } from "./helmet.js?v=67";
-import { FLOOR, RING, SEAT } from "./cabin.js?v=67";
-import { BASE, GRIPS, SADDLE, Scooter } from "./scooter.js?v=67";
-import { Solid } from "./solid.js?v=67";
+import { loadAvatar } from "./avatar.js?v=68";
+import { helmet } from "./helmet.js?v=68";
+import { FLOOR, RING, SEAT } from "./cabin.js?v=68";
+import { BASE, GRIPS, SADDLE, Scooter } from "./scooter.js?v=68";
+import { Solid } from "./solid.js?v=68";
 
 const GRAVITY = 9.80665; // 地球の標準重力 (m/s²)
 const LEAP = 2.97; // 踏み切る速さ (m/s)。人の垂直跳びと同じ、約 45 cm の高さになる
@@ -282,7 +282,7 @@ export class Walker {
       this.face += turn * (1 - Math.exp(-dt * 12));
     }
     root.position.set(at.x, this.shown, at.z);
-    root.rotation.y = this.face;
+    root.rotation.set(0, this.face, 0, "XYZ"); // 車内で付いた傾きを残さない。残すと、体が進む向きと違うほうを向く
     this.avatar.update(dt, moving, this.grounded, velocity.y);
     this.#film(dt);
   }

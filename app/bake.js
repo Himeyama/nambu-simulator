@@ -2,7 +2,7 @@
 // 壁の際・建物のすき間・屋上・高架の下の細かい陰影は scripts/bake_near.py で作り、近くだけに重ねる（NearShade）。
 // 街は、空の見える割合・照り返し・日なたを、2 m 間隔の点と高さごとの値で持ち、面のある場所と向きに合わせて読む。
 import * as THREE from "three";
-import { couple } from "./couplers.js?v=67";
+import { couple } from "./couplers.js?v=68";
 
 const TILE = 512, PIXELS = 256, SLOTS = 8; // 1区画の大きさ (m) と画素、縦横に持っておく区画の数
 const WINDOW = TILE * SLOTS, SIZE = PIXELS * SLOTS;
@@ -13,14 +13,31 @@ const FAR = -1000; // 焼いていない区画の床の高さ。どこも高い�
 const FINE = { size: 1024, slots: 4, near: 500, far: 740 }; // 細かい陰影の1区画の画素、縦横に持つ区画の数、薄れ始める距離と消える距離 (m)
 const SUNLIGHT = "vec3(1.0, 0.93, 0.83) * 5.2"; // light.js の太陽の色と強さ
 
-const NEAR_VERSION = 2; // near/ を変えたら上げる
-const uniforms = { townView: { value: new THREE.Matrix4() }, townCenter: { value: new THREE.Vector2() } };
+const NEAR_VERSION = 3; // near/ を変えたら上げる
+const uniforms = { townView: { value: new THREE.Matrix4() }, townCenter: { value: new THREE.Vector2() }, townRoom: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, townRoomFloor: { value: 0 } }; // townRoom = 川崎駅の中心と、線路の向きの sin・cos
 
 THREE.ShaderChunk.aomap_pars_fragment += `
   #ifdef USE_CSM
     uniform sampler2D townSky, townGlow, townBase, townNear;
     uniform mat4 townView;
     uniform vec2 townCenter;
+    uniform vec4 townRoom;
+    uniform float townRoomFloor;
+    /** 天井の灯りが照らす、川崎駅の部屋 (kawasaki.js) の中か。線路の緩い曲がりは、二次の式で戻す。 */
+    bool inRoom_(vec3 at) {
+      vec2 d = at.xz - townRoom.xy;
+      if (dot(d, d) > 24000.0) return false;
+      vec2 p = vec2(d.x * townRoom.w - d.y * townRoom.z, d.x * townRoom.z + d.y * townRoom.w);
+      p.x += 0.00039 * p.y * p.y;
+      p.y /= 1.0 + 0.00078 * p.x;
+      float y = at.y - townRoomFloor;
+      if (p.x < -91.5) return p.x > -129.0 && p.y > -23.2 && p.y < 0.9 && y > -0.7 && y < 12.8; // 東口の大階段
+      if (y < 6.3) return false;
+      if (p.y < -127.1) return p.x > -37.5 && p.x < -2.7 && p.y > -132.5 && y < 9.3; // のりかえ専用通路
+      if (p.y > 87.05) return p.x > -83.5 && p.x < 7.5 && p.y < 97.65 && y < 10.75; // 北口の通路
+      if (p.x > 4.4) return p.x < 48.5 && p.y > -22.6 && p.y < 0.6 && y < 12.9; // 中央通路の西寄り
+      return p.y > -65.4 && y < 16.2;
+    }
   #endif`;
 // INDOOR は、車内灯が照らす車内の材質
 THREE.ShaderChunk.aomap_fragment += `
@@ -58,6 +75,15 @@ THREE.ShaderChunk.aomap_fragment += `
     float beyond_ = smoothstep(560.0, 740.0, vViewPosition.z) * known_;
     reflectedLight.directDiffuse *= mix(1.0, lit_, beyond_);
     reflectedLight.directSpecular *= mix(1.0, lit_, beyond_);
+    #ifdef LAMPLIT
+      bool lamp_ = true;
+    #else
+      bool lamp_ = inRoom_(spot_);
+    #endif
+    if (lamp_) { // 天井の灯りが照らす駅の中 (kawasaki.js)。向きごとに一様な明るさとし、天窓から入る日は残す
+      reflectedLight.indirectDiffuse = material.diffuseColor * vec3(1.0, 0.985, 0.95) * (face_.y > 0.0 ? mix(0.8, 0.95, face_.y) : mix(0.8, 0.7, -face_.y)) * mix(0.93, 1.05, abs(face_.x));
+      reflectedLight.indirectSpecular = 0.35 * reflectedLight.indirectSpecular / max(mix(0.12, 1.0, seen_) * tight_, 0.05);
+    }
   }
   #endif`;
 
@@ -74,7 +100,7 @@ class NearShade {
     uniforms.townNear = { value: map };
     fetch(new URL(`near/tiles.json?v=${NEAR_VERSION}`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(`near/tiles.json: ${r.status}`); return r.json(); })
       .then((names) => { this.tiles = new Set(names); }).catch((error) => { console.error(error); }); // 読めなければ、細かい陰影なしで描く
-    this.worker = new Worker(new URL("near-worker.js?v=67", import.meta.url));
+    this.worker = new Worker(new URL("near-worker.js?v=68", import.meta.url));
     this.worker.onmessage = ({ data: { id: [name, slot], made, error } }) => {
       this.busy = false;
       if (error) console.error(error);
@@ -138,7 +164,7 @@ export class TownLight {
     this.maps = [make(THREE.RGBAFormat, THREE.UnsignedByteType, bright()), make(THREE.RGBAFormat, THREE.UnsignedByteType, glow), make(THREE.RGFormat, THREE.HalfFloatType, floors(SIZE * SIZE))];
     this.uniforms = Object.assign(uniforms, { townSky: { value: this.maps[0] }, townGlow: { value: this.maps[1] }, townBase: { value: this.maps[2] } });
     this.near = new NearShade(renderer);
-    this.list = fetch(new URL("light/tiles.json?v=6", import.meta.url)).then((r) => { if (!r.ok) throw new Error(`tiles.json: ${r.status}`); return r.json(); })
+    this.list = fetch(new URL("light/tiles.json?v=7", import.meta.url)).then((r) => { if (!r.ok) throw new Error(`tiles.json: ${r.status}`); return r.json(); })
       .then((names) => { this.tiles = new Set(names); }).catch((error) => { console.error(error); }); // 読めなければ、焼いた明るさなしで描く
     const count = PIXELS * PIXELS;
     this.blank = [new Uint8Array(count * 4).fill(255), new Uint8Array(count * 4).map((_, i) => (i % 4 < 2 ? 0 : 255)), floors(count)];
@@ -156,7 +182,7 @@ export class TownLight {
   }
 
   async #load(a, c, slot) {
-    const name = `${a}_${c}`, data = await pixels(new URL(`light/${name}.webp?v=6`, import.meta.url));
+    const name = `${a}_${c}`, data = await pixels(new URL(`light/${name}.webp?v=7`, import.meta.url));
     if (this.slots[slot]?.name !== name) return; // 読んでいる間に、遠くへ移った
     const sky = new Uint8Array(PIXELS * PIXELS * 4), glow = new Uint8Array(PIXELS * PIXELS * 4), base = new Uint16Array(PIXELS * PIXELS * 2), step = TILE / PIXELS, WIDE = PIXELS * 3;
     for (let k = 0, n = 0; k < PIXELS; k++) for (let i = 0; i < PIXELS; i++, n++) {
@@ -200,6 +226,9 @@ export class TownLight {
       await Promise.race([Promise.any(rest.map((s) => s.done)), new Promise((done) => setTimeout(done, 200))]);
     }
   }
+
+  /** 灯りの下の部屋がある駅の、中心の位置と線路の向き。 */
+  room({ x, z, g }, angle) { uniforms.townRoom.value.set(x, z, Math.sin(angle), Math.cos(angle)); uniforms.townRoomFloor.value = g; }
 
   /** 毎フレーム呼ぶ。at は街の描く中心。 */
   update(at, world, camera) {

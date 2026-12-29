@@ -2,9 +2,9 @@
 // 形は x = 左右、y = 上、z = 前。足元が原点。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { beside } from "./clear.js?v=67";
-import { centers } from "./gates.js?v=67";
-import { seeded } from "./site.js?v=67";
+import { beside } from "./clear.js?v=68";
+import { centers } from "./gates.js?v=68";
+import { seeded } from "./site.js?v=68";
 
 const TOP = 1.1, GROUND = -0.6; // ホームの高さと、地面の高さ
 const SHOWN = 280, NEAR = 45; // 描く距離と、細かい形にする距離 (m)
@@ -226,6 +226,8 @@ export class People {
       this.#walkers(seeded(9000 + i), road, road.kind === 1 ? every * 2 : every, out, (a, b) => Math.hypot(a - x, b - z) < FRONT);
       if (road.kind === 2) this.#walkers(seeded(8000 + i), road, SPARSE, out, (a, b) => { const l = Math.hypot(a - x, b - z); return l >= FRONT && l <= AREA; });
     });
+    const rng = seeded(500 + station.i);
+    for (const { x, y, z, yaw } of group.userData.crowd ?? []) out.push(this.#one(rng, x, y, z, yaw + (rng() - 0.5) * 0.8));
     return apartFrom(group, out);
   }
 

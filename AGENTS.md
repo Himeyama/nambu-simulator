@@ -2,6 +2,11 @@
 
 ビルドの要らない、three.js の鉄道シミュレーター。手元では `python -m http.server 8765` で開く。
 
+## モデルを作るときの決まり
+
+- 改札は、絵で済ませず、必ず 3D モデル（`app/wickets.js` の改札機）を使う。
+- モデルを作ったり形を変えたりしたら、公開する前に陰影を焼き直す（ベイク）。やり方は、街と駅が「陰影の焼き直し」、車両の中が「車内」、自動車や信号機などが「自動車」の節にある。
+
 ## 川崎市と鶴見区の街・東京湾
 
 沿線の外側の建物・地形・水面は、`app/data/city/` に 1024 m の区画ごとに分けてあり、`app/city.js` が近づいた所だけ読む。元データ（約 2.2 GB）の出典は `scripts/fetch_city.py` にある。沿線の `buildings.json`・`terrain.*`・`water.json`・`lines.json`・`roads.json` を変えたら、重なりを除き直すために `build_city.py` を走らせる（約80秒。その間は手元のページを開かない）。外側の街の陰影も、下の「陰影の焼き直し」で焼いてある。建物が大きく変わったら焼き直す。
@@ -164,8 +169,16 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 - 駅名標は、原則として上から吊るす（`app/stations.js` の `plates`）。38 m おきを目安に近くの天井の下へ寄せ、天井がどこにも無い所だけホームに立てる。ほかのファイルで作る床の下に吊るすときは、駅のデータの `floors` に下面の高さを書く。
 - 小田原線の駅名標と番線の数字は `app/numerals.js` と `app/stations.js`。時計・券売機・自販機・ホームドア・スクーターには、会社の標章を入れない。
 - 券売機は `app/sellers.js`、自動販売機は `app/drinks.js`。
-- 改札機は `app/wickets.js`。各駅は、並べる場所を渡すだけにする。改札は絵で済ませず、必ず立体にする（手本は宿河原駅）。建物の入口の奥は `app/entrances.js` の `gateRoom` が床・壁・改札機ごと作り、建物の側は `hollow` で開口をあける。奥のエレベーターの前まで歩くと、ホームへ上がる（`app/main.js` の `takeLift`）。
+- 改札機は `app/wickets.js`。各駅は、並べる場所を渡すだけにする。手本は宿河原駅。建物の入口の奥は `app/entrances.js` の `gateRoom` が床・壁・改札機ごと作り、建物の側は `hollow` で開口をあける。奥のエレベーターの前まで歩くと、ホームへ上がる（`app/main.js` の `takeLift`）。
 - 道路標識は `app/roadsigns.js`。絵と板の輪郭は `app/sign-shapes.js` にあり、手元のサーバーで `/scripts/trace_signs.html` を開いて、標準図（Wikimedia Commons）から測り直せる。立てる場所は道路のデータから決めていて、実際の標識の位置ではない。
+
+## 川崎駅の中
+
+中央通路・中央南改札・中央北改札・北改札・アトレ改札・のりかえ専用通路・中央東口の大階段と、3つのホームへの階段18本は `app/kawasaki.js`。外側の建物は `app/plaza.js`。部屋の並びは [JR東日本の構内図](https://www.jreast.co.jp/estation/stations/526.html)から、壁・天井・案内板の見た目は駅の中を歩く動画と写真から決めた。高さと細かい寸法は推定。
+
+- 階段の位置は `STAIRS`、ホームの中心と高さは `ISLANDS`。同じ位置を、`app/stations-data.js`（南武線）と `app/rides.js`（京浜東北線。向きが逆）の `stairs` にも書く。駅のデータの `inside: true` は、階段を `app/stations.js` が描かず、改札の中まで歩いて行ける印。
+- 中の明るさは、焼いた陰影ではなく天井の灯りで決まる。範囲は `app/bake.js` の `inRoom_`。部屋を広げたら、ここも広げる。
+- 川崎駅の形を変えたら、`4,4 4,5 5,4 5,5` の区画の陰影を焼き直す。
 
 ## 車内
 
@@ -190,6 +203,7 @@ uv run --no-project --with numpy --with scipy python -I -X utf8 scripts/round_ri
 ## 街歩きとスクーター
 
 - 歩くのは `app/walker.js`。改札は、ボタンを押さずに歩いて通れる。水面には入れず、道路の橋の上だけ川を渡れる。沿線から離れた外側の街には道路のデータが無く、そこの川は渡れない。
+- 歩く・走る動きは `app/gait.js`。関節の角度は動作分析の標準的な曲線、腰の上下は力学から決め、接地した足は地面に対して滑らない。モデルの脚の長さから歩幅を計算する。`app/avatar.js` が骨に当てる。
 - 右下の地図は `app/minimap.js`。音は、歩いている人の位置で聞こえる大きさを決める（`app/sound.js`）。
 - スクーターは `app/scooter.js`。形は、真横から撮った写真の画素の座標から作り、公表値の軸距で縮尺を合わせてある。乗る間だけかぶるヘルメットは `app/helmet.js`。
 

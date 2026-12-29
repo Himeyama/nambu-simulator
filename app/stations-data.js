@@ -121,15 +121,16 @@ export const STATIONS = {
   },
   川崎: {
     open: "right", down: 0, doors: "wall",
-    platforms: [{ from: -124, to: 76, left: up(-G), right: down(G), number: ["6", "5"], roofs: [[-124, -66, "wing"]], stairs: [[-52, -66], [8, 22], [44, 30]] }],
+    platforms: [{ from: -124, to: 76, left: up(-G), right: down(G), number: ["6", "5"], roofs: [[-124, -66, "wing"]], stairs: [[-113, -127], [-82, -66], [-67, -54], [-29, -43], [11, 24], [38, 52]] }],
+    inside: true, // 階段と改札階は kawasaki.js で作り、歩いて改札を通れる
     halls: [
-      { s: [-66, -26], d: [-92, 8], shell: true, y: [6.8, 19], wall: "#b9aea2", roof: "#6e5148", glass: true, name: true },
+      { s: [-66, -26], d: [-92, 8], y: [5.5, 19], elsewhere: true },
       { s: [-26, 3], d: [-92, 52], y: [6.8, 18], elsewhere: true },
       { s: [87, 97], d: [-83, 7], y: [6.8, 10.8], elsewhere: true },
-      { s: [3, 87], d: [-92, 7], shell: true, y: [6.8, 21], wall: "#dfe2e2", roof: "#cfd4d6", glass: true },
+      { s: [3, 87], d: [-92, 7], y: [5.5, 21], elsewhere: true },
     ],
-    floors: [[-24.5, 1.5, 5.5]], // ほかで作る床の下面 [から, まで, 高さ]。看板を吊るす
+    floors: [[-65.5, 86.5, 5.5]], // ほかで作る床の下面 [から, まで, 高さ]。看板を吊るす
     clearing: [[65, 194], [69.7, 68.8], [79.8, -100.7]], // ラゾーナと、その北のデッキのエレベーター（lazona.js）、北口の上屋（plaza.js）
-    bridges: [{ s: [-152, -143], d: [-90, 18], elsewhere: true }, { s: [-128, -122], d: [-38, 14], wall: "#8f8578" }],
+    bridges: [{ s: [-152, -143], d: [-90, 18], elsewhere: true }, { s: [-133, -127], d: [-38, -2], elsewhere: true }],
   },
 };

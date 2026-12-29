@@ -1,14 +1,14 @@
 // 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田原線（登戸〜新百合ヶ丘）、京浜電鉄（京急川崎〜京急鶴見）。
 // 線路は scripts/build_rides.py・build_odakyu.py・build_keikyu.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
-import { Gates } from "./gates.js?v=67";
-import { keikyuSign, keikyuTrack } from "./keikyu.js?v=67";
-import { E235, JR, KEIKYU, ODAKYU } from "./stock.js?v=67";
-import { Crossings } from "./crossings.js?v=67";
-import { Lines } from "./lines.js?v=67";
-import { Route } from "./route.js?v=67";
-import { Builder, odakyuSign, pave } from "./scenery.js?v=67";
-import { Signals } from "./signals.js?v=67";
-import { Signs } from "./signs.js?v=67";
+import { Gates } from "./gates.js?v=68";
+import { keikyuSign, keikyuTrack } from "./keikyu.js?v=68";
+import { E235, JR, KEIKYU, ODAKYU } from "./stock.js?v=68";
+import { Crossings } from "./crossings.js?v=68";
+import { Lines } from "./lines.js?v=68";
+import { Route } from "./route.js?v=68";
+import { Builder, odakyuSign, pave } from "./scenery.js?v=68";
+import { Signals } from "./signals.js?v=68";
+import { Signs } from "./signs.js?v=68";
 
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], fence = (n) => ["within", "down", n]; // fence は、線路に面していない側の、下り線からの横位置
@@ -38,9 +38,10 @@ const SPECS = {
     stations: [
       ["川崎", 1307, {
         open: "right", down: 0, doors: "sky", crowd: 70,
-        platforms: [{ from: -111, to: 111, left: up(-G), right: down(G), number: ["3", "4"], roofs: [[-111, 111, "wing"]], stairs: [[-62, -48], [-26, -12], [46, 32]] }],
+        platforms: [{ from: -111, to: 111, left: up(-G), right: down(G), number: ["3", "4"], roofs: [[-111, 111, "wing"]], stairs: [[102.5, 116.5], [72, 56.5], [57.5, 45], [13.5, 27], [-29, -42.5], [-80.5, -66.5]] }],
+        inside: true, // 階段は kawasaki.js で作る
         halls: [{ s: [-104, 57], d: [-34, 60], y: [6.8, 18], elsewhere: true }], // 南武線の川崎駅と一緒に作る
-        floors: [[-103, -95, 6.05], [-95, -11, 6.7], [-9, 16, 5.5], [19, 55.5, 6.7]], // その床の下面 [から, まで, 高さ]。看板を吊るす
+        floors: [[-103, -96, 6], [-94.5, 56, 5.5]], // その床の下面 [から, まで, 高さ]。看板を吊るす
       }],
       ["鶴見", 4531, {
         open: "right", down: 0, doors: "sky", crowd: 48,

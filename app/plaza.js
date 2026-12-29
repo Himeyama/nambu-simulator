@@ -2,10 +2,11 @@
 // ルフロン・ラゾーナ・川崎タワーへ続く歩行者デッキ、北口の通路とバス乗り場の屋根。ラゾーナの建物は lazona.js で作る。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は OSM と航空写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { PLAZA, lazona } from "./lazona.js?v=67";
-import { gateRoom, hollow } from "./entrances.js?v=67";
-import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=67";
-import shape from "./plaza-data.js?v=67";
+import { PLAZA, lazona } from "./lazona.js?v=68";
+import { hollow } from "./entrances.js?v=68";
+import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=68";
+import { FLOOR as INNER, SLAB, interior } from "./kawasaki.js?v=68";
+import shape from "./plaza-data.js?v=68";
 
 const GROUND = -0.6, DECK = 6.4, ROOF = 3.4; // ROOF はバス乗り場の上屋の高さ
 export const STEEL = "#e3e7e7", STONE = "#c3c4bf", FRAME = "#d9dedd";
@@ -242,12 +243,13 @@ export function* kawasaki(b, sign, plate, onRoad) {
   // ---- 中央通路。ベージュの板の壁に大きな窓が並び、平らな屋根のまん中にかまぼこ形の屋根が載る ----
   const BEIGE = "#d9cfbd", TRIM = "#c9bfae", EAVES = 13;
   prism(b, passage, DECK - 0.9, DECK + 0.02, "#c9c5bb", { side: BEIGE });
-  /** p から q への、通路の外の壁。表は (nx, nz) の側。 */
-  const facade = (p, q, normal) => {
+  /** p から q への、通路の外の壁。表は (nx, nz) の側。doors は、階段やデッキへ出る所の番号。 */
+  const facade = (p, q, normal, doors) => {
     const l = gap(p, q), n = Math.round(l / 8);
-    upright(b, p, q, DECK - 0.9, DECK + 1.1, normal, BEIGE, "panel", [n * 3, 1]);
     upright(b, p, q, EAVES - 1.7, EAVES, normal, BEIGE, "panel", [n * 3, 1]);
     for (let i = 0; i < n; i++) {
+      if (doors.includes(i)) continue;
+      upright(b, lerp(p, q, i / n), lerp(p, q, (i + 1) / n), DECK - 0.9, DECK + 1.1, normal, BEIGE, "panel", [3, 1]);
       const [a, c, d, e] = [0, 0.13, 0.87, 1].map((t) => lerp(p, q, (i + t) / n));
       for (const [s, f] of [[a, c], [d, e]]) upright(b, s, f, DECK + 1.1, EAVES - 1.7, normal, BEIGE);
       upright(b, c, d, DECK + 1.1, DECK + 1.8, normal, "#9b9186", "louver", [6, 1]);
@@ -256,8 +258,8 @@ export function* kawasaki(b, sign, plate, onRoad) {
     }
     bar(b, p, q, 0.9, EAVES - 0.1, EAVES + 0.25, TRIM);
   };
-  facade([7, -23], [55, -23], [0, -1]);
-  facade([7, 1], [49.5, 1], [0, 1]);
+  facade([7, -23], [55, -23], [0, -1], [2, 5]);
+  facade([7, 1], [49.5, 1], [0, 1], [4]);
   prism(b, passage, EAVES, EAVES + 0.2, "#978e83", { side: TRIM });
   vault(b, 13, 50, -16, -6, EAVES + 0.2, 3.6, "#d2cbbd", "x");
   vault(b, -2, 12, -17.5, -4.5, EAVES + 0.2, 5.2, "#f4f5f2", "x");
@@ -315,30 +317,40 @@ export function* kawasaki(b, sign, plate, onRoad) {
   // ---- 線路の上の駅舎。南が改札のある棟、北がアトレ ----
   const LINE = "#e7e8e4";
   /** 四角い棟。faces は壁を見せる側。 */
-  const block = (x0, x1, z0, z1, y0, y1, tint, kind, cell, roof) => {
-    for (const [p, q, n] of [[[x0, z0], [x1, z0], [0, -1]], [[x0, z1], [x1, z1], [0, 1]], [[x0, z0], [x0, z1], [-1, 0]], [[x1, z0], [x1, z1], [1, 0]]]) upright(b, p, q, y0, y1, n, tint, kind, kind === "plain" ? null : [Math.max(1, Math.round(gap(p, q) / cell[0])), Math.max(1, Math.round((y1 - y0) / cell[1]))]);
+  const block = (x0, x1, z0, z1, y0, y1, tint, kind, cell, roof, doors = {}) => { // doors は、面の番号ごとの開口 [から, まで, 上端]
+    for (const [side, [p, q, n]] of [[[x0, z0], [x1, z0], [0, -1]], [[x0, z1], [x1, z1], [0, 1]], [[x0, z0], [x0, z1], [-1, 0]], [[x1, z0], [x1, z1], [1, 0]]].entries()) {
+      const put = (from, to, low) => { if (side > 1 && to - from > 9) { const n = Math.round((to - from) / 6); for (let i = 0; i < n; i++) put(from + ((to - from) * i) / n, from + ((to - from) * (i + 1)) / n, low); return; } const at = (t) => (side < 2 ? [t, p[1]] : [p[0], t]); if (to - from > 0.01 && y1 - low > 0.01) upright(b, at(from), at(to), low, y1, n, tint, kind, kind === "plain" ? null : [Math.max(1, Math.round((to - from) / cell[0])), Math.max(1, Math.round((y1 - low) / cell[1]))]); };
+      const [from, to] = side < 2 ? [x0, x1] : [z0, z1];
+      let t = from;
+      for (const [a, c, top] of doors[side] ?? []) { const [e, f] = [Math.max(a, from), Math.min(c, to)]; put(t, e, y0); put(e, f, Math.max(y0, top)); t = f; }
+      put(t, to, y0);
+    }
     if (roof) prism(b, rectangle(x0, x1, z0, z1), y1 - 0.5, y1 - 0.4, roof, { walls: false, under: false });
   };
-  block(-91.9, 4.9, -65.9, -23.2, DECK + 0.7, 9.4, BEIGE, "board", [4, 3]);
-  block(-91.7, 4.7, -65.7, -23.4, 9.4, 11.8, "#dfe4e4", "ribbon", [3.4, 2.4]);
-  block(-91.9, 4.9, -65.9, -23.2, 11.8, 16.8, BEIGE, "panel", [6, 5], "#7d6158");
+  const FRONT = [[-100, 10, 13]], WINGS = [[-41.3, -36.8, 9.4], [-23.3, -19.5, 9.4], [-8.2, -3.8, 9.4]]; // 通路に面した側と、南のホームへ下りる階段の口
+  block(-91.9, 4.9, -65.9, -23.2, SLAB, 9.4, BEIGE, "board", [4, 3], null, { 0: WINGS, 1: FRONT });
+  block(-91.7, 4.7, -65.7, -23.4, 9.4, 11.8, "#dfe4e4", "ribbon", [3.4, 2.4], null, { 1: FRONT });
+  block(-91.9, 4.9, -65.9, -23.2, 11.8, 16.8, BEIGE, "panel", [6, 5], "#7d6158", { 1: FRONT });
   b.box(-28, 16.4, -44, 14, 0.6, 7, "#b0563f");
   b.box(-50, 16.4, -50, 16, 1.4, 24, "#544d4d");
   for (const [x, z, w, d, h] of [[-65, -42, 8, 14, 2.2], [-66, -56, 8, 8, 1.6], [-66, -30, 6, 5, 1.8], [-80, -30, 14, 6, 1.4]]) b.box(x, 16.4, z, w, h, d, "#b9bab4");
   yield;
-  block(-54, 4.9, 3, 85.9, DECK + 0.7, 9.6, LINE, "board", [4, 3]);
-  block(-53.8, 4.7, 3.2, 85.7, 9.6, 11.6, "#dfe4e4", "ribbon", [3.4, 2]);
-  block(-54, 4.9, 3, 85.9, 11.6, 17, LINE, "board", [6, 5.4], "#b7b9b5");
+  const NORTHERN = [[-19, -8, 9.6]];
+  block(-54, 4.9, 3, 87, SLAB, 9.6, LINE, "board", [4, 3], null, { 0: FRONT, 1: NORTHERN, 2: [...FRONT, [46.9, 51.1, 9.6]] }); // 最後の開口はアトレ改札
+  block(-53.8, 4.7, 3.2, 86.9, 9.6, 11.6, "#dfe4e4", "ribbon", [3.4, 2], null, { 0: FRONT });
+  block(-54, 4.9, 3, 87, 11.6, 17, LINE, "board", [6, 5.4], null, { 0: FRONT });
+  for (const [x0, x1, z0, z1] of [[-54, -18, 3, 87], [1, 4.9, 3, 87], [-18, 1, 3, 17], [-18, 1, 85, 87]]) prism(b, rectangle(x0, x1, z0, z1), 16.5, 16.6, "#b7b9b5", { walls: false }); // 丸い大屋根の下は、改札の中まで吹き抜け
   vault(b, -18, 1, 17, 85, 16.6, 3.4, "#e3e8ea", "z");
   for (let i = 0; i < 16; i++) b.box(-26 - (i % 4) * 7, 16.6, 22 + Math.floor(i / 4) * 16, 4.4, 1.6 + (i % 3) * 0.5, 9, ["#b4b8b7", "#9da3a3", "#c6c5bd"][i % 3]);
-  block(-91.9, -54, 3, 85.9, DECK + 0.7, 14.5, LINE, "board", [6, 5.4], "#a6a69f");
+  block(-91.9, -54, 3, 85.9, SLAB, 14.5, LINE, "board", [6, 5.4], "#a6a69f", { 0: FRONT, 3: [[3, 86, 14]] });
   b.box(-79, 14.1, 47, 20, 0.5, 46, "#a08f74");
   for (let z = 26; z < 74; z += 9) b.box(-61, 14.1, z, 6, 2, 6, "#b4b8b7");
 
+  yield* interior(b, sign, onRoad);
   yield;
   // ---- 東側のアトレ。横の細い目地が入った白い壁、線路沿いに長い低い棟 ----
   const X0 = -92, X1 = -130, Z0 = -73, Z1 = 67, LID = 16.8;
-  block(X1, X0, Z0, Z1, 5.6, LID, "#e9e9e6", "board", [6, 5.6], "#a9a69c");
+  block(X1, X0, Z0, Z1, 5.6, LID, "#e9e9e6", "board", [6, 5.6], "#a9a69c", { 3: [[-23.3, 1.2, 13]] });
   const GATE = [-24.4, 2.4], LINTEL = GROUND + 3.7; // 中央東口の改札の開口
   { // 1階のガラス。開口の所だけあける
     const [x0, x1, z0, z1] = [X1 + 0.2, X0 - 0.2, Z0 + 0.2, Z1 - 0.2];
@@ -379,7 +391,6 @@ export function* kawasaki(b, sign, plate, onRoad) {
   // 地上から天井までガラス張り。奥の明るい通路が見え、扉の前には段差が無い
   hollow(b, [-132.4, -130], [-25, 3], [GROUND, GROUND + 11.6], GATE, LINTEL, [[-1, 2.4]], "#aeb4b2"); // 線路の曲がりで真ん中が膨らむので、絵より控える
   sign(plate("", { back: "#d8d5c9" }), 27, 6.2, -133.1, GROUND + 7.6, -11, [-1, 0]);
-  gateRoom(b, sign, { face: -132.9, out: -1, middle: -11, y: GROUND + 0.03, w: GATE[1] - GATE[0], h: 3.65, deep: 7.4, bays: 3 });
   for (let x = -25; x < 3; x += 3.5) b.box(-133.5, 10.4, x + 1.7, 0.1, 0.12, 2.6, "#ffffff", "tube");
   glazing(b, [-134.1, -25], [-134.1, 3], 3.4, 11.2, 2.3, "jade"); // 下は、改札へ入る開口
   for (const y of [3.4, 7.2]) bar(b, [-134.1, -25], [-134.1, 3], 0.14, y, y + 0.14, FRAME);
@@ -460,8 +471,9 @@ export function* kawasaki(b, sign, plate, onRoad) {
 
   yield;
   // ---- 北口の通路 ----
-  prism(b, north, DECK, DECK + 0.4, "#c9c5bb", { side: "#d8dad7" });
-  for (const z of [87, 97]) glazing(b, [-83, z], [7, z], DECK + 0.4, 10.4, 2.5);
+  prism(b, north, DECK - 0.4, INNER, "#a9a69f", { side: "#d8dad7", kind: "pavers", sideKind: "plain", size: 2.4 });
+  for (const [x0, x1, z] of [[-83, -18.6, 87], [-8.4, 7, 87], [-83, 7, 97]]) glazing(b, [x0, z], [x1, z], INNER, 10.4, 2.5);
+  for (let x = -80; x < 6; x += 5) b.box(x, 10.32, 92, 2.4, 0.06, 0.3, "#ffffff", "tube");
   prism(b, rectangle(-84, 8, 86.4, 97.6), 10.4, 10.8, "#dfe3e2");
   yield* northGate(b, sign, atre, onRoad);
   // ラゾーナへの橋の屋根と、途中の丸いガラス屋根

@@ -2,13 +2,13 @@
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // 東海道新幹線は N700S (scripts/build_n700s.py)。ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
 import * as THREE from "three";
-import { mast } from "./catenary.js?v=67";
-import { Builder } from "./scenery.js?v=67";
-import { E233 } from "./e233.js?v=67";
-import { Journey } from "./motion.js?v=67";
-import { DEEP } from "./water.js?v=67";
-import { SIGHT } from "./light.js?v=67";
-import { BROAD, Junctions } from "./turnouts.js?v=67";
+import { mast } from "./catenary.js?v=68";
+import { Builder } from "./scenery.js?v=68";
+import { E233 } from "./e233.js?v=68";
+import { Journey } from "./motion.js?v=68";
+import { DEEP } from "./water.js?v=68";
+import { SIGHT } from "./light.js?v=68";
+import { BROAD, Junctions } from "./turnouts.js?v=68";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
@@ -304,7 +304,8 @@ export class Rails {
       line(side * 0.53, -side * 1.7, -0.14, 0.04, 0.025, "#3c4042");
       line(-side * 1.68, -side * 2.12, -0.2, 0.32, 0.4, "#5f676a");
     }
-    for (const [y, ...flat] of platforms) {
+    for (const hall of platforms) {
+      const [y, ...flat] = hall;
       yield;
       const ring = [];
       for (let i = 0; i < flat.length; i += 2) {
@@ -331,19 +332,29 @@ export class Rails {
         });
       };
       plate(y - terrain.at(...ring[0]) > 3 ? y - 0.9 : y - 1.4, y + 1.1, "#c4c2ba");
-      plate(y + 4.7, y + 4.9, "#dfe3e1");
+      if (!hall.open) plate(y + 4.7, y + 4.9, "#dfe3e1");
       // 屋根を支える柱。輪郭の向かい合う点の中ほどに並べる
       const c = ring.reduce((o, p) => [o[0] + p[0] / ring.length, o[1] + p[1] / ring.length], [0, 0]);
       const u = ring.reduce((best, p) => { const l = Math.hypot(p[0] - c[0], p[1] - c[1]); return l > best[2] ? [(p[0] - c[0]) / l, (p[1] - c[1]) / l, l] : best; }, [0, 0, 0]);
-      /** 中心から長手に k 進んだ所の、幅の中ほど。 */
-      const middle = (k) => {
+      /** 中心から長手に k 進んだ所の、両端の横位置。 */
+      const across = (k) => {
         const x = c[0] + u[0] * k, z = c[1] + u[1] * k, cuts = ring.flatMap((p, i) => {
           const q = ring[(i + 1) % ring.length], f = (p[0] - x) * u[0] + (p[1] - z) * u[1], g = (q[0] - x) * u[0] + (q[1] - z) * u[1], t = f / (f - g);
           return f > 0 === g > 0 ? [] : [(p[0] + (q[0] - p[0]) * t - x) * u[1] - (p[1] + (q[1] - p[1]) * t - z) * u[0]];
         });
-        const d = (Math.min(...cuts) + Math.max(...cuts)) / 2;
-        return cuts.length ? [x + u[1] * d, z - u[0] * d] : [x, z];
+        return { x, z, d0: Math.min(...cuts), d1: Math.max(...cuts), any: cuts.length > 1 };
       };
+      /** 中心から長手に k 進んだ所の、幅の中ほど。 */
+      const middle = (k) => { const { x, z, d0, d1, any } = across(k), d = any ? (d0 + d1) / 2 : 0; return [x + u[1] * d, z - u[0] * d]; };
+      if (hall.open) for (let k = -u[2]; k < u[2]; k += 2) { // 階段が突き抜ける所を空けて、屋根を短い板で並べる
+        const [a, e] = [across(k), across(k + 2)];
+        if (!a.any || !e.any || hall.open(...middle(k + 1))) continue;
+        const at = ({ x, z }, d, h) => [x + u[1] * d, h, z - u[0] * d];
+        for (const [h, n] of [[y + 4.9, 1], [y + 4.75, -1]]) {
+          const f = [at(a, a.d0, h), at(a, a.d1, h), at(e, e.d1, h), at(e, e.d0, h)], up = (f[1][2] - f[0][2]) * (f[2][0] - f[0][0]) - (f[1][0] - f[0][0]) * (f[2][2] - f[0][2]) > 0 === n > 0;
+          b.face("plain", (up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((i) => f[i]), [0, n, 0], null, "#dfe3e1");
+        }
+      }
       const inside = (x, z) => ring.reduce((odd, p, i) => { const q = ring[(i + ring.length - 1) % ring.length]; return (p[1] > z) !== (q[1] > z) && x < ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]) + p[0] ? !odd : odd; }, false);
       const gated = paths.filter((p) => p.gates);
       for (const p of gated) gates(b, p, y, inside);
@@ -351,14 +362,17 @@ export class Rails {
       for (let k = -140; k <= 140; k += 10) {
         const [x, z] = middle(k), foot = floor(x, z) - 0.3;
         if (!inside(x, z)) continue;
-        if (!clear.hit(x, z, y + 1.1, y + 4.7, 1.6)) b.box(x, y + 1.1, z, 0.25, 3.6, 0.25, "#7f8b8d");
+        const under = hall.open?.(x, z); // 1 = 階段の中、2 = 駅舎の床の下
+        if (under !== 1 && !clear.hit(x, z, y + 1.1, y + 4.7, 1.6)) b.box(x, y + 1.1, z, under ? 0.5 : 0.25, under ? 4.2 : 3.6, under ? 0.5 : 0.25, under ? "#c9ccc9" : "#7f8b8d");
         if (legs && k % 20 === 0 && !clear.hit(x, z, foot, y - 0.9, 4)) b.box(x, foot, z, 1.2, y - 0.9 - foot, 1.2, "#aaaba6");
       }
     }
     this.junctions = junctions;
     this.masts = []; // 架線柱。架線と金具は catenary.js が付ける
     for (const [px, y, pz] of poles) {
-      const [x, z] = dodge(px, pz); // 駅の階段の中には立てない
+      const spot = dodge(px, pz); // 駅の階段の中には立てない
+      if (!spot) continue; // 駅舎の床の下
+      const [x, z] = spot;
       if (clear.hit(x, z, y - 0.6, y + 6.7, 1.65)) continue;
       const top = y + junctions.shift([x, y, z], 4.5), b = cell(x, z), ground = floor(x, z) - (water.at(x, z) ? DEEP : 0);
       let foot = Math.min(top - 0.6, ground) - 0.3; // 盛土や斜面では、地面まで伸ばす
