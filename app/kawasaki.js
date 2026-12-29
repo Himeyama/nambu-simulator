@@ -2,10 +2,11 @@
 // 部屋と階段の並びは JR 東日本の構内図、壁・天井・案内の見た目は駅の中を歩く動画と写真から。高さと細かい寸法は推定。
 // 座標は plaza.js と同じで、x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離（＋が東京寄り）。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=69";
-import { wickets } from "./wickets.js?v=69";
-import { sellers } from "./sellers.js?v=69";
-import { mat, panel, write } from "./shukugawara.js?v=69";
+import { Builder, MATERIALS } from "./scenery.js?v=70";
+import { wickets } from "./wickets.js?v=70";
+import { escalator } from "./escalators.js?v=70";
+import { sellers } from "./sellers.js?v=70";
+import { mat, panel, write } from "./shukugawara.js?v=70";
 
 const GROUND = -0.6;
 export const FLOOR = 6.42, SLAB = 5.5; // 改札階の床と、その下の面
@@ -17,14 +18,14 @@ MATERIALS.glow = new THREE.MeshBasicMaterial({ vertexColors: true }); // 光る�
 
 MATERIALS.smooth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }); // 中の壁・天井・柱。コンクリートの肌を付けない
 /** 灯りの下に置く材質。元の材質を写し、外の陰の代わりに天井の灯りで照らす（bake.js の LAMPLIT）。 */
-const LAMPLIT = ["smooth", "plain", "pavers", "ribs", "wicket", "seller", "brushed", "enamel", "guideZ", "guideX", "tactile", "flap"];
-export const CHARTED = LAMPLIT.filter((kind) => kind !== "flap").map((kind) => `${kind}Lit`); // 明るさを焼いた絵 (roomlight.js) を持つ材質
+const LAMPLIT = ["smooth", "plain", "pavers", "ribs", "wicket", "seller", "brushed", "enamel", "guideZ", "guideX", "tactile", "comb", "notice", "flap", "tread"];
+export const CHARTED = LAMPLIT.filter((kind) => kind !== "flap" && kind !== "tread").map((kind) => `${kind}Lit`); // 明るさを焼いた絵 (roomlight.js) を持つ材質
 /** main.js が、材質に影を渡す前に呼ぶ。 */
 export function lampMaterials() {
   for (const kind of LAMPLIT) {
     const from = MATERIALS[kind], own = from.clone();
     if (Object.hasOwn(from, "onBeforeCompile")) Object.assign(own, { onBeforeCompile: from.onBeforeCompile, customProgramCacheKey: from.customProgramCacheKey });
-    own.defines = { ...own.defines, LAMPLIT: "", ...(kind === "flap" ? {} : { CHARTED: "" }) };
+    own.defines = { ...own.defines, LAMPLIT: "", ...(kind === "flap" || kind === "tread" ? {} : { CHARTED: "" }) };
     own.userData = { ...from.userData };
     MATERIALS[`${kind}Lit`] = own;
   }
@@ -210,7 +211,7 @@ function ticketing(b, x, z, out, count) {
 // ---------- 階段 ----------
 function stair(b, hang, s) {
   const { foot, head, y0, dir, half, x, name } = s, run = head - foot, rise = FLOOR - y0, at = (t) => foot + run * t, high = (t) => y0 + rise * t;
-  const WAY = 1.24, left = s.only ? half : s.lift ? half - WAY : -half; // left より＋の側がエスカレーター
+  const WAY = half > 2 ? 1.6 : 1.24, left = s.only ? half : s.lift ? half - WAY : -half; // left より＋の側がエスカレーター
   const steps = s.only ? 0 : Math.round(rise / 0.165), e0 = s.only ? -half : left;
   // 階段。途中に踊り場を一つ置く
   const REST = steps ? 1.3 / Math.abs(run) : 0, w0 = -half, w1 = s.lift ? left : half, mid = steps >> 1;
@@ -228,20 +229,8 @@ function stair(b, hang, s) {
     }
   };
   if (s.only || s.lift) { // エスカレーター
-    for (const c of s.only ? [e0 + WAY / 2 + 0.25, half - WAY / 2 - 0.25] : [left + WAY / 2]) {
-      const n = Math.round(Math.abs(run) / 0.4);
-      beam(c - 0.6, c + 0.6, -0.75, -0.24, "#74797c");
-      for (let i = 0; i < n; i++) {
-        const [a, d] = [i, i + 1].map((k) => at(k / n)), y = high((i + 1) / n) - 0.03, m = (a + d) / 2;
-        b.box(x(m) + c, y - 0.27, m, 0.98, 0.27, Math.abs(d - a) + 0.005, i % 2 ? "#33373a" : "#3b4043");
-        for (const u of [-0.47, 0.47]) b.box(x(m) + c + u, y, m, 0.04, 0.004, Math.abs(d - a), "#e3b51f");
-        b.box(x(m) + c, y, a + dir * 0.02, 0.9, 0.004, 0.035, "#e3b51f");
-      }
-      for (const u of [-1, 1]) {
-        beam(c + u * 0.56 - 0.05, c + u * 0.56 + 0.05, -0.2, 0.86, "#a5abae", "brushed");
-        beam(c + u * 0.56 - 0.04, c + u * 0.56 + 0.04, 0.86, 0.95, "#17191b");
-      }
-    }
+    const size = Math.min(Math.abs(run), rise * Math.sqrt(3) + 4.28), start = head - dir * size, low = read(ISLANDS[name].top, start); // 上の端を階段とそろえる。幅の狭いホームは、1人乗りの細い形
+    for (const [c, up] of s.only ? [[e0 + 0.96, true], [half - 0.96, false]] : [[left + WAY / 2, true]]) escalator(b, { at: (d) => { const z = start + dir * d; return [x(z) + c, z]; }, out: [1, 0], long: size, y0: low, y1: FLOOR, wide: WAY > 1.5 || s.only ? 1 : 0.604, body: WAY > 1.5 || s.only ? 1.52 : 1.16, up });
   }
   // 両側の壁と手すり
   for (const u of [-1, 1]) {
@@ -409,7 +398,7 @@ export function* interior(town, hang, onRoad) {
   /** 改札。x の範囲に改札機を並べ、上に光る案内の帯を付ける。z は通路の側の面、out は通路の側の向き。 */
   const turnstiles = (xs, z, out, parts, inner, top) => {
     const m = (xs[0] + xs[1]) / 2, wide = xs[1] - xs[0];
-    wickets(b, { along: "z", from: z - out * 0.5, dir: -out, across: xs, y: FLOOR + 0.006, guide: m, lanes: 18 });
+    wickets(b, { along: "z", from: z - out * 0.5, dir: -out, across: xs, y: FLOOR + 0.006, guide: m, lanes: 18, cards: true });
     block(b, xs[0] - 0.4, xs[1] + 0.4, FLOOR + 2.58, top, Math.min(z, z - out * 0.5), Math.max(z, z - out * 0.5), "#d3d1ca");
     hang(board(parts, wide, 0.66), wide, 0.66, m, FLOOR + 2.95, z + out * 0.03, [0, out]);
     hang(board(inner, wide, 0.66), wide, 0.66, m, FLOOR + 2.95, z - out * 0.53, [0, -out]);
@@ -531,7 +520,7 @@ export function* interior(town, hang, onRoad) {
   mat(b, -58, EAST, 47, 51, FLOOR + 0.008, "pavers", 2.4, "#c9c2b6");
   block(b, -58, EAST, CEIL, CEIL + 0.08, 47, 51, "#efe7d8");
   for (let x = -56; x < EAST; x += 3) b.box(x, CEIL - 0.03, 49, 0.3, 0.04, 0.3, "#ffffff", "tube");
-  wickets(b, { along: "x", from: -50.4, dir: -1, across: [47.05, 50.95], y: FLOOR + 0.008, guide: 49, lanes: 4 });
+  wickets(b, { along: "x", from: -50.4, dir: -1, across: [47.05, 50.95], y: FLOOR + 0.008, guide: 49, lanes: 4, cards: true });
   block(b, -58.1, -58, FLOOR, CEIL, 47, 51, "#ded6c6");
   for (const u of [-1, 1]) b.box(-57.96, FLOOR, 49 + u * 0.8, 0.06, 2.4, 1.55, "#55646b");
   hang(board([[null, "アトレ改札（交通系ICカード専用）", "atré Gate (IC cards only)"]], 3.9, 0.46, "#3b3532", "#ffffff"), 3.9, 0.46, EAST + 0.04, FLOOR + 2.75, 49, [1, 0]);
@@ -578,7 +567,7 @@ export function* interior(town, hang, onRoad) {
   const rail = (z, h0, h1, w, tint, kind = "plain") => { const f = [[FOOT, y0 + h0], [HEAD, FLOOR + h0], [HEAD, FLOOR + h1], [FOOT, y0 + h1]]; for (const s of [-1, 1]) { const p = f.map(([x, y]) => [x, y, z + (s * w) / 2]); b.face(kind, (s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => p[k]), [0, 0, s], null, tint); } const [p, q] = [f[3], f[2]], l = Math.hypot(q[0] - p[0], q[1] - p[1]); b.face(kind, [[p[0], p[1], z - w / 2], [p[0], p[1], z + w / 2], [q[0], q[1], z + w / 2], [p[0], p[1], z - w / 2], [q[0], q[1], z + w / 2], [q[0], q[1], z - w / 2]], [-(q[1] - p[1]) / l, (q[0] - p[0]) / l, 0], null, tint); };
   flightX(-23, -15.2, "#bdbab2");
   flightX(-9, SIDE - 0.2, "#bdbab2");
-  for (const [k, z] of [-14.4, -12.9, -11.4, -9.9].entries()) { flightX(z - 0.5, z + 0.5, k % 2 ? "#3b4043" : "#363b3e", true); for (const s of [-1, 1]) { rail(z + s * 0.62, -0.5, 0.88, 0.16, "#a5abae", "brushed"); rail(z + s * 0.62, 0.88, 0.96, 0.1, "#17191b"); } }
+  { const long = (FLOOR - y0) * Math.sqrt(3) + 4.28; for (const [k, z] of [-14.4, -12.9, -11.4, -9.9].entries()) escalator(b, { at: (d) => [HEAD + 0.6 - long + d, z], out: [0, 1], long, y0, y1: FLOOR, body: 1.5, up: k > 1, glass: true }); }
   for (const z of [-22.9, -19.1, -15.3, -8.9, SIDE - 0.3]) for (const h of [0.6, 0.84]) rail(z, h, h + 0.045, 0.045, "#cfd4d6", "brushed");
   // 両側の壁と、上の広間の壁・天井
   block(b, -129.9, -92, y0, 12.9, Z0 + 0.6, Z0 + 0.8, PALE);

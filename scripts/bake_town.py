@@ -211,12 +211,12 @@ def main():
     decks = load("deck.bin").reshape(-1, 3)
     want = wanted(middle)
     print("tiles", len(want), flush=True)
-    share = next((s for s in ONLY if "/" in s), None)
+    share, only = next((s for s in ONLY if "/" in s), None), [s for s in ONLY if "/" not in s]
+    if only:
+        want = [t for t in want if f"{t[0]},{t[1]}" in only]
     if share:  # 何番目/いくつに分けるか。焼き終えた区画は飛ばす
         part, parts = map(int, share.split("/"))
         want = want[part::parts]
-    elif ONLY:
-        want = [t for t in want if f"{t[0]},{t[1]}" in ONLY]
 
     wall, floor, leaf, back = diffuse("wall", (0.42, 0.4, 0.37)), diffuse("floor", (0.2, 0.19, 0.17)), diffuse("leaf", (0.08, 0.1, 0.04)), backside()
     black = diffuse("black", (0, 0, 0))

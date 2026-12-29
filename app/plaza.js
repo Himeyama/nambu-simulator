@@ -2,12 +2,14 @@
 // ルフロン・ラゾーナ・川崎タワーへ続く歩行者デッキ、北口の通路とバス乗り場の屋根。ラゾーナの建物は lazona.js で作る。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は OSM と航空写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { Charts } from "./roomlight.js?v=69";
-import { PLAZA, lazona } from "./lazona.js?v=69";
-import { hollow } from "./entrances.js?v=69";
-import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=69";
-import { FLOOR as INNER, SLAB, CHARTED, interior } from "./kawasaki.js?v=69";
-import shape from "./plaza-data.js?v=69";
+import { Charts } from "./roomlight.js?v=70";
+import { PLAZA, lazona } from "./lazona.js?v=70";
+import { hollow } from "./entrances.js?v=70";
+import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=70";
+import { FLOOR as INNER, SLAB, CHARTED, interior } from "./kawasaki.js?v=70";
+import { DEPTH, HALL, HOLE } from "./underground.js?v=70";
+import { escalator } from "./escalators.js?v=70";
+import shape from "./plaza-data.js?v=70";
 
 const GROUND = -0.6, DECK = 6.4, ROOF = 3.4; // ROOF はバス乗り場の上屋の高さ
 export const STEEL = "#e3e7e7", STONE = "#c3c4bf", FRAME = "#d9dedd";
@@ -166,8 +168,7 @@ function* northGate(b, sign, atre, onRoad) {
   b.face("jade", [lid[0], lid[2], lid[1], lid[0], lid[3], lid[2]], [0, 1, 0], null, "#ffffff");
   prism(b, rectangle(G.x1 - 0.5, -83, 76, 97), DECK - 0.5, DECK, "#c9c5bb");
   flight(b, [G.x0 + 2, 83.4], [G.x1 - 0.5, 83.4], 3.6, GROUND, DECK);
-  flight(b, [G.x0 + 2, 79.6], [G.x1 - 0.5, 79.6], 1.5, GROUND, DECK, "#6f7678");
-  flight(b, [G.x0 + 2, 77.6], [G.x1 - 0.5, 77.6], 1.5, GROUND, DECK, "#6f7678");
+  for (const [z, up] of [[79.6, true], [77.6, false]]) escalator(b, { at: (d) => [G.x0 + 1.9 + d, z], out: [0, 1], long: (DECK - GROUND) * Math.sqrt(3) + 4.28, y0: GROUND, y1: DECK, up, glass: true });
   yield;
   // 薄い庇と、その下のガラス張りの入口
   const hood = [[-131, 68.6], [-108, 68.6], [-104.5, 72.4], [-112, 86.4], [-126, 86.4]], room = [[-125, 71.4], [-109.4, 71.4], [-108, 74], [-113.6, 83], [-122.4, 83]], EDGE = 5.1;
@@ -296,7 +297,7 @@ export function* kawasaki(b, sign, plate, onRoad) {
     prism(b, porch, LOW - 1, LOW + 0.1, BEIGE, { side: BEIGE });
     prism(b, [at(l - 0.4, -w / 2), at(l, -w / 2), at(l, w / 2), at(l - 0.4, w / 2)], DECK + 2.6, HIGH, BEIGE);
     flight(b, at(3.5, 1.2), at(l, 1.2), w / 2 - 0.2, GROUND, DECK, "#a58f82");
-    flight(b, at(3.5, -1.9), at(l, -1.9), 1.4, GROUND, DECK, "#5b6164"); // エスカレーター
+    { const long = (DECK - GROUND) * Math.sqrt(3) + 4.28; escalator(b, { at: (d) => at(l + 0.3 - long + d, -1.9), out: v, long, y0: GROUND, y1: DECK }); }
     for (const s of [-1, 1]) for (const t of [l * 0.55, l * 0.75]) { const [a, c] = [at(t, s * (w / 2 + 0.02)), at(t + 0.5, s * (w / 2 + 0.02))]; upright(b, a, c, h(t) * 0.45, h(t) * 0.8, [v[0] * s, v[1] * s], "#4f5a60"); } // 細い窓
   };
   stairhall([58.5, -43], [51.5, -23.4], 7);
@@ -442,15 +443,30 @@ export function* kawasaki(b, sign, plate, onRoad) {
       if (span.length > 4) bar(b, [x, span[0]], [x, span.at(-1)], 0.14, top - 0.14, top + 0.04, STEEL);
     }
     points.forEach((p, i) => { const q = points[(i + 1) % points.length]; bar(b, p, q, 0.35, top, top + 0.4, "#f4f6f5"); });
-    if (turn) prism(b, points, GROUND, GROUND + 0.12, "#dad7cf", { under: false });
+    const z = (z0 + z1) / 2, [hx0, hx1] = HOLE, [hz0, hz1] = [z + HOLE[2], z + HOLE[3]], TOP = GROUND + 0.12;
+    const well = [[hx1, hz1], [hx1, hz0], [hx0, hz0], [hx0, hz1]], cut = Math.sign(area(well)) === turn ? [well[0], well[3], well[2], well[1]] : well; // 降り口は、床の輪郭から切り込んで抜く
+    if (turn) prism(b, n ? points : [...points, ...cut, cut[0], points.at(-1)], GROUND, TOP, "#dad7cf", { under: false });
     if (n) return;
-    // 地下へ降りる階段とエスカレーターの口
-    const z = (z0 + z1) / 2;
-    for (const [dz, w, tint] of [[-3.2, 3.4, "#a9a8a2"], [1.2, 1.3, "#62696b"], [3, 1.3, "#62696b"]]) {
-      b.box(-172, GROUND + 0.13, z + dz, 16, 0.02, w, "#141617");
-      for (let i = 0; i < 12; i++) b.box(-164.4 - i * 0.75, GROUND + 0.15, z + dz, 0.5, 0.01, w - 0.1, new THREE.Color(tint).multiplyScalar(1 - i / 12.5));
-      for (const s of [-1, 1]) glazing(b, [-164, z + dz + (s * w) / 2], [-180, z + dz + (s * w) / 2], GROUND + 0.1, 0.55, 4);
+    // 地下へ降りる階段とエスカレーター。下の部屋の先は、シャッターで閉じておく
+    const LOW = TOP - DEPTH, [far] = HALL, long = DEPTH * Math.sqrt(3) + 4.28, TILE = "#e4e1d8", CEIL = GROUND - 0.4;
+    for (const [dz, up] of [[0.7, true], [2.2, false]]) escalator(b, { at: (d) => [hx1 + 0.92 - long + d, z + dz], out: [0, 1], long, y0: LOW, y1: TOP, up });
+    flight(b, [hx1 - 10.4, z - 2.15], [hx1, z - 2.15], 4, LOW, TOP);
+    prism(b, rectangle(far, hx1, hz0, hz1), LOW - 0.2, LOW, "#d2cec4", { kind: "pavers", size: 2.4, walls: false, under: false });
+    for (const [w, s] of [[hz0, 1], [hz1, -1]]) { upright(b, [far, w], [hx1, w], LOW, GROUND, [0, s], TILE); upright(b, [far, w + s * 0.01], [hx1, w + s * 0.01], LOW, LOW + 0.14, [0, s], "#7f7c74"); }
+    upright(b, [hx1, hz0], [hx1, hz1], LOW, GROUND, [-1, 0], TILE);
+    upright(b, [far, hz0], [far, hz1], LOW, GROUND, [1, 0], TILE);
+    upright(b, [hx0, hz0], [hx0, hz1], CEIL, GROUND, [1, 0], TILE);
+    prism(b, rectangle(far, hx0, hz0, hz1), CEIL, GROUND, "#eceae3", { walls: false, top: false });
+    for (let x = far + 1.2; x < hx0 - 0.4; x += 2.4) for (const k of [0.25, 0.75]) b.box(x, CEIL - 0.05, hz0 + (hz1 - hz0) * k, 1.2, 0.04, 1.6, "#fff8ea", "glow");
+    for (let i = 0; i < 3; i++) { // 閉じたシャッター
+      const a = hz0 + 0.35 + i * 2.2, c = a + 2;
+      for (let y = LOW; y < LOW + 2.7; y += 0.1) upright(b, [far + 0.03, a], [far + 0.03, c], y, y + 0.1, [1, 0], Math.round((y - LOW) * 10) % 2 ? "#a9aeb0" : "#bcc1c3");
+      for (const k of [a - 0.06, c + 0.06]) b.box(far + 0.05, LOW, k, 0.1, 2.8, 0.12, "#6d7274");
+      b.box(far + 0.08, LOW + 2.7, (a + c) / 2, 0.16, 0.24, 2.24, "#7b8082");
     }
+    sign(azaleaLetters("#2f3538"), 2.6, 0.76, far + 0.05, LOW + 3.6, z - 0.5, [1, 0]);
+    for (const w of [hz0, hz1]) glazing(b, [hx0, w], [hx1 - 0.2, w], TOP, TOP + 1.05, 2.4);
+    glazing(b, [hx0, hz0], [hx0, hz1], TOP, TOP + 1.05, 2.4);
   });
   // 駅を向いた屋根の縁に立つ、金属の切り文字。裏からは逆向きに見える
   const letters = azaleaLetters("#2f3538");

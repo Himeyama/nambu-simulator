@@ -1,9 +1,10 @@
 // 線路をまたぐ、高架の大きな道路。東名高速・第三京浜・厚木街道・府中街道バイパス。
 // 形は data/overpasses.json（scripts の外で OpenStreetMap から作った、路面の中心線と標高）による。車は cars.js が走らせる。
+import { Rows } from "./piers.js?v=70";
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=69";
-import { MATERIALS, Builder } from "./scenery.js?v=69";
-import { DEEP } from "./water.js?v=69";
+import { SIGHT } from "./light.js?v=70";
+import { MATERIALS, Builder } from "./scenery.js?v=70";
+import { DEEP } from "./water.js?v=70";
 
 const GROUND = -0.6;
 const CELL = 24; // 路面を探す区画の大きさ (m)
@@ -37,7 +38,7 @@ function lanes({ width, lanes: count, oneway }) {
 
 export class Overpasses {
   constructor(world, { chains, edges, gates = [] }, { terrain, water, clear, land }) {
-    Object.assign(this, { terrain, cells: new Map(), blocks: new Map(), materials: [], piers: [] });
+    Object.assign(this, { terrain, cells: new Map(), blocks: new Map(), materials: [], piers: [], rows: new Rows(SPAN, 24, 4) });
     /** 車の道の番号 → [道の番号, 速さ (m/s)。0 なら地上と同じ]。 */
     this.edges = new Map(Object.entries(edges).map(([id, link]) => [Number(id), link]));
     this.chains = chains.map(({ pts: flat, ...chain }, id) => {
@@ -110,7 +111,7 @@ export class Overpasses {
     const off = (i, d) => [pts[i][0] + dir[i][1] * d, pts[i][1], pts[i][2] - dir[i][0] * d], floor = (x, z) => terrain.at(x, z) + GROUND;
     /** 端の点が、合流する出入口の道の上か。高欄を立てない。 */
     const joined = (x, y, z) => { for (const n of this.#near(x, z)) if (n.c !== c && (n.c.lanes === 1 || c.lanes === 1) && n.away < n.c.half - 0.25 && Math.abs(n.y - y) < 1.2) return true; return false; };
-    let run = 0, since = SPAN / 2;
+    let run = 0;
     for (let i = 1; i < pts.length; i++) {
       const p = pts[i - 1], q = pts[i], l = Math.hypot(q[0] - p[0], q[2] - p[2]), b = this.#block(p[0], p[2]);
       const quad = (kind, a, e, f, g, n, uv, tint) => b.face(kind, [a, e, f, a, f, g], n, uv && [uv[0], uv[1], uv[2], uv[0], uv[2], uv[3]], tint);
@@ -141,15 +142,17 @@ export class Overpasses {
         strip(reach - 1.1, -reach + 1.1, -DEPTH, -0.42, steel, true);
       }
       run += l;
-      since += l;
-      if (since < SPAN || solid[i - 1] || solid[i]) continue;
-      // 橋脚。線路と、地上の車道を避けて立てる
+    }
+    // 橋脚。一定の間隔で並べ、線路と地上の車道に当たる列は飛ばす。並んで走る道とは列をそろえる
+    for (const { at: q, u, i: k0 } of this.rows.along(pts)) {
+      if (solid[k0]) continue;
+      const b = this.#block(q[0], q[2]), off = (_, d) => [q[0] + u[1] * d, q[1], q[2] - u[0] * d], i = 0;
+      const quad = (kind, a, e, f, g, n, uv, tint) => b.face(kind, [a, e, f, a, f, g], n, null, tint);
       const foot = floor(q[0], q[2]), wide = reach - 1.3, spots = [-1, -0.5, 0, 0.5, 1].map((k) => k * wide);
       const free = spots.map((d) => { const [x, , z] = off(i, d); return [-1.6, 0, 1.6].every((k) => !clear.hit(x + u[0] * k, z + u[1] * k, foot, q[1] - DEPTH, 3.2)) && !land.hasRoad(x, z); });
-      // まん中に1本、だめなら両側に2本、それも無理なら少し先へ送る
+      // まん中に1本、だめなら両側に2本
       const legs = free[2] ? [[0, Math.min(2.2, wide * 0.42)]] : free[0] && free[4] ? [[spots[0], 0.8], [spots[4], 0.8]] : free[1] && free[3] && reach > 6 ? [[spots[1], 0.8], [spots[3], 0.8]] : null;
       if (!legs) continue;
-      since = 0;
       for (const [d] of legs) this.piers.push(off(i, d));
       const column = (d, w, y0, y1) => {
         const [x, , z] = off(i, d), at = (a, k, y) => [x + u[1] * a + u[0] * k, y, z - u[0] * a + u[1] * k], T = 0.9;

@@ -49,6 +49,8 @@ export class Solid {
         }
         const low = Math.min(p[0], p[3], p[6]), high = Math.max(p[0], p[3], p[6]), near = Math.min(p[2], p[5], p[8]), far = Math.max(p[2], p[5], p[8]);
         if (high < x0 || low > x1 || far < z0 || near > z1) continue;
+        const ux = p[3] - p[0], uy = p[4] - p[1], uz = p[5] - p[2], wx = p[6] - p[0], wy = p[7] - p[1], wz = p[8] - p[2];
+        if (Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx) < 1e-7) continue; // つぶれた三角形は、近い点が求まらない
         const id = tris.length / 9;
         tris.push(...p);
         for (let q = Math.floor(Math.max(low, x0) / CELL); q <= Math.floor(Math.min(high, x1) / CELL); q++) for (let r = Math.floor(Math.max(near, z0) / CELL); r <= Math.floor(Math.min(far, z1) / CELL); r++) {

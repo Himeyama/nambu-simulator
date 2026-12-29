@@ -1,8 +1,8 @@
 // 上り線（横位置 0）に対する、下り線・側線の横位置。左が正。5 m ごとの値を補間する。
-import { hermite } from "./curve.js?v=69";
-import { STATIONS } from "./stations-data.js?v=69";
-import { JR } from "./stock.js?v=69";
-import { lead, REACH } from "./turnouts.js?v=69";
+import { hermite } from "./curve.js?v=70";
+import { STATIONS } from "./stations-data.js?v=70";
+import { JR } from "./stock.js?v=70";
+import { lead, REACH } from "./turnouts.js?v=70";
 
 /** 高架下の改札の開口の幅と、その中か（橋脚を立てない）。z は駅の中心からの距離。 */
 export const gateWidth = ([a, c]) => Math.min(10, c - a - 4);

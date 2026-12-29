@@ -1,11 +1,11 @@
 // 改札機の扉と、IC カードのタッチ。扉はどれも閉じていて、歩く人がカードを当てると開き、通り終えると閉じる。
 // 扉の形は wickets.js の leaf が、描く形の中へ積む。ここでは、できあがった形から扉を探して回す。
 import * as THREE from "three";
-import { LEAVES, LEAF } from "./wickets.js?v=69";
+import { LEAVES, LEAF } from "./wickets.js?v=70";
 
 const SWING = 0.16; // 扉が開ききるまでの時間 (秒)
 const REACH = 0.85, TOUCH = 0.28; // 手を伸ばし始める所と、カードが当たる所。改札機の端までの距離 (m)
-const PAD = [0.21, 0.9]; // カードを当てる面の、端からの奥行きと高さ (m)
+const PAD = [0.25, 0.89]; // カードを当てる面の、端からの奥行きと高さ (m)
 const own = new THREE.Matrix4(), v = new THREE.Vector3();
 
 export class Turnstiles {
@@ -23,15 +23,15 @@ export class Turnstiles {
       own.copy(this.world.matrixWorld).invert().multiply(mesh.matrixWorld);
       const { position, normal, color } = mesh.geometry.attributes, made = new Set(), point = (i) => new THREE.Vector3().fromBufferAttribute(position, i);
       for (let i = 0; i < position.count; i += LEAF) {
-        const [hinge, near, far] = [0, 1, 2].map((k) => point(i + k)), pass = color.getX(i) > 0.5;
+        const [hinge, near, far] = [0, 1, 2].map((k) => point(i + k)), pass = [color.getX(i) > 0.5, color.getY(i) > 0.5];
         const a = near.clone().applyMatrix4(own), b = far.clone().applyMatrix4(own), id = [a, b].map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}`).sort().join("|");
         let lane = this.lanes.get(id);
         if (!lane) this.lanes.set(id, (lane = { ends: [a, b], pass: [false, false], leaves: [], wide: 0, inset: 0, open: false, turn: 0, used: false, geometry: mesh.geometry }));
-        lane.pass[a.distanceTo(lane.ends[0]) < 0.1 ? 0 : 1] = pass;
+        lane.pass = pass;
         const back = near.clone().sub(far).setY(0).normalize(), side = near.clone().sub(hinge).setY(0); // back = 開いたときに扉が向く、手前の端の向き
         lane.inset = side.dot(back);
         side.addScaledVector(back, -lane.inset);
-        lane.wide = side.length() + 0.012;
+        lane.wide = side.length() + 0.02;
         side.normalize();
         const rest = [];
         for (let k = i + 3; k < i + LEAF; k++) {
@@ -98,8 +98,8 @@ export class Turnstiles {
     const list = [];
     for (const { ends: [a, b], wide, inset, open } of this.lanes.values()) {
       if (open || Math.abs(x - a.x) > 5 || Math.abs(z - a.z) > 5) continue;
-      const long = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / long, dz = (b.z - a.z) / long, angle = Math.atan2(-dz, dx);
-      for (const d of [inset, long - inset]) list.push({ x: a.x + dx * d, y: a.y, z: a.z + dz * d, angle, half: wide });
+      const long = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / long, dz = (b.z - a.z) / long;
+      list.push({ x: a.x + dx * inset, y: a.y, z: a.z + dz * inset, angle: Math.atan2(-dz, dx), half: wide });
     }
     return list;
   }

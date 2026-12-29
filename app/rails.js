@@ -1,14 +1,15 @@
 // 南武線と並んだり交わったりする、ほかの路線。線路・高架橋・ホームと、その上を走る列車。
 // 京浜東北線と東海道線は同じ E233系なので、近くでは南武線の車両の形を、帯の色と行先を替えて使う (e233.js)。
 // 東海道新幹線は N700S (scripts/build_n700s.py)。ほかの車両は形も色も簡略にした架空のもので、実在の会社の標章や塗装は再現しない。
+import { block, Rows } from "./piers.js?v=70";
 import * as THREE from "three";
-import { mast } from "./catenary.js?v=69";
-import { Builder } from "./scenery.js?v=69";
-import { E233 } from "./e233.js?v=69";
-import { Journey } from "./motion.js?v=69";
-import { DEEP } from "./water.js?v=69";
-import { SIGHT } from "./light.js?v=69";
-import { BROAD, Junctions } from "./turnouts.js?v=69";
+import { mast } from "./catenary.js?v=70";
+import { Builder } from "./scenery.js?v=70";
+import { E233 } from "./e233.js?v=70";
+import { Journey } from "./motion.js?v=70";
+import { DEEP } from "./water.js?v=70";
+import { SIGHT } from "./light.js?v=70";
+import { BROAD, Junctions } from "./turnouts.js?v=70";
 
 const GROUND = -0.6, CELL = 400;
 const REACH = 800; // 列車を描く距離 (m)
@@ -265,7 +266,6 @@ export class Rails {
     }
     for (const n of junctions.tracks.keys()) {
       const { points, guards } = layouts[n], all = points.map(({ p }) => p), under = junctions.toes.some((q) => q.branch === n) ? 0.006 : 0; // 分かれる側の枕木は、本線のものの下に隠す
-      let since = 8;
       for (let i = 0; i < all.length - 1; i += 6) {
         yield;
         const pts = all.slice(i, i + 7), b = cell(pts[0][0], pts[0][2]), high = Math.max(...pts.map((p) => p[1] - terrain.at(p[0], p[2])));
@@ -280,17 +280,28 @@ export class Rails {
           decks[n].push([points[i].t, points[Math.min(i + 6, points.length - 1)].t]);
           along(b, pts, 2.15, -2.15, -1.6, 1.35, "#b3b5b3", { under: true });
           for (const x of [-2.1, 2.1]) for (const run of besides(clear, pts, x, -0.4, 0.55)) along(b, run, x + 0.08, x - 0.08, -0.4, 0.95, "#c3c6c5");
-          for (let k = 1; k < pts.length; k++) {
-            const [p, q] = [pts[k - 1], pts[k]], l = Math.hypot(q[0] - p[0], q[2] - p[2]);
-            if ((since += l) < 20 || clear.hit(q[0], q[2], floor(q[0], q[2]), q[1] - 1.6, 2.6) || (since < 45 && hasRoad(q[0], q[2]))) continue; // 下を線路や車道が通る所には立てず、次の点へ送る
-            since = 0;
-            const foot = floor(q[0], q[2]) - (water.at(q[0], q[2]) ? DEEP : 0.3); // 川の中では水底から立てる
-            b.box(q[0], foot, q[2], 1.5, q[1] - 1.6 - foot, 1.5, "#aaaba6");
-          }
         } else {
           const sides = high > 0.3 ? points.slice(i, i + 7).map(({ t, p }) => bed(p, junctions.at(n, t).u)) : null;
           along(b, pts, sides?.map((s) => s[0]) ?? 2.2, sides?.map((s) => s[1]) ?? -2.2, -0.25, 0, "#8b8781", { kind: "ballast", down: terrain, wall: high > 0.9 ? ["plain", "#a9adb0"] : null });
         }
+      }
+    }
+    // 高架の柱と、柱をつなぐ横の梁。長い線路から並びを決め、隣の線路は同じ列にそろえる
+    const rows = new Rows(20, 13);
+    for (const n of [...junctions.tracks.keys()].sort((p, q) => junctions.tracks[q].length - junctions.tracks[p].length)) {
+      yield;
+      for (const { at, u } of rows.along(layouts[n].points.map(({ p }) => p))) {
+        const [x, y, z] = at, spot = (d) => [x + u[1] * d, z - u[0] * d];
+        if (y - terrain.at(x, z) <= 3.2) continue;
+        const free = (d) => { const [px, pz] = spot(d); return !clear.hit(px, pz, floor(px, pz), y - 1.6, 2.6) && !hasRoad(px, pz); };
+        const legs = [[0], [-2.9, 2.9], [-4.6, 4.6], [-6.4, 6.4]].find((list) => list.every(free)); // 下を線路や車道が通る所では、両側に立ててまたぐ
+        if (!legs) continue;
+        const b = cell(x, z), wide = Math.max(4.2, legs.at(-1) * 2 + 1.4), beam = y - 2.5;
+        for (const d of legs) {
+          const [px, pz] = spot(d), foot = floor(px, pz) - (water.at(px, pz) ? DEEP : 0.3); // 川の中では水底から立てる
+          block(b, at, u, d, 1.4, 1.4, foot, y - 1.6, "#aaaba6");
+        }
+        if (![-wide / 2, 0, wide / 2].some((d) => clear.hit(...spot(d), beam, y - 1.6, 1.8))) block(b, at, u, 0, wide, 1.1, beam, y - 1.6, "#a4a5a0");
       }
     }
     // ガードレールと転てつ機

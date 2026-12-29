@@ -1,4 +1,5 @@
 // 電車の音をブラウザ内で合成する。発車メロディーだけは音源ファイルを使う。
+const TOUCH = new URL("sounds/ic-touch.mp3?v=1", import.meta.url); // IC カードを当てた音。scripts/build_touch.py が、実際の音を測った MIDI から作る
 const MELODIES = { odakyu: null, keikyu: null, nambu: new URL("../train-nambu-v0.2.2.mp3?v=1", import.meta.url), yokosuka: new URL("../train-yokosuka-v1.0.0.mp3?v=1", import.meta.url) }; // 路線ごとの発車メロディー。書いていない路線は南武線のものを流し、null の路線では流さない
 
 /** 音量を別々に変えられる音の種類。値は [表示名, 最大の倍率]。1 が標準。読み上げはブラウザの上限が 1 */
@@ -302,7 +303,20 @@ export class Sound {
   tap(pass) {
     if (!this.ready) return;
     const at = this.ctx.currentTime + 0.01;
-    for (const [wait, length, frequency] of pass ? [[0, 0.07, 2090], [0.105, 0.09, 2090]] : [[0, 0.5, 392]]) for (const [times, loud] of [[1, 0.2], [2, pass ? 0.03 : 0.08], [3, pass ? 0.015 : 0.06]]) {
+    if (pass) {
+      this.touch ??= this.fetchMelody(TOUCH);
+      this.touch.then((buffer) => {
+        if (!buffer) return;
+        const source = this.ctx.createBufferSource(), amp = this.ctx.createGain();
+        Object.assign(source, { buffer });
+        amp.gain.value = 0.3;
+        source.connect(amp).connect(this.bus.gate);
+        source.start();
+      });
+      this.burst(this.bus.gate, at + 0.04, 0.12, 0.13, "bandpass", 620, 1.5); // 扉の動く音
+      return;
+    }
+    for (const [wait, length, frequency] of [[0, 0.5, 392]]) for (const [times, loud] of [[1, 0.2], [2, 0.08], [3, 0.06]]) {
       const osc = this.ctx.createOscillator(), amp = this.ctx.createGain(), t = at + wait;
       osc.frequency.value = frequency * times;
       amp.gain.setValueAtTime(0, t);
@@ -313,7 +327,6 @@ export class Sound {
       osc.start(t);
       osc.stop(t + length + 0.01);
     }
-    if (pass) this.burst(this.bus.gate, at + 0.04, 0.12, 0.13, "bandpass", 620, 1.5); // 扉の動く音
   }
 
   /** マスコンのノッチが切り替わる「ガチャッ」。 */
@@ -355,7 +368,7 @@ export class Sound {
       if (!response.ok) throw new Error(`${url}: ${response.status}`);
       return await this.ctx.decodeAudioData(await response.arrayBuffer());
     } catch (error) {
-      console.error("発車メロディーを読み込めませんでした", error);
+      console.error("音を読み込めませんでした", error);
       return null;
     }
   }

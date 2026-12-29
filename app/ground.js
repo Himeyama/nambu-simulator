@@ -1,10 +1,11 @@
 // 地面。標高の格子どおりに起伏をつけ、街は区画ごとに舗装・コンクリート・砂利・土、草地と斜面は緑にし、OpenStreetMap の道路の位置に白線・歩道・横断歩道を描く。
 // 道路などは地面に沿わせ、奥行きを書かずに renderOrder の順で塗り重ねる。
 // 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
+import { pit, PIT } from "./underground.js?v=70";
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=69";
-import { SKIN } from "./photos.js?v=69";
-import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=69";
+import { SIGHT } from "./light.js?v=70";
+import { SKIN } from "./photos.js?v=70";
+import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=70";
 
 const GROUND = -0.6;
 const flat = { depthWrite: false, roughness: 0.93 };
@@ -86,7 +87,7 @@ const PAINT = {
     diffuseColor.rgb = mix(tarmac(place, vViewPosition.z), vec3(0.56, 0.55, 0.52), bar * mix(0.4, 0.94, worn));`,
 };
 const paint = (name) => detail(new THREE.MeshStandardMaterial(flat), `ground-${name}`, name === "base" ? {
-  head: "attribute float aGreen, aBusy; varying float green, busy;", vertex: "green = aGreen; busy = aBusy;", pars: `varying float green, busy;${LINE}`, paint: PAINT.base, bump: ROUGH, shade: BOUNCE, uniforms: PHOTOS,
+  head: "attribute float aGreen, aBusy; varying float green, busy;", vertex: "green = aGreen; busy = aBusy;", pars: `varying float green, busy;${LINE}${PIT}`, paint: `if (pit_(local.xz)) discard;${PAINT.base}`, bump: ROUGH, shade: BOUNCE, uniforms: { ...PHOTOS, ...pit },
 } : {
   head: "attribute vec2 aAlong; attribute vec4 aRoad; attribute vec3 aEnds; varying vec2 along; varying vec4 road; varying vec3 ends;",
   vertex: "along = aAlong; road = aRoad; ends = aEnds;",
@@ -196,6 +197,11 @@ export class Ground {
     }
     this.base = paint("base");
     this.depth = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 });
+    this.depth.onBeforeCompile = (shader) => { // 地下街への降り口をあける
+      Object.assign(shader.uniforms, pit);
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vPlace;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlace = position.xz;");
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec2 vPlace;${PIT}`).replace("#include <color_fragment>", "#include <color_fragment>\nif (pit_(vPlace)) discard;");
+    };
     this.faces = [];
     for (let k = 0; k < TILE; k++) for (let i = 0; i < TILE; i++) {
       const n = k * (TILE + 1) + i, below = n + TILE + 1;

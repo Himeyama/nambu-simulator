@@ -2,10 +2,12 @@
 // 並べ方は形だけから決まり、焼くときと描くときで同じになる。形を変えたら焼き直す。
 import * as THREE from "three";
 
-export const ATLAS = [2048, 3328]; // 絵の大きさ
-const VERSION = 1; // textures/room.webp を変えたら上げる
+export const ATLAS = [2048, 4096]; // 絵の大きさ
+const VERSION = 2; // textures/room.webp を変えたら上げる
 const FINE = 6, COARSE = 2; // 1 m あたりの画素。COARSE は、床下の裏の面
 const NONE = 204; // 焼いた絵が届くまでの値。明るさ 1
+
+export const moved = { value: 0 }; // エスカレーターの踏段 (escalators.js) が、次の段の位置へどれだけ進んだか (0〜1)
 
 /** 焼いた明るさの絵。値 204 が明るさ 1 で、天井の灯りだけのときと同じ。 */
 export const shade = { value: new THREE.DataTexture(new Uint8Array([NONE, NONE, NONE, 255]), 1, 1) };
@@ -49,7 +51,8 @@ export class Charts {
   #lay({ position, normal }) {
     const count = position.length / 3, chart = new Float32Array(count * 2), at = (i) => position.slice(i * 3, i * 3 + 3);
     for (let i = 0; i < count; ) {
-      const flat = normal.slice(i * 3, i * 3 + 3), p = at(i), g = cross(at(i + 1).map((v, k) => v - p[k]), at(i + 2).map((v, k) => v - p[k])), l = Math.hypot(...g) || 1;
+      const flat = normal.slice(i * 3, i * 3 + 3), p = at(i); let g = cross(at(i + 1).map((v, k) => v - p[k]), at(i + 2).map((v, k) => v - p[k])), l = Math.hypot(...g);
+      if (l < 1e-9) [g, l] = [flat, Math.hypot(...flat) || 1]; // つぶれた三角形でも、並びを崩さない
       const n = g.map((v) => (dot(g, flat) < 0 ? -v : v) / l), base = dot(n, p); // 丸い柱は、面ごとに分ける
       const seen = new Set(), name = (k) => at(k).map((v) => Math.round(v * 1000)).join();
       let end = i;

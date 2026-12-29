@@ -1,55 +1,57 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SIGHT, setupLight, tuneTrain } from "./light.js?v=69";
-import { markCars, TownLight } from "./bake.js?v=69";
-import { Buffers } from "./buffers.js?v=69";
-import { Cars } from "./cars.js?v=69";
-import { Catenary } from "./catenary.js?v=69";
-import { beside, Clearance } from "./clear.js?v=69";
-import { Crossings } from "./crossings.js?v=69";
-import { Ramps } from "./ramps.js?v=69";
-import { clockText, Desk, START } from "./desk.js?v=69";
-import { Forest } from "./forest.js?v=69";
-import { Ground } from "./ground.js?v=69";
-import { Grass } from "./grass.js?v=69";
-import { Lines } from "./lines.js?v=69";
-import { doorways, Gates } from "./gates.js?v=69";
-import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=69";
-import { Mascon } from "./mascon.js?v=69";
-import { Lots } from "./lots.js?v=69";
-import { Overpasses } from "./overpasses.js?v=69";
-import { People } from "./people.js?v=69";
-import { surfaces } from "./photos.js?v=69";
-import { Post } from "./post.js?v=69";
-import { loadFleet } from "./fleet.js?v=69";
-import { Props } from "./props.js?v=69";
-import { Rails } from "./rails.js?v=69";
-import { RoadSigns } from "./roadsigns.js?v=69";
-import { Roam } from "./roam.js?v=69";
-import { loadRoute } from "./route.js?v=69";
-import { Halts, READINGS as MORE, Ride } from "./rides.js?v=69";
-import { dispose, MATERIALS, Town } from "./scenery.js?v=69";
-import { Signals } from "./signals.js?v=69";
-import { Signs } from "./signs.js?v=69";
-import { CHANNELS, hasMelody, Sound } from "./sound.js?v=69";
-import { Site } from "./site.js?v=69";
-import { buildStation } from "./stations.js?v=69";
-import { lampMaterials, TOKAIDO } from "./kawasaki.js?v=69";
-import { GREEN, JR, N700S } from "./stock.js?v=69";
-import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=69";
-import { Utility } from "./utility.js?v=69";
-import { Cabin, FLOOR } from "./cabin.js?v=69";
-import { DoorHeads } from "./doorheads.js?v=69";
-import { Gallery } from "./gallery.js?v=69";
-import { Minimap } from "./minimap.js?v=69";
-import { Turnstiles } from "./passage.js?v=69";
-import { Walker } from "./walker.js?v=69";
+import { SIGHT, setupLight, tuneTrain } from "./light.js?v=70";
+import { markCars, TownLight } from "./bake.js?v=70";
+import { Buffers } from "./buffers.js?v=70";
+import { Cars } from "./cars.js?v=70";
+import { Catenary } from "./catenary.js?v=70";
+import { beside, Clearance } from "./clear.js?v=70";
+import { Crossings } from "./crossings.js?v=70";
+import { Ramps } from "./ramps.js?v=70";
+import { clockText, Desk, START } from "./desk.js?v=70";
+import { Forest } from "./forest.js?v=70";
+import { Ground } from "./ground.js?v=70";
+import { Grass } from "./grass.js?v=70";
+import { Lines } from "./lines.js?v=70";
+import { doorways, Gates } from "./gates.js?v=70";
+import { build, fail, finish, gradually, reopen, stage } from "./loading.js?v=70";
+import { Mascon } from "./mascon.js?v=70";
+import { Lots } from "./lots.js?v=70";
+import { Overpasses } from "./overpasses.js?v=70";
+import { People } from "./people.js?v=70";
+import { surfaces } from "./photos.js?v=70";
+import { Post } from "./post.js?v=70";
+import { loadFleet } from "./fleet.js?v=70";
+import { Props } from "./props.js?v=70";
+import { dig, under as beneath } from "./underground.js?v=70";
+import { Rails } from "./rails.js?v=70";
+import { RoadSigns } from "./roadsigns.js?v=70";
+import { Roam } from "./roam.js?v=70";
+import { loadRoute } from "./route.js?v=70";
+import { Halts, READINGS as MORE, Ride } from "./rides.js?v=70";
+import { dispose, MATERIALS, Town } from "./scenery.js?v=70";
+import { Signals } from "./signals.js?v=70";
+import { Signs } from "./signs.js?v=70";
+import { CHANNELS, hasMelody, Sound } from "./sound.js?v=70";
+import { Site } from "./site.js?v=70";
+import { buildStation } from "./stations.js?v=70";
+import { lampMaterials, TOKAIDO } from "./kawasaki.js?v=70";
+import { GREEN, JR, N700S } from "./stock.js?v=70";
+import { consist, destination, endLamps, shadow, Traffic } from "./trains.js?v=70";
+import { Utility } from "./utility.js?v=70";
+import { Cabin, FLOOR } from "./cabin.js?v=70";
+import { DoorHeads } from "./doorheads.js?v=70";
+import { Gallery } from "./gallery.js?v=70";
+import { Minimap } from "./minimap.js?v=70";
+import { Turnstiles } from "./passage.js?v=70";
+import { Escalators } from "./escalators.js?v=70";
+import { Walker } from "./walker.js?v=70";
 
-import { Water } from "./water.js?v=69";
-import { City } from "./city.js?v=69";
-import { Fences } from "./fences.js?v=69";
-import { Yards } from "./yards.js?v=69";
+import { Water } from "./water.js?v=70";
+import { City } from "./city.js?v=70";
+import { Fences } from "./fences.js?v=70";
+import { Yards } from "./yards.js?v=70";
 
 const $ = (selector) => document.querySelector(selector);
 const FRONT_Z = 60; // 編成の先頭の位置（編成の中心が原点）
@@ -155,6 +157,7 @@ const streetcars = await stage(0.48, "車と人を並べています", () => new
 others.reset(0, way, stations);
 lampMaterials();
 townLight.room(route.at(kawasaki.middle), route.angle(kawasaki.middle));
+dig(route.at(kawasaki.middle), route.angle(kawasaki.middle));
 light.adopt(...rides.flatMap((ride) => ride.materials), ...Object.values(MATERIALS), ...land.materials, ...greens.materials, ...grass.materials, ...signs.materials, ...crossings.materials, ...gates.materials, ...signals.materials, ...rails.materials, ...streetcars.materials, ...buffers.materials, ...lots.materials, ...overpasses.materials, ...yards.materials);
 const town = await stage(0.52, "車と人を並べています", () => new Town(world, route, buildings, lines, land, buildStation, clear, water, crossings, terrain, roofs, overpasses));
 const halts = new Halts(world, rides, town, buildStation, dispose); // 南武線でない路線の駅
@@ -473,12 +476,15 @@ function makeTrain(ride, root, signs) {
 // ---------- 駅に降りて歩く ----------
 const turnstiles = new Turnstiles(world, (pass) => { // 改札機
   sound.tap(pass);
-  if (!pass) say("この通路は出口専用です。隣の通路を通ってください", 4);
+  if (!pass) return say("この通路は出口専用です。隣の通路を通ってください", 4);
+  const near = closest();
+  if (near.away < 260) settle(near);
 });
+const escalators = new Escalators(world);
 const unsolid = new Set([MATERIALS.flap, MATERIALS.flapLit, ...land.materials, land.depth, town.skyline.material, water.looks.sea]); // 当たらない材質。地面の高さは terrain から求める
 const cabin = new Cabin(world, [], () => (doorWidth > 0.85 && doorsOpen() ? stations[next].side : 0));
 const walker = new Walker(world, camera, renderer.domElement, {
-  ground: (x, z) => ramps.at(x, z) ?? terrain.at(x, z) - 0.6, // 踏切の路面は、街の区画を読む前でも落ちないように、計算した高さを使う
+  ground: (x, z) => (beneath(x, z, walker?.at.y) ? terrain.at(x, z) - 8 : ramps.at(x, z) ?? terrain.at(x, z) - 0.6), // 踏切の路面は、街の区画を読む前でも落ちないように、計算した高さを使う
   wet: (x, z, y) => y < terrain.at(x, z) + 0.6 && (water.at(x, z) || city.wet(x, z)) && !land.onRoad(x, z, 0.3), // 高架の道や、道路の橋の上なら渡れる
   skip: (o) => unsolid.has(o.material) || others.pool.some((f) => f.root === o),
   trains: (x, z) => {
@@ -492,6 +498,7 @@ const walker = new Walker(world, camera, renderer.domElement, {
   },
   gates: (x, z) => [...gates.closed(x, z), ...turnstiles.closed(x, z)],
   turnstiles,
+  escalators,
   adopt: (...list) => light.adopt(...list),
   cabin,
   boarded: (on) => {
@@ -533,15 +540,57 @@ function platformNow() {
     return s > t.middle + p.from - 3 && s < t.middle + p.to + 3 && d < lines.edge(p.left, s) + 0.5 && d > lines.edge(p.right, s) - 0.5 && y > q.h + 0.6;
   })) ?? null;
 }
-const nearestStation = () => { const s = line.route.nearest(walker.at.x, walker.at.z); return line.lines.stations.reduce((a, b) => (Math.abs(b.middle - s) < Math.abs(a.middle - s) ? b : a)); };
 const ownTrack = () => (way > 0 ? "up" : "down");
+/** 路線 v の駅 t で、点 (x, z) を含むホーム。高さ y も合うときだけ返す。 */
+const platformAt = (v, { x, y, z }) => {
+  const s = v.route.nearest(x, z), q = v.route.at(s), a = v.route.angle(s), d = (x - q.x) * Math.cos(a) - (z - q.z) * Math.sin(a);
+  if (Math.abs(d) > 60 || y < q.h + 0.6 || y > q.h + 2.4) return null;
+  for (const t of v.lines.stations) if (Math.abs(s - t.middle) < 210) for (const p of t.platforms) if (s > t.middle + p.from && s < t.middle + p.to && d < v.lines.edge(p.left, s) && d > v.lines.edge(p.right, s)) return { owner: v, t, p };
+  return null;
+};
+/** いまの路線を先にした、すべての路線。 */
+const everyLine = () => [line, nambu, ...rides].filter((v, i, all) => all.indexOf(v) === i);
+/** すべての路線から、いちばん近い駅。同じ名前の駅があれば、いまの路線のものにする。 */
+function closest() {
+  const { x, z } = walker.at, all = everyLine().flatMap((owner) => owner.lines.stations.map((t) => { const q = owner.route.at(t.middle); return { owner, t, away: Math.hypot(x - q.x, z - q.z) }; }));
+  const best = all.reduce((a, b) => (b.away < a.away ? b : a));
+  return all.find((v) => v.owner === line && v.t.name === best.t.name && v.away < 260) ?? best;
+}
+/** 歩いて入った駅を、運転画面の「いまの駅」にする。人は動かさず、電車だけを、その駅に着いた所へ置く。 */
+async function settle({ owner, t, p }) {
+  if (busy || walker.ride || (owner === line && stations[next]?.station === t && arrived)) return;
+  if (owner.coming && !owner.train) { // 車両がまだ届いていない。歩き続けられるように、画面は覆わない
+    if (settling === owner) return;
+    settling = owner;
+    try { await owner.coming; } finally { settling = null; }
+    if (view !== "walk" || walker.ride || busy) return;
+  }
+  if (auto.on) setAuto(false);
+  if (owner !== line) { changeLine(owner); turnTo(1); }
+  const tracks = p ? [p.left[0], p.right[0]] : [];
+  if (tracks.length && !tracks.includes(ownTrack()) && tracks.includes(way > 0 ? "down" : "up")) turnTo(-way); // 反対向きの線路にだけ面したホーム
+  const index = stations.findIndex((s) => s.station === t);
+  if (index < 0) return;
+  arriveAt(index);
+  setNotch(NEUTRAL - 4);
+  if (line.train) { line.train.root.visible = true; placeWorld(); placeCars(); }
+  setDoors("opening");
+  say(`${line.name}　${t.name}駅に入りました`, 4);
+}
+let settling = null;
+function watchStation() {
+  if (busy || walker.ride) return;
+  for (const v of everyLine()) { const on = platformAt(v, walker.at); if (on) return settle(on); }
+}
 function putWalker(p) { walker.place(p.x, p.y, p.z, p.yaw); }
 /** ホームからは駅前の道へ、街からは近くの駅のホームへ移る。 */
-function passGate() {
+async function passGate() {
   if (view !== "walk" || busy) return;
   if (walker.ride) return alight();
-  const inside = platformNow(), t = inside ?? nearestStation(), { x, z } = line.route.at(t.middle);
-  if (!inside && Math.hypot(walker.at.x - x, walker.at.z - z) > 260) return say(`${t.name}駅にもっと近づくと、ホームへ入れます`);
+  const inside = platformNow(), near = inside ? null : closest(), t = inside ?? near.t;
+  if (near?.away > 260) return say(`${t.name}駅にもっと近づくと、ホームへ入れます`);
+  if (near) await settle(near);
+  if (near && (line !== near.owner || busy)) return;
   const to = inside ? streetSpot(t) : platformSpot(t, ownTrack());
   if (!to) return say("駅前に出られる所が見つかりませんでした。ホームの階段を使ってください");
   putWalker(to);
@@ -586,10 +635,10 @@ function takeLift() {
   const { x, y, z } = walker.at;
   for (const [key, { userData }] of town.platforms) {
     if (!userData.lifts?.some((p) => Math.hypot(p.x - x, p.z - z) < 0.7 && Math.abs(p.y - y) < 1)) continue;
-    const { name } = userData.halt?.station ?? lines.stations[key], t = line.lines.stations.find((s) => s.name === name);
+    const { name } = userData.halt?.station ?? lines.stations[key], owner = everyLine().find((v) => v.lines.stations.some((s) => s.name === name)), t = owner?.lines.stations.find((s) => s.name === name);
     if (!t) return;
-    putWalker(platformSpot(t, ownTrack()));
-    return say(`${name}駅のホームに入りました`);
+    settle({ owner, t }).then(() => { if (line !== owner) return; putWalker(platformSpot(t, ownTrack())); say(`${name}駅のホームに入りました`); });
+    return;
   }
 }
 let entered = false; // ホームに立ったか。街から改札へ入る人を、外へ戻さないため
@@ -1332,9 +1381,7 @@ function showGauges(dt, crossing) {
 }
 
 let busy = false; // 移った先の街を作っている間は、画面を進めない
-/** 進む向きを変え、始発駅から始める。 */
-function setWay(value) {
-  if (busy) return;
+function turnTo(value) {
   way = line.signals.way = value;
   stations = course(way);
   desk = new Desk(stations, line.limit, warp, way, line === nambu ? undefined : line);
@@ -1342,6 +1389,11 @@ function setWay(value) {
   if (!ats.off) ats.pattern = line.limit;
   line.train?.turn();
   showRoute();
+}
+/** 進む向きを変え、始発駅から始める。 */
+function setWay(value) {
+  if (busy) return;
+  turnTo(value);
   return warp(0, `${stations[0].name}発、${bound()}行きです`);
 }
 /** メニューの路線と向きのボタンを、いまの運転に合わせる。 */
@@ -1354,6 +1406,13 @@ function showRoute() {
     b.setAttribute("aria-pressed", own === way);
   }
 }
+function changeLine(chosen) {
+  if (line.train) line.train.root.visible = false;
+  line = chosen;
+  cabin.cars = line.train?.cars ?? [];
+  cabin.stock = line.stock;
+  views.behind.position[2] = 28 - half() * 2; // 編成の後ろの端から見る
+}
 /** 運転する路線を変え、始発駅から始める。 */
 async function setLine(id) {
   if (busy || line.id === id) return;
@@ -1365,18 +1424,12 @@ async function setLine(id) {
     busy = false;
   }
   if (view === "walk") setView("cab");
-  if (line.train) line.train.root.visible = false;
-  line = chosen;
-  cabin.cars = line.train?.cars ?? [];
-  cabin.stock = line.stock;
-  views.behind.position[2] = 28 - half() * 2; // 編成の後ろの端から見る
+  changeLine(chosen);
   if (view !== "cab") setView(view);
   return setWay(1);
 }
-/** 路線図で選んだ駅へ移り、到着した所から始める。 */
-async function warp(index, text) {
-  if (busy) return;
-  busy = true;
+/** 電車を、駅 index に着いた所へ置く。 */
+function arriveAt(index) {
   next = index;
   position = stations[index].at;
   speed = force = 0;
@@ -1390,6 +1443,12 @@ async function warp(index, text) {
   window.speechSynthesis?.cancel();
   others.reset(index, line === nambu ? way : 1, stations);
   if (mode || line !== nambu) others.lead = null;
+}
+/** 路線図で選んだ駅へ移り、到着した所から始める。 */
+async function warp(index, text) {
+  if (busy) return;
+  busy = true;
+  arriveAt(index);
   reopen(`${stations[index].name}へ移動しています`);
   placeWorld();
   if (line.train) placeCars();
@@ -1556,6 +1615,7 @@ function frame(now) {
   fences.update(at.here);
   streetcars.update(at.ahead(60), dt, sight(), at.here); // 踏切の開閉が決まってから動かす
   moveDoors(dt);
+  escalators.update(dt);
   gates.update(at.s, dt, (station, track) => opened(station, track) || others.openings.has(`${station.name} ${track}`));
   placeWorld();
   if (view !== "cab") placeCars();
@@ -1576,7 +1636,7 @@ function frame(now) {
   hideDesk();
   town.hide(camera);
   showMessage(dt);
-  if (now - told > 300) { told = now; showPlace(); }
+  if (now - told > 300) { told = now; showPlace(); if (view === "walk") watchStation(); }
   light.update(clock, world.rotation.y);
   townLight.update(at.here, world, camera);
   showGauges(dt, crossing);

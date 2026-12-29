@@ -83,12 +83,12 @@ def main():
     soup, middle = town.solids()
     decks = town.load("deck.bin").reshape(-1, 3)
     want = town.wanted(middle)
-    share = next((s for s in town.ONLY if "/" in s), None)
-    if share:
+    share, only = next((s for s in town.ONLY if "/" in s), None), [s for s in town.ONLY if "/" not in s]
+    if only:
+        want = [t for t in want if f"{t[0]},{t[1]}" in only]
+    if share:  # 何番目/いくつに分けるか。焼き終えた区画は飛ばす
         part, parts = map(int, share.split("/"))
         want = want[part::parts]
-    elif town.ONLY:
-        want = [t for t in want if f"{t[0]},{t[1]}" in town.ONLY]
 
     wall, back, black = town.diffuse("wall", (0.4, 0.4, 0.4)), town.backside(), town.diffuse("black", (0, 0, 0))
     probe = town.diffuse("probe", (0.8, 0.8, 0.8))

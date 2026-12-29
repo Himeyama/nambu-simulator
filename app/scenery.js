@@ -2,22 +2,23 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=69";
-import { WALLS, wallTexture } from "./facades.js?v=69";
-import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=69";
-import { SIGHT, SUN } from "./light.js?v=69";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=69";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=69";
-import { Turnouts } from "./turnouts.js?v=69";
-import { Skyline } from "./skyline.js?v=69";
-import { DEEP } from "./water.js?v=69";
-import { inGate } from "./lines.js?v=69";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=70";
+import { WALLS, wallTexture } from "./facades.js?v=70";
+import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=70";
+import { SIGHT, SUN } from "./light.js?v=70";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=70";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=70";
+import { Turnouts } from "./turnouts.js?v=70";
+import { Skyline } from "./skyline.js?v=70";
+import { DEEP } from "./water.js?v=70";
+import { inGate } from "./lines.js?v=70";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
 const BEHIND = 450;
 const FINE = 650; // 枕木を描く距離
 const GROUND = -0.6; // レール面から見た地面の高さ
+const PILLARS = 5.3; // 高架の柱の、横の間隔 (m)
 const LEFT_EDGE = 9; // 自動生成の建物はこれより外側に置く
 const RIGHT_EDGE = -13;
 
@@ -160,7 +161,7 @@ export class Builder {
   /** 横位置・高さ・距離程で並べた部材を、線路のカーブに沿わせる。raised は高さをレール面から、そうでなければ足元の地面から測る。 */
   bend(route, start, origin, raised, lift = 0) {
     const cache = new Map();
-    for (const { position, normal, foot } of Object.values(this.parts)) {
+    for (const { position, normal, foot, move } of Object.values(this.parts)) {
       for (let i = 0; i < position.length; i += 3) {
         const s = start + position[i + 2];
         let pose = cache.get(s);
@@ -175,6 +176,7 @@ export class Builder {
         position[i + 2] = pose.z - origin.z - pose.sin * side;
         normal[i] = pose.cos * nx + pose.sin * nz;
         normal[i + 2] = -pose.sin * nx + pose.cos * nz;
+        if (move) [move[i], move[i + 2]] = [pose.cos * move[i] + pose.sin * move[i + 2], -pose.sin * move[i] + pose.cos * move[i + 2]];
       }
     }
     return this;
@@ -237,7 +239,7 @@ export class Builder {
     for (const other of others) {
       for (const [kind, data] of Object.entries(other.parts)) {
         const out = this.part(kind);
-        for (const name in data) for (const value of data[name]) out[name].push(value);
+        for (const name in data) for (const value of data[name]) (out[name] ??= []).push(value);
       }
     }
     return this;
@@ -250,6 +252,7 @@ export class Builder {
       for (const [name, size] of [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]]) {
         geometry.setAttribute(name, new THREE.Float32BufferAttribute(data[name], size));
       }
+      if (data.move) geometry.setAttribute("move", new THREE.Float32BufferAttribute(data.move, 3)); // 動く踏段 (escalators.js)
       if (data.chart) geometry.setAttribute("chart", new THREE.BufferAttribute(data.chart, 2)); // 焼いた絵の中の位置 (roomlight.js)
       if (data.foot.length * 3 === data.position.length) geometry.setAttribute("foot", new THREE.Float32BufferAttribute(data.foot, 1));
       const mesh = new THREE.Mesh(geometry, MATERIALS[kind]);
@@ -560,7 +563,7 @@ function buildChunk(town, index) {
         yard.ribbon(-0.6, 0.33, from, foot, (z) => at(z) + 2, (z) => at(z) - 2, "#8b8781", { kind: "ballast" });
         yard.ribbon(-1.6, 1, from, foot, (z) => at(z) + 2.2, (z) => at(z) - 2.2, "#b3b6b8", { under: true });
         for (const side of [2.15, -2.15]) yard.ribbon(-0.6, 1.2, from, foot, (z) => at(z) + side + 0.08, (z) => at(z) + side - 0.08, "#c0c4c6");
-        for (let z = from + 5; z < foot; z += 10) if (!hits(at(z), z, GROUND - 9, -9 + 0.1, 0) && climb(z) > 1.7 && !((p) => town.land.hasRoad(p.x, p.z))(clear.at(start + z, at(z)))) land.box(at(z), GROUND, z, 1.2, climb(z) - 1, 1.2, "#a9a7a0");
+        for (let z = Math.ceil((from + 1) / 10) * 10 + 2.5; z < foot; z += 10) if (!hits(at(z), z, GROUND - 9, -9 + 0.1, 0) && climb(z) > 1.7 && !((p) => town.land.hasRoad(p.x, p.z))(clear.at(start + z, at(z)))) land.box(at(z), GROUND, z, 1.2, climb(z) - 1, 1.2, "#a9a7a0");
       }
     }
   }
@@ -596,9 +599,15 @@ function buildChunk(town, index) {
       for (const [a, c] of cut ? [[(t) => l(t) + 0.25, (t) => inner(t, 0)], [(t) => inner(t, 1), (t) => r(t) - 0.25]] : [[(t) => l(t) + 0.25, (t) => r(t) - 0.25]]) track.ribbon(-1.7, 1.12, z - 2.5, z + 2.5, a, c, "#b3b6b8", { under: true });
       if (cut && !lines.split(start + z - 5)) track.box((cut[0] + cut[1]) / 2, -1.7, z - 2.5, cut[0] - cut[1], 2.5, 0.16, "#c0c4c6"); // 橋げたが分かれ始める所
       if (cut) for (const k of [0, 1]) track.ribbon(-0.6, 1.4, z - 2.5, z + 2.5, (t) => inner(t, k) + 0.08, (t) => inner(t, k) - 0.08, "#c0c4c6");
-      if (z % 10 === 2.5) for (const x of cut ? [left - 2.2, (cut[0] + left) / 2 - 0.9, (cut[1] + right) / 2 + 0.9, right + 2.2] : Array.from({ length: Math.max(2, Math.round(width / 7)) }, (_, k) => right + 2.2 + ((width - 4.4) * k) / (Math.max(2, Math.round(width / 7)) - 1))) {
-        if (inGate(station, start + z - station?.middle) || hits(x, z, GROUND - h, -1.6, 2.2)) continue; // 高架下の改札の中と、 下を通る線路の上には立てない
+      // 柱は 10 m ごと。横は、上下線のまん中から両側へ同じ幅で並べ、梁でつなぐ
+      const center = lines.downAt(start + z) / 2, most = z % 10 === 2.5 ? Math.ceil(width / PILLARS) + 1 : 0, parts = cut ? [[left, cut[0]], [cut[1], right]] : [[left, right]];
+      if (most) for (const [a, c] of parts) if (!hits((a + c) / 2, z, -2.4, -1.7, (a - c) / 2)) track.box((a + c) / 2, -2.35, z, a - c - 1.4, 0.66, 0.9, "#a4a29b");
+      for (let k = -most; k < most; k++) {
+        const x = center + (k + 0.5) * PILLARS;
+        if (!parts.some(([a, c]) => x < a - 0.9 && x > c + 0.9)) continue;
+        if (inGate(station, start + z - station?.middle) || hits(x, z, GROUND - h, -1.6, 2.2)) continue; // 高架下の改札の中と、下を通る線路の上には立てない
         const p = clear.at(start + z, x), foot = water.at(p.x, p.z) ? DEEP : 0; // 川の中では水底から立てる
+        if (town.land.hasRoad(p.x, p.z)) continue;
         land.box(x, GROUND - foot, z, 1.1, h - 1 + foot, 1.1, "#a9a7a0");
       }
     } else if (h > 0.3) {

@@ -86,6 +86,10 @@ N700S `n700s.glb` は、公表値と写真で測った値から形を作る。�
 blender -b --factory-startup -P scripts/build_n700s.py -- e233-nambu-6cars.glb n700s.glb
 ```
 
+## 高架の柱
+
+柱の列は `app/piers.js` の `Rows` が決める。線路は 20 m、道路は 30 m の一定の間隔で、並んで走るものは同じ列にそろえる。南武線の高架だけは `app/scenery.js` で、10 m おき、横は 5.3 m おきに立てる。下を車道や線路が通る列は、両側に立ててまたぐか、並びをずらさずに飛ばす。
+
 ## 東名高速道路
 
 `app/data/overpasses.json` の東名（E1）は、`build_tomei.py` で東京インターから川崎市の西の端までつなぐ。`motorway.json` の取り方は、スクリプトの先頭にある。
@@ -174,6 +178,9 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 - 小田原線の駅名標と番線の数字は `app/numerals.js` と `app/stations.js`。時計・券売機・自販機・ホームドア・スクーターには、会社の標章を入れない。
 - 券売機は `app/sellers.js`、自動販売機は `app/drinks.js`。
 - 改札機は `app/wickets.js`。扉の開け閉めと、歩く人が IC カードを当てる動きは `app/passage.js`、「ピピッ」は `app/sound.js` の `tap`。扉はふだん閉じていて、入れる向きから当てると開く。逆向きでは開かない。各駅は、並べる場所を渡すだけにする。手本は宿河原駅。建物の入口の奥は `app/entrances.js` の `gateRoom` が床・壁・改札機ごと作り、建物の側は `hollow` で開口をあける。奥のエレベーターの前まで歩くと、ホームへ上がる（`app/main.js` の `takeLift`）。
+- 改札機の形は、[JR東日本の改札機の写真](https://commons.wikimedia.org/wiki/File:JR-East-ticket-gate-machine_01.jpg)（01〜10）から測ってある。IC カードの音は `app/sounds/ic-touch.mp3`。実際の音の録音から測った高さと長さを `scripts/build_touch.py` が MIDI に書き、MP3 にする。
+- エスカレーターは、どの駅でも `app/escalators.js` の `escalator` を使う。寸法は三菱電機のカタログ、形と色は写真による。踏段は動き、乗ると運ばれる。
+- 川崎駅の東口の、地下街アゼリアへの降り口は、`app/underground.js` が地面に穴をあけ、`app/plaza.js` が中を作る。地下の部屋の先はシャッターで閉じてある。
 - 道路標識は `app/roadsigns.js`。絵と板の輪郭は `app/sign-shapes.js` にあり、手元のサーバーで `/scripts/trace_signs.html` を開いて、標準図（Wikimedia Commons）から測り直せる。立てる場所は道路のデータから決めていて、実際の標識の位置ではない。
 
 ## 川崎駅の中
@@ -216,6 +223,8 @@ uv run --no-project --with numpy --with scipy python -I -X utf8 scripts/round_ri
 - 歩くのは `app/walker.js`。改札は、ボタンを押さずに歩いて通れる。水面には入れず、道路の橋の上だけ川を渡れる。沿線から離れた外側の街には道路のデータが無く、そこの川は渡れない。
 - 歩く・走る動きは `app/gait.js`。関節の角度は動作分析の標準的な曲線、腰の上下は力学から決め、接地した足は地面に対して滑らない。モデルの脚の長さから歩幅を計算する。`app/avatar.js` が骨に当てる。
 - 右下の地図は `app/minimap.js`。音は、歩いている人の位置で聞こえる大きさを決める（`app/sound.js`）。
+- 歩いてホームに入るか、改札を通ると、運転画面の「いまの駅」が、その駅に切り替わる（`app/main.js` の `settle`）。別の路線の駅なら、路線も切り替わる。
+- スクーターの速さは 60 km/h まで。Shift を押している間は 30 km/h まで（`app/walker.js`）。
 - スクーターは `app/scooter.js`。形は、真横から撮った写真の画素の座標から作り、公表値の軸距で縮尺を合わせてある。乗る間だけかぶるヘルメットは `app/helmet.js`。
 
 ## 陰影の焼き直し
