@@ -19,7 +19,7 @@ const target = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatTy
 export class Post {
   constructor(renderer, scene, camera) {
     Object.assign(this, { renderer, scene, camera, shading: true });
-    this.color = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true, resolveStencilBuffer: false });
+    this.color = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: navigator.maxTouchPoints > 1 && /Mac|iPad|iPhone/.test(navigator.userAgent) ? 0 : 4, stencilBuffer: true, resolveStencilBuffer: false });
     this.color.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedInt248Type);
     this.color.depthTexture.format = THREE.DepthStencilFormat; // 川の形のくり抜きに、ステンシルを使う
     this.shade = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }); // rgb = 近くの面からの照り返し、a = 陰

@@ -1,13 +1,13 @@
 // 登戸駅の中。南武線の橋上の改札階とホームへの階段、小田急の中央口・改札・ホームへの階段。広場のデッキ・地上への階段と、歩いてつながる。
 // 並びと見た目は駅の中を歩く動画から。高さと細かい寸法は推定。会社の標章と、店の名前は入れない。
 // noboritoGates は南武線、noboritoOdakyu は小田原線の駅の座標で、どちらも x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。
-import { wickets } from "./wickets.js?v=79";
-import { escalator } from "./escalators.js?v=79";
-import { drinks } from "./drinks.js?v=79";
-import { mat, panel, write } from "./shukugawara.js?v=79";
-import { bar, glazing, inside, lerp, prism, underside } from "./plaza.js?v=79";
-import { CHARTED4, block, board, cells, incline, lamplit, lockers, long, shopfront, stepLine, ticketing } from "./kawasaki.js?v=79";
-import { Charts } from "./roomlight.js?v=79";
+import { wickets } from "./wickets.js?v=80";
+import { escalator } from "./escalators.js?v=80";
+import { drinks } from "./drinks.js?v=80";
+import { mat, panel, write } from "./shukugawara.js?v=80";
+import { bar, glazing, inside, lerp, prism, underside } from "./plaza.js?v=80";
+import { CHARTED4, block, board, cells, incline, lamplit, lockers, long, shopfront, stepLine, ticketing } from "./kawasaki.js?v=80";
+import { Charts } from "./roomlight.js?v=80";
 
 const GROUND = -0.6, GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif';
 const WHITE = "#f2f3f1", STEEL = "#b9bec1", RAIL = "#d9dcdd", DARK = "#2a2d31", YELLOW = "#ffd21c", GREEN = "#1f7d4d", BLUE = "#1c4f9f", SKY = "#a9d6e8";

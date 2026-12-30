@@ -1,14 +1,14 @@
 // 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田原線（登戸〜新百合ヶ丘）、京浜電鉄（京急川崎〜京急鶴見）。
 // 線路は scripts/build_rides.py・build_odakyu.py・build_keikyu.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
-import { Gates } from "./gates.js?v=79";
-import { keikyuSign, keikyuTrack } from "./keikyu.js?v=79";
-import { E235, JR, KEIKYU, ODAKYU } from "./stock.js?v=79";
-import { Crossings } from "./crossings.js?v=79";
-import { Lines } from "./lines.js?v=79";
-import { Route } from "./route.js?v=79";
-import { Builder, odakyuSign, pave } from "./scenery.js?v=79";
-import { Signals } from "./signals.js?v=79";
-import { Signs } from "./signs.js?v=79";
+import { Gates } from "./gates.js?v=80";
+import { keikyuSign, keikyuTrack } from "./keikyu.js?v=80";
+import { E235, JR, KEIKYU, ODAKYU } from "./stock.js?v=80";
+import { Crossings } from "./crossings.js?v=80";
+import { Lines } from "./lines.js?v=80";
+import { Route } from "./route.js?v=80";
+import { Builder, odakyuSign, pave } from "./scenery.js?v=80";
+import { Signals } from "./signals.js?v=80";
+import { Signs } from "./signs.js?v=80";
 
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], fence = (n) => ["within", "down", n]; // fence は、線路に面していない側の、下り線からの横位置
