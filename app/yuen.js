@@ -1,12 +1,12 @@
 // 向ヶ丘遊園駅の跨線橋と、北口・南口の駅舎。並びは駅の構内図、形と色は駅の中と外を歩く動画と写真、置く場所は航空写真から決め、寸法は推定。
 // 座標は x = 線路からの横位置（南が正）、z = 駅の中心からの距離（小田原の側が正）、高さは足元の地面から。会社の標章は入れない。
-import { STEEL, bar, flight, slope } from "./plaza.js?v=80";
-import { mat, panel, write } from "./shukugawara.js?v=80";
-import { board, cells, shopfront, ticketing } from "./kawasaki.js?v=80";
-import { sleek } from "./scenery.js?v=80";
-import { wickets } from "./wickets.js?v=80";
-import { drinks } from "./drinks.js?v=80";
-import { EXIT, box, descend, hung, lamps, notices, parapet, platformSign, wall } from "./ways.js?v=80";
+import { STEEL, bar, flight, slope } from "./plaza.js?v=81";
+import { mat, panel, write } from "./shukugawara.js?v=81";
+import { board, cells, shopfront, ticketing } from "./kawasaki.js?v=81";
+import { sleek } from "./scenery.js?v=81";
+import { wickets } from "./wickets.js?v=81";
+import { drinks } from "./drinks.js?v=81";
+import { EXIT, box, descend, hung, lamps, notices, parapet, platformSign, wall } from "./ways.js?v=81";
 
 const GROUND = -0.6, LOW = GROUND + 0.08; // 北口の床
 const PLASTER = "#f3efe3", TIMBER = "#4a3427", CREAM = "#efe6cf", BROWN = "#a8937c", GREEN = "#8fae9c", CEILING = "#e9e4d6", BASE = "#8b8a84";
