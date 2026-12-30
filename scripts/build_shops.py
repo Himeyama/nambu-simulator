@@ -7,7 +7,7 @@ pois.json は、OpenStreetMap の Overpass API の答え。範囲 (35.46,139.45,
 建物と道路は、画面に出している app/data の buildings.json・city/*.bin・roads.json・city/roads.bin を読む。どれかを変えたら、走らせ直す。
 
 shops.json
-  items  [種類, x, z, 向き, 間口, 奥行きの割合, 名前の番号]。x と z は 0.1 m、向きは表の向きの角度 (0.001 rad)、間口と、鳥居などの大きさの割合は 0.01 単位
+  items  [種類, x, z, 向き, 間口, 奥行きの割合, 名前の番号]。x と z は 0.1 m（店は小数第1位まで）、向きは表の向きの角度 (0.001 rad)、間口と、鳥居などの大きさの割合は 0.01 単位
   belts  平屋の店の、ほかの壁に回す帯 [種類, x0, z0, x1, z1, 高さ (0.1 m)]
   names  名前の並び
   gone   社殿に置き換える建物の、輪郭の最初の点 [x, z] (0.1 m)
@@ -31,9 +31,11 @@ A, E2 = 6378137.0, 6.69437999014e-3
 W = math.sqrt(1 - E2 * math.sin(LAT0) ** 2)
 EAST, NORTH = A / W * math.cos(LAT0), A * (1 - E2) / W**3
 TILE = 1024
-DEEP = 1.1  # 店の構えの、壁からの奥行き (m)。app/shops.js とそろえる
 WIDTHS = {"seven": (11, 8, 5), "lawson": (11, 8, 5), "famima": (11, 8, 5), "seijo": (11, 8, 5), "yoshinoya": (11, 8, 5), "sukiya": (11, 8, 5), "gusto": (11, 8, 5), "mcd": (11, 8, 5), "post": (11, 8, 5), "atm": (5, 3)}
 BANKS = [("mizuho", "みずほ"), ("smbc", "三井住友銀行"), ("mufg", "三菱UFJ銀行"), ("hamagin", "横浜銀行"), ("yucho", "ゆうちょ"), ("sevenbank", "セブン銀行"), ("resona", "りそな"), ("kiraboshi", "きらぼし"), ("aeonbank", "イオン銀行")]
+
+# 駅の高架下に作った店 [種類, x, z (0.1 m), 表の向き (0.001 rad), 名前]。登戸駅の2店の棟は app/noborito-inside.js の STALLS
+FIXED = [("yoshinoya", -91462.1, -72810.2, 958, "吉野家"), ("starbucks", -91406.5, -72771.0, -2184, "スターバックス")]
 
 
 def world(p):
@@ -151,7 +153,7 @@ def main():
     def free(shape, skip=()):
         return all(int(j) in skip or shapely.area(shapely.intersection(shapes[j], shape)) < 0.05 for j in tree.query(shape, predicate="intersects"))
 
-    names, items, belts, gone, taken, left = [""], [], [], [], [], Counter()
+    names, items, belts, gone, taken, bumps, left = [""], [], [], [], [], [], Counter()
 
     def name_of(text):
         if text not in names:
@@ -159,7 +161,8 @@ def main():
         return names.index(text)
 
     def put(kind, p, angle, wide=1.0, deep=1.0, name=""):
-        items.append([kind, round(p[0] * 10), round(p[1] * 10), round(angle * 1000), round(wide * 100), round(deep * 100), name_of(name)])
+        fine = 1 if kind.split(":")[0] in WIDTHS else None  # 壁に埋め込む店は、壁とずれないように 1 cm まで書く
+        items.append([kind, round(float(p[0]) * 10, fine), round(float(p[1]) * 10, fine), round(angle * 1000), round(wide * 100), round(deep * 100), name_of(name)])
 
     def rect(p, n, wide, d0, d1):
         t = np.array([n[1], -n[0]])
@@ -236,14 +239,23 @@ def main():
             continue
         _, j, m, n, wide, d, a, b, t = best
         room = min(away(m + n * 0.1 + t * k * wide)[0] for k in (-0.45, 0, 0.45))
-        deep = min(1.0, max(0.32, (room - 0.1) / DEEP))
-        put(kind, m, math.atan2(n[0], n[1]), wide, deep, name)
+        ring = houses[j][0] - m  # 壁の線は 0.25 m まで単純にしてあるので、その間でいちばん出ている所に合わせる
+        along, out = ring @ t, ring @ n
+        bulge = [v for v, s in zip(out, along) if abs(s) < wide / 2 + 0.1 and abs(v) < 0.3]
+        for k in (-wide / 2, wide / 2):
+            for g, h, u, v in zip(along, np.roll(along, -1), out, np.roll(out, -1)):
+                if min(g, h) <= k <= max(g, h) and abs(h - g) > 0.01 and abs(at := u + (v - u) * (k - g) / (h - g)) < 0.3:
+                    bulge.append(at)
+        stand = max(0.0, max(bulge, default=0.0))
+        bumps.append(stand)
+        put(kind, m + n * stand, math.atan2(n[0], n[1]), wide, 1, name)
         taken.append(rect(m, n, wide, 0, 1))
         placed.append((kind, p))
         high = houses[j][1]
         if base in ("atm",):
             continue
-        if high < 6.6 and shapely.area(shapes[j]) > 60:  # 平屋は、ほかの壁にも帯を回す
+        alone = high < 6.6 and 60 < shapely.area(shapes[j])
+        if alone:  # 平屋は、ほかの壁にも帯を回す
             for c, e, l, k in edges(j):
                 if l > 3 and free(rect((c + e) / 2, k, min(l, 6), 0.1, 1.4), (int(j),)):
                     if abs(k @ n) > 0.99 and abs((c - m) @ n) < 0.6:  # 店の構えと同じ壁では、その両脇だけ
@@ -252,7 +264,7 @@ def main():
                                 belts.append([base, *(round(v * 10) for v in (*g, *h)), 0])
                     else:
                         belts.append([base, *(round(v * 10) for v in (*(c, e)[0], *(c, e)[1])), 0])
-        if base != "post" and room > 3 and (high < 9 or room > 5):  # 道路ぎわに立てる看板
+        if base != "post" and room > 3 and alone and shapely.area(shapes[j]) < 700:  # 道路ぎわに立てる看板。ビルに入っている店には立てない
             for side in (1, -1):
                 q = m + t * side * (wide / 2 + 0.6) + n * min(room - 1.1, 7)
                 if away(q)[0] > 0.8 and free(Point(q).buffer(1.3)) and track.query(q)[0] > 5:
@@ -369,11 +381,13 @@ def main():
                 put("path", center + n * (front + at) / 2, angle, 1, (at - front) / 10)
         done.append((center, max(14, size * 1.6) if rank else max(25, math.sqrt(ground.area) * 0.5)))
 
+    items.extend([kind, x, z, angle, 1100, 100, name_of(name)] for kind, x, z, angle, name in FIXED)
     # 区画の小さい順に並べ、近い所だけを探しやすくする
     items.sort(key=lambda r: (r[1] // 5120, r[2] // 5120, r[0]))
     text = json.dumps({"names": names, "items": items, "belts": belts, "gone": gone}, ensure_ascii=False, separators=(",", ":"))
     (data / "shops.json").write_text(text, "utf-8")
     print(dict(Counter(r[0] for r in items).most_common()))
+    print("壁の出っ張り 最大", round(max(bumps), 2), "5 cm 超", sum(b > 0.05 for b in bumps))
     print("帯", len(belts), "社殿に替える建物", len(gone), "置かなかった物", dict(left), f"{len(text) / 1e3:.0f} kB")
 
 

@@ -1,8 +1,8 @@
 // 沿線の外側の道路。川崎市の全域と横浜市鶴見区の、道・歩道・橋・高架を、1024 m の区画ごとに、近づいたときだけ形にする。
 // データは scripts/build_streets.py で作る。地上の道は、地面 (ground.js) と同じ材質で、地形に沿わせて塗る。
 import * as THREE from "three";
-import { Reader } from "./city.js?v=75";
-import { Ribbons, surface } from "./ground.js?v=75";
+import { Reader } from "./city.js?v=76";
+import { Ribbons, surface } from "./ground.js?v=76";
 
 const TILE = 1024, GROUND = -0.6;
 const WIDE = 5.5; // これより広い道は、遠くでも描く (m)

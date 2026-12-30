@@ -2,16 +2,15 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=75";
-import { WALLS, wallTexture } from "./facades.js?v=75";
-import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=75";
-import { SIGHT, SUN } from "./light.js?v=75";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=75";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=75";
-import { Turnouts } from "./turnouts.js?v=75";
-import { Skyline } from "./skyline.js?v=75";
-import { DEEP } from "./water.js?v=75";
-import { inGate } from "./lines.js?v=75";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=76";
+import { WALLS, wallTexture } from "./facades.js?v=76";
+import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=76";
+import { SIGHT, SUN } from "./light.js?v=76";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=76";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=76";
+import { Turnouts } from "./turnouts.js?v=76";
+import { Skyline } from "./skyline.js?v=76";
+import { DEEP } from "./water.js?v=76";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -45,6 +44,9 @@ for (const [name, draw] of Object.entries(SKINS)) MATERIALS[name] = wall(...wall
 const BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 const LEAF = new THREE.IcosahedronGeometry(1, 1);
 const color = new THREE.Color();
+
+/** 同じ所へ積むが、壁や柱にコンクリートの肌を付けない Builder。材質 smooth は kawasaki.js にある。 */
+export const sleek = (b) => Object.assign(Object.create(b), { part: (kind) => b.part(kind === "plain" ? "smooth" : kind) });
 
 /** 材質ごとに頂点をまとめ、少ない描画回数で済むようにする。 */
 export class Builder {
@@ -414,16 +416,18 @@ function realBuildings(b, rng, list, { clear, terrain, land, route, stations }, 
   const track = [0, 25, 50].map((d) => route.at(start + d)).map((p) => [p.x - origin.x, p.z - origin.z]), downtown = stations.some((s) => Math.abs(s.middle - start) < DOWNTOWN);
   const road = (x, z) => land.hasRoad(origin.x + x, origin.z + z);
   const cleared = stations.flatMap((s) => (s.clearing ?? []).map(([z, d]) => { const p = route.at(s.middle + z), angle = route.angle(s.middle + z); return [p.x + Math.cos(angle) * d - origin.x, p.z - Math.sin(angle) * d - origin.z]; }));
+  const wells = stations.flatMap((s) => (s.decks ?? []).filter((d) => d.stairs && Math.abs(s.middle - start) < 200).map(({ stairs: [head, dir], d }) => ({ at: (px, pz) => { const p = route.at(s.middle + pz), n = route.angle(s.middle + pz); return [p.x + Math.cos(n) * px - origin.x, p.z - Math.sin(n) * px - origin.z]; }, z0: Math.min(head + dir * 0.35, head + dir * 15), z1: Math.max(head + dir * 0.35, head + dir * 15), x0: d[1] - 3.5 })));
+  const inWell = (x, z) => wells.some(({ at, z0, z1, x0 }) => { const [a, c, e] = [at(x0, z0), at(x0, z1), at(x0 + 3.2, z0)], side = (m, n) => { const dx = n[0] - m[0], dz = n[1] - m[1], l = Math.hypot(dx, dz), t = ((x - m[0]) * dx + (z - m[1]) * dz) / l; return t > -0.5 && t < l + 0.5; }; return side(a, c) && side(a, e); });
   let last = null; // 1つ前の建物の見た目
   for (const [index, [code, size, ...steps]] of list.entries()) {
     const type = code % 100, low = Math.floor(code / 100) / 10, height = size / 10; // low は、道をまたぐ建物の床の下の高さ (scripts/clear_roads.py)
-    const ring = [];
-    let x = 0, z = 0;
+    let ring = [], x = 0, z = 0;
     for (let i = 0; i < steps.length; i += 2) ring.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);
     if (cleared.some(([cx, cz]) => Math.hypot(ring.reduce((n, p) => n + p[0], 0) / ring.length - cx, ring.reduce((n, p) => n + p[1], 0) / ring.length - cz) < 7)) continue; // 駅舎として作る建物
     if (land.chains.gone.has(origin.x + ring[0][0], origin.z + ring[0][1])) continue; // 社殿 (shops.js) を置く所
     const area = Math.abs(ring.reduce((n, p, i) => { const q = ring[(i + 1) % ring.length]; return n + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
     const look = low && height - low < 2 ? SLAB : lookOf(type, height, area);
+    if (look === SLAB && low < 7) ring = notch(ring, wells);
     // 坂では、建物の周りの平均の高さに床を合わせ、低い側は基礎を地面まで伸ばす
     const feet = ring.map(([px, pz]) => terrain.at(origin.x + px, origin.z + pz)), base = feet.reduce((a, v) => a + v) / feet.length, drop = base - Math.min(...feet);
     if (onTrack(clear, ring, origin.x, origin.z, GROUND + base + low, GROUND + base + height)) continue;
@@ -442,14 +446,28 @@ function realBuildings(b, rng, list, { clear, terrain, land, route, stations }, 
     // 道で切り分けた建物は、続けて並んでいる。同じ色にそろえる
     const [wall, roof] = low && last?.type === type && last.size === size ? last.tints : [pick(rng, look.walls), tops?.[index] || pick(rng, look.roofs)]; // tops は、航空写真から取った屋根の色
     last = { type, size, tints: [wall, roof] };
-    const simple = b.building(ring, Math.max(2.4, height - peak), { ...look, wall, roof, peak, low, faces: facing(ring, look.kind), front: set && frontage(set, ring, look.bay[0], road, rng) });
+    const front = set && frontage(set, ring, look.bay[0], road, rng);
+    if (ring.some((p) => land.razed(origin.x + p[0], origin.z + p[1]))) continue; // 駅舎 (yuen.js など) を建てる所。隣の建物の色が変わらないように、乱数を引いた後で除く
+    const simple = b.building(ring, Math.max(2.4, height - peak), { ...look, wall, roof, peak, low, faces: facing(ring, look.kind), front });
     if (simple && !peak && !low && height > 12) {
       const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length, cz = ring.reduce((n, p) => n + p[1], 0) / ring.length;
       b.box(cx, GROUND + height - 0.55, cz, 3, 2.8, 3, "#c9cac6"); // 屋上の設備
     }
-    if (look === SLAB) posts(b, ring, low, (x, z) => road(x, z) || clear.hit(origin.x + x, origin.z + z, GROUND + base, GROUND + base + low, 2.2));
+    if (look === SLAB) posts(b, ring, low, (x, z) => inWell(x, z) || road(x, z) || clear.hit(origin.x + x, origin.z + z, GROUND + base, GROUND + base + low, 2.2));
     b.settle(base);
   }
+}
+
+/** 歩行者デッキの建物データの縁に、駅から下りる階段 (ways.js の walkway) の切り欠きを入れる。wells は、地図の点を返す関数 at と、階段の範囲 [z0, z1, x0]。 */
+function notch(ring, wells) {
+  for (const { at, z0, z1, x0 } of wells) {
+    const [p, q] = [at(x0 + 3.2, z0), at(x0 + 3.2, z1)], away = (a, c, v) => { const dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz) || 1, t = ((v[0] - a[0]) * dx + (v[1] - a[1]) * dz) / l; return [t, l, Math.abs((v[0] - a[0]) * dz - (v[1] - a[1]) * dx) / l]; };
+    const i = ring.findIndex((a, k) => [p, q].every((v) => { const [t, l, d] = away(a, ring[(k + 1) % ring.length], v); return t > 0 && t < l && d < 1.2; }));
+    if (i < 0) continue;
+    const a = ring[i], c = ring[(i + 1) % ring.length], on = (v) => { const [t, l] = away(a, c, v); return [a[0] + ((c[0] - a[0]) * t) / l, a[1] + ((c[1] - a[1]) * t) / l, t]; }, [e, f] = [z0, z1].map((z) => ({ edge: on(at(x0 + 3.2, z)), deep: at(x0, z) })).sort((m, n) => m.edge[2] - n.edge[2]);
+    ring = [...ring.slice(0, i + 1), e.edge.slice(0, 2), e.deep, f.deep, f.edge.slice(0, 2), ...ring.slice(i + 1)];
+  }
+  return ring;
 }
 
 /** 宙に浮いた床や屋根を支える柱。車道と線路は避ける。 */
@@ -545,7 +563,13 @@ function buildChunk(town, index) {
     }
   };
   if (!bare) {
-    if ([0, 25, 50].every((z) => !lines.split(start + z))) track.ribbon(-0.6, 0.33, 0, run, (z) => high(z) + 2.3, (z) => low(z) - 2.3, "#8b8781", { kind: "ballast" });
+    const under = [0, run].map((z) => lines.bounds(start + z).station).concat(lines.bounds(start + run / 2).station).find((t) => t?.below); // 高架下へ下りる階段のある駅
+    if (under) for (let z = 0; z < run; z += 5) { // 階段が砕石に埋まらないように、ホームの下には敷かない
+      const wells = lines.wells(under), k = start + z + 2.5 - under.middle;
+      if (!wells.some(([p, q]) => k > p - 2.6 && k < q + 2.6)) { track.ribbon(-0.6, 0.33, z, z + 5, (t) => high(t) + 2.3, (t) => low(t) - 2.3, "#8b8781", { kind: "ballast" }); continue; }
+      const lanes = [0, lines.downAt(start + z + 2.5), ...lines.extras.map((e) => lines.extraAt(e, start + z + 2.5)).filter((d) => d !== null)].sort((p, q) => q - p);
+      lanes.forEach((d, i) => { if (!i || lanes[i - 1] - d > 0.5) track.ribbon(-0.6, 0.33, z, z + 5, () => d + Math.min(1.62, i ? (lanes[i - 1] - d) / 2 : 9), () => d - Math.min(1.62, i < lanes.length - 1 ? (d - lanes[i + 1]) / 2 : 9), "#8b8781", { kind: "ballast" }); });
+    } else if ([0, 25, 50].every((z) => !lines.split(start + z))) track.ribbon(-0.6, 0.33, 0, run, (z) => high(z) + 2.3, (z) => low(z) - 2.3, "#8b8781", { kind: "ballast" });
     else for (let z = 0; z < run; z += 5) {
       const cut = lines.split(start + z + 2.5), at = (t, k) => (lines.split(start + t) ?? cut)[k];
       for (const [l, r] of cut ? [[(t) => high(t) + 2.3, (t) => at(t, 0) + 0.1], [(t) => at(t, 1) - 0.1, (t) => low(t) - 2.3]] : [[(t) => high(t) + 2.3, (t) => low(t) - 2.3]]) track.ribbon(-0.6, 0.33, z, z + 5, l, r, "#8b8781", { kind: "ballast" });
@@ -590,6 +614,17 @@ function buildChunk(town, index) {
     for (let x = right + 2; x < left - 1.9; x += 2) { const p = clear.at(s, x); if (town.land.onRoad(p.x, p.z)) return true; }
     return false;
   });
+  /** 橋げた1つ分 (5 m)。高架下へ下りる階段の所には、穴をあける。 */
+  const girder = (y, h, z, l, r, tint) => {
+    const { station } = lines.bounds(start + z), from = z - 2.5, to = z + 2.5, off = start - (station?.middle ?? 0), wells = lines.wells(station).filter(([p, q]) => p < to + off && q > from + off);
+    const cuts = [from, ...wells.flatMap(([p, q]) => [p - off, q - off]).filter((v) => v > from + 0.01 && v < to - 0.01), to].sort((p, q) => p - q);
+    for (let i = 1; i < cuts.length; i++) {
+      const m = (cuts[i - 1] + cuts[i]) / 2 + off;
+      let left = l;
+      for (const [, , at, half] of wells.filter(([p, q]) => m > p && m < q).sort((p, q) => q[2](m) - p[2](m))) { track.ribbon(y, h, cuts[i - 1], cuts[i], left, (t) => at(t + off) + half, tint, { under: true }); left = (t) => at(t + off) - half; }
+      track.ribbon(y, h, cuts[i - 1], cuts[i], left, r, tint, { under: true });
+    }
+  };
   // 高架・盛土。地上の柵は fences.js
   for (let z = 2.5; z < run; z += 5) {
     const { deck: h } = route.at(start + z), { left, right, station } = lines.bounds(start + z);
@@ -597,22 +632,24 @@ function buildChunk(town, index) {
     const width = left - right;
     if (h > 5.5) {
       const cut = lines.split(start + z), inner = (t, k) => (lines.split(start + t) ?? cut)[k];
-      for (const [a, c] of cut ? [[(t) => l(t) + 0.25, (t) => inner(t, 0)], [(t) => inner(t, 1), (t) => r(t) - 0.25]] : [[(t) => l(t) + 0.25, (t) => r(t) - 0.25]]) track.ribbon(-1.7, 1.12, z - 2.5, z + 2.5, a, c, "#b3b6b8", { under: true });
+      for (const [a, c] of cut ? [[(t) => l(t) + 0.25, (t) => inner(t, 0)], [(t) => inner(t, 1), (t) => r(t) - 0.25]] : [[(t) => l(t) + 0.25, (t) => r(t) - 0.25]]) girder(-1.7, 1.12, z, a, c, "#b3b6b8");
       if (cut && !lines.split(start + z - 5)) track.box((cut[0] + cut[1]) / 2, -1.7, z - 2.5, cut[0] - cut[1], 2.5, 0.16, "#c0c4c6"); // 橋げたが分かれ始める所
       if (cut) for (const k of [0, 1]) track.ribbon(-0.6, 1.4, z - 2.5, z + 2.5, (t) => inner(t, k) + 0.08, (t) => inner(t, k) - 0.08, "#c0c4c6");
       // 柱は 10 m ごと。横は、上下線のまん中から両側へ同じ幅で並べ、梁でつなぐ
       const center = lines.downAt(start + z) / 2, most = z % 10 === 2.5 ? Math.ceil(width / PILLARS) + 1 : 0, parts = cut ? [[left, cut[0]], [cut[1], right]] : [[left, right]];
-      if (most) for (const [a, c] of parts) if (!hits((a + c) / 2, z, -2.4, -1.7, (a - c) / 2)) track.box((a + c) / 2, -2.35, z, a - c - 1.4, 0.66, 0.9, "#a4a29b");
+      if (most && !lines.wells(station).some(([p, q]) => start + z - station.middle > p - 0.6 && start + z - station.middle < q + 0.6)) for (const [a, c] of parts) if (!hits((a + c) / 2, z, -2.4, -1.7, (a - c) / 2)) track.box((a + c) / 2, -2.35, z, a - c - 1.4, 0.66, 0.9, "#a4a29b");
       for (let k = -most; k < most; k++) {
         const x = center + (k + 0.5) * PILLARS;
         if (!parts.some(([a, c]) => x < a - 0.9 && x > c + 0.9)) continue;
-        if (inGate(station, start + z - station?.middle) || hits(x, z, GROUND - h, -1.6, 2.2)) continue; // 高架下の改札の中と、下を通る線路の上には立てない
+        if (lines.kept(station, start + z - station?.middle, x) || hits(x, z, GROUND - h, -1.6, 2.2)) continue; // 高架下の改札の中と、下を通る線路の上には立てない
         const p = clear.at(start + z, x), foot = water.at(p.x, p.z) ? DEEP : 0; // 川の中では水底から立てる
         if (town.land.hasRoad(p.x, p.z)) continue;
         land.box(x, GROUND - foot, z, 1.1, h - 1 + foot, 1.1, "#a9a7a0");
       }
     } else if (h > 0.3) {
-      if (passes(z)) { // 道が下をくぐる所は、鉄の橋げたにする
+      if (station?.below && start + z + 2.5 > station.middle + station.below.span[0] && start + z - 2.5 < station.middle + station.below.span[1]) { // 盛土の下を、改札への通路が通る所
+        girder(-1.5, 0.93, z, (t) => l(t) + 0.25, (t) => r(t) - 0.25, "#a9adb0");
+      } else if (passes(z)) { // 道が下をくぐる所は、鉄の橋げたにする
         track.ribbon(-1.5, 0.93, z - 2.5, z + 2.5, (t) => l(t) + 0.25, (t) => r(t) - 0.25, "#9aa3a8", { side: "#46709c", under: true });
         for (const at of [l, r]) track.ribbon(-1.75, 1.2, z - 2.5, z + 2.5, (t) => at(t) + 0.32, (t) => at(t) - 0.32, "#46709c", { under: true });
       } else track.ribbon(-h - 0.7, h + 0.13, z - 2.5, z + 2.5, (t) => l(t) + 0.25, (t) => r(t) - 0.25, "#a9adb0", { caps: passes(z - 5) || passes(z + 5) });

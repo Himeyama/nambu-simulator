@@ -1,14 +1,14 @@
 // 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田原線（登戸〜新百合ヶ丘）、京浜電鉄（京急川崎〜京急鶴見）。
 // 線路は scripts/build_rides.py・build_odakyu.py・build_keikyu.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
-import { Gates } from "./gates.js?v=75";
-import { keikyuSign, keikyuTrack } from "./keikyu.js?v=75";
-import { E235, JR, KEIKYU, ODAKYU } from "./stock.js?v=75";
-import { Crossings } from "./crossings.js?v=75";
-import { Lines } from "./lines.js?v=75";
-import { Route } from "./route.js?v=75";
-import { Builder, odakyuSign, pave } from "./scenery.js?v=75";
-import { Signals } from "./signals.js?v=75";
-import { Signs } from "./signs.js?v=75";
+import { Gates } from "./gates.js?v=76";
+import { keikyuSign, keikyuTrack } from "./keikyu.js?v=76";
+import { E235, JR, KEIKYU, ODAKYU } from "./stock.js?v=76";
+import { Crossings } from "./crossings.js?v=76";
+import { Lines } from "./lines.js?v=76";
+import { Route } from "./route.js?v=76";
+import { Builder, odakyuSign, pave } from "./scenery.js?v=76";
+import { Signals } from "./signals.js?v=76";
+import { Signs } from "./signs.js?v=76";
 
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], fence = (n) => ["within", "down", n]; // fence は、線路に面していない側の、下り線からの横位置
@@ -46,7 +46,7 @@ const SPECS = {
       ["鶴見", 4531, {
         open: "right", down: 0, doors: "sky", crowd: 48,
         platforms: [{ from: -105, to: 105, left: up(-G), right: down(G), number: ["1", "2"], roofs: [[-96, 98, "wing"]], stairs: [[-38, -24], [38, 24]] }],
-        halls: [{ s: [-22, 22], d: [-19, 7.4], y: [6.6, 12.4], wall: "#e4e0d6", roof: "#a9aeac", name: true, bare: true, posts: [-18.4, 2.65] }],
+        halls: [{ s: [-22, 22], d: [-19, 7.4], y: [6.6, 12.4], wall: "#e4e0d6", roof: "#a9aeac", name: true, exits: [-1] }],
       }],
     ],
   },
@@ -66,7 +66,7 @@ const SPECS = {
       ["新川崎", 3230, {
         open: "right", down: 0, doors: null, crowd: 40,
         platforms: [{ from: -158, to: 158, left: up(-G), right: down(G), number: ["2", "1"], roofs: [[-120, 125, "wing"]], stairs: [[-54, -40], [10, -4]] }],
-        halls: [{ s: [-38, -6], d: [-19, 3.6], y: [6.6, 11.8], wall: "#dcdfdd", roof: "#8f9a9c", name: true, bare: true, posts: [-18.4, 2.9] }],
+        halls: [{ s: [-38, -6], d: [-19, 3.6], y: [6.6, 11.8], wall: "#dcdfdd", roof: "#8f9a9c", name: true, exits: [-1] }],
       }],
       ["武蔵小杉", 5920, {
         open: "right", down: -50, doors: null, crowd: 64,
@@ -74,6 +74,7 @@ const SPECS = {
           { from: -157, to: 157, left: up(-G), right: fence(2.3), number: ["3"], roofs: [[-150, 150, "slope"]], stairs: [[-52, -38, -1], [38, 24, -1]] },
           { from: -200, to: 104, left: down(-G), right: fence(-9), number: ["4"], roofs: [[-196, 100, "slope"]], stairs: [[-90, -76, -1], [-6, -20, -1]] },
         ],
+        below: { span: [-91, 39], pass: [3, 13], wall: "#c3c8ca" },
       }],
     ],
   },
@@ -112,11 +113,10 @@ const SPECS = {
           { from: -104, to: 103, left: side(M1, -G, 1), right: up(G), number: ["1", "2"], roofs: [[-70, 80, "wing"]], stairs: [[-5, 9], [31, 17]] },
           { from: -104, to: 103, left: side(N3, -G, -1), right: down(G), number: ["3", "4"], roofs: [[-70, 80, "wing"]], stairs: [[-5, 9], [31, 17]] },
         ],
-        bridges: [{ s: [10, 16], d: [-20.4, 16.2], wall: "#6f9384" }], // 北口と南口の駅舎の脇まで渡る
-        houses: [
-          { s: [-22, 8], d: [16.4, 26], h: 5.2, wall: "#e9e6dc", roof: "#d5d9d8", open: [-14, 4], gate: [-8, -1], way: "flat" }, // 南口
-          { s: [-14, 9.5], d: [-31, -20.6], h: 4.8, wall: "#efe9d8", roof: "#7d5a4a", gable: 3.4, open: [-9, 7], gate: [-4, 3], way: "flat", sign: true }, // 北口。腰折れ屋根の古い駅舎
-        ],
+        around: "向ヶ丘遊園", paving: "#8f8f8c", posts: ["#ece4cd", "#4c8c86"], floors: [[10, 16, 6.35]], // 跨線橋と駅舎は yuen.js
+        bridges: [{ s: [10, 16], d: [-28.7, 23.4], elsewhere: true }],
+        houses: [{ s: [-22, 8], d: [15.4, 30], elsewhere: true }, { s: [16, 52], d: [-34, -20.4], elsewhere: true }], // 南口と北口
+        razed: [[14, 40, -34, 8.5], [14, 26, 8, 19], [-40.5, -19.5, -16, 56]], // 駅舎に替える、街のデータの建物 [x の範囲, z の範囲]
       }],
       ["生田", 5461.9, {
         open: "left", down: 0, doors: null, crowd: 40,
@@ -124,7 +124,7 @@ const SPECS = {
           { from: -112, to: 101, left: 6.4, right: up(G), number: ["1"], roofs: [[-90, 80, "slope"]], stairs: [[-66, -52], [-12, -28]] },
           { from: -101, to: 112, left: down(-G), right: fence(-6), number: ["2"], roofs: [[-80, 90, "slope"]], stairs: [[-66, -52], [-12, -28]] },
         ],
-        halls: [{ s: [-50, -30], d: [-15, 13], y: [6.6, 11.8], wall: "#e5e2da", roof: "#a3a9a8", name: true, doors: [1, -1] }],
+        halls: [{ s: [-50, -30], d: [-15, 13], y: [6.6, 11.8], wall: "#e5e2da", roof: "#a3a9a8", name: true, exits: [1, -1] }],
       }],
       ["読売ランド前", 6736.2, {
         open: "left", down: 0, doors: null, crowd: 30,
@@ -141,7 +141,7 @@ const SPECS = {
           { from: -105, to: 105, left: 8.6, right: up(G), number: ["1"], roofs: [[-80, 85, "slope"]], stairs: [[35, 19]] },
           { from: -105, to: 105, left: down(-G), right: fence(-8.6), number: ["2"], roofs: [[-80, 85, "slope"]], stairs: [[35, 19]] },
         ],
-        halls: [{ s: [-13, 17], d: [-15, 11], y: [6.6, 11.6], wall: "#e2e4e1", roof: "#9aa3a2", name: true, doors: [1, -1] }],
+        halls: [{ s: [-13, 17], d: [-15, 11], y: [6.6, 11.6], wall: "#e2e4e1", roof: "#9aa3a2", name: true, exits: [1, -1] }],
       }],
       ["新百合ヶ丘", 9034, {
         open: "left", down: 0, doors: null, crowd: 72,
@@ -150,7 +150,7 @@ const SPECS = {
           { from: -105, to: 105, left: side(S3, -G, "tama"), right: side(S4, G, "tama"), number: ["3", "4"], roofs: [[-95, 98, "wing"]], stairs: [[-70, -54], [38, 22]] },
           { from: -105, to: 105, left: down(-G), right: side(S6, G, -1), number: ["5", "6"], roofs: [[-95, 98, "wing"]], stairs: [[-70, -54], [38, 22]] },
         ],
-        halls: [{ s: [-52, 20], d: [-34.6, 19.4], y: [6.6, 13.6], wall: "#dcdad3", roof: "#8f9a9c", name: true, doors: [1, -1] }],
+        halls: [{ s: [-52, 20], d: [-34.6, 19.4], y: [6.6, 13.6], wall: "#dcdad3", roof: "#8f9a9c", name: true, exits: [1, -1] }],
       }],
     ],
   },
@@ -192,7 +192,7 @@ const SPECS = {
           { from: -78, to: 77, left: 4.8, right: up(G), number: ["1"], roofs: [[-50, 52, "slope"]], stairs: [[-34, -20], [22, 8]] },
           { from: -78, to: 77, left: down(-G), right: fence(-4.3), number: ["2"], roofs: [[-50, 52, "slope"]], stairs: [[-34, -20], [22, 8]] },
         ],
-        halls: [{ s: [-18, 6], d: [-10, 7], y: [6.6, 11.4], wall: "#e2dfd6", roof: "#99a2a1", name: true, doors: [1, -1] }],
+        halls: [{ s: [-18, 6], d: [-10, 7], y: [6.6, 11.4], wall: "#e2dfd6", roof: "#99a2a1", name: true, exits: [1, -1] }],
       }],
       ["京急鶴見", 5765, {
         open: "left", down: 0, doors: "wall", crowd: 34,
@@ -200,7 +200,7 @@ const SPECS = {
           { from: -110, to: 59, left: 9, right: up(G), number: ["1"], roofs: [[-104, 54, "slope"]], stairs: [[-52, -38, -1], [18, 4, -1]] },
           { from: -73, to: 92, left: down(-G), right: side(2, G, -1), number: ["2", "3"], roofs: [[-68, 86, "wing"]], stairs: [[-40, -26, -1], [30, 16, -1]] },
         ],
-        under: { s: [-24, 2], wall: "#cfcdc6", faces: [1, -1], canopy: true },
+        below: { span: [-53, 31], pass: [-16, -6], wall: "#cfcdc6", canopy: true },
       }],
     ],
   },
@@ -315,11 +315,27 @@ export class Ride {
   }
 }
 
+/** (x, z) が、駅舎と、屋根付きの通路 (駅のデータの halls と decks) の下か。木が床を突き抜けないように使う。 */
+export const housed = (list, x, z) => list.some(({ route, lines }) => lines.stations.some((t) => {
+  const covers = [...(t.halls ?? []), ...(t.decks ?? [])];
+  const c = route.at(t.middle);
+  if (Math.hypot(x - c.x, z - c.z) > 180) return false;
+  const s = route.nearest(x, z), p = route.at(s), a = route.angle(s), d = (x - p.x) * Math.cos(a) - (z - p.z) * Math.sin(a), k = s - t.middle;
+  return covers.some((h) => k > h.s[0] - 1.5 && k < h.s[1] + 1.5 && d > h.d[0] - 1.5 && d < h.d[1] + 1.5);
+}));
+/** (x, z) が、街のデータの建物を除いて駅舎を建てる所 (駅のデータの razed) か。 */
+export const razed = (rides, x, z) => rides.some(({ route, lines }) => lines.stations.some((t) => {
+  if (!t.razed) return false;
+  const o = route.at(t.middle);
+  if (Math.hypot(o.x - x, o.z - z) > 90) return false;
+  const s = route.nearest(x, z), p = route.at(s), a = route.angle(s), d = (x - p.x) * Math.cos(a) - (z - p.z) * Math.sin(a), k = s - t.middle;
+  return t.razed.some(([x0, x1, z0, z1]) => d > x0 && d < x1 && k > z0 && k < z1);
+}));
 /** 見ている所に近い駅を組み立て、遠い駅を片付ける。組み立てた駅は、南武線の駅と一緒に town.platforms に入れる。 */
 export class Halts {
   constructor(world, rides, town, build, dispose) {
     this.list = rides.flatMap((ride) => ride.lines.stations.map((station) => ({ ride, station, key: `${ride.id} ${station.i}`, ...ride.route.at(station.middle) })));
-    Object.assign(this, { world, town, build, dispose });
+    Object.assign(this, { world, rides, town, build, dispose });
   }
   /** 足りない駅を1つ作ったら true。 */
   update({ x, z }) {
@@ -339,7 +355,7 @@ export class Halts {
   }
   /** (x, z) が、駅のホームか駅舎にかかるか。 */
   covers(x, z) {
-    return this.list.some(({ ride, station, x: sx, z: sz }) => {
+    return razed(this.rides, x, z) || this.list.some(({ ride, station, x: sx, z: sz }) => {
       if (Math.hypot(sx - x, sz - z) > 240) return false;
       const { route, lines } = ride, s = route.nearest(x, z), p = route.at(s), a = route.angle(s), d = (x - p.x) * Math.cos(a) - (z - p.z) * Math.sin(a), k = s - station.middle;
       return station.platforms.some((q) => k > q.from - 3 && k < q.to + 3 && d < lines.edge(q.left, s) + 2 && d > lines.edge(q.right, s) - 2)

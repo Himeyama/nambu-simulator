@@ -1,9 +1,9 @@
 // 武蔵中原駅の周り。北口のデッキ、屋根付きの通路、高架下の店、駐輪場、南口の広場と、富士通の庭。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と OSM から、高さは推定。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=75";
-import { STEEL, bar, flight, gap, glazing, inside, lerp, prism, rectangle, slope, upright } from "./plaza.js?v=75";
-import { welfareName } from "./marks.js?v=75";
+import { MATERIALS } from "./scenery.js?v=76";
+import { STEEL, bar, flight, gap, glazing, inside, lerp, prism, rectangle, slope, upright } from "./plaza.js?v=76";
+import { welfareName } from "./marks.js?v=76";
 
 const GROUND = -0.6, DECK = 4.7, PINK = "#b98e86", ROOF = "#aeb4b1", PILLAR = "#c3c7c4";
 MATERIALS.water = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.2 });
@@ -86,10 +86,9 @@ export function* nakahara(b, sign, plate, onRoad, edges) {
   for (let z = -98; z < 88; z += 6) for (const s of [1, -1]) {
     const e = (t) => (s > 0 ? edges(t).left - 0.15 : edges(t).right + 1.4), p = [e(z), z], q = [e(z + 6), z + 6];
     if (Math.abs(z + 3 - (72 + e(z) * 0.7)) < 13) continue; // 中原街道が下をくぐる所
-    const door = z >= -38 && z < -20;
+    const door = z >= -38 && z < -26;
     upright(b, p, q, door ? 2.7 : GROUND, 5.35, [s, 0], door ? "#e4e5e0" : "#d6d0c3", door ? "plain" : "office", door ? null : [2, 1]);
     if (!door) bar(b, [p[0] + s * 0.5, p[1]], [q[0] + s * 0.5, q[1]], 1, 2.5, 2.62, "#7d8582");
-    else bar(b, [p[0] - s * 5, p[1]], [q[0] - s * 5, q[1]], 0.1, GROUND, 2.7, "#efe9d8"); // 奥の明るい壁
   }
   // デッキに面した改札口の上屋。線路の側は壁だけにして、駅名は街の側に書く
   const x = edges(-30).left;

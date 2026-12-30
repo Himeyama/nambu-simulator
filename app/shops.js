@@ -1,13 +1,14 @@
 // コンビニ・成城石井・銀行の ATM・飲食店・郵便局・郵便ポスト・神社。場所は data/shops.json（scripts/build_shops.py が OpenStreetMap から決める）。
-// 店は、いまある建物の、通りに面した壁に付ける奥行き 1.1 m の構え。形と色は Wikimedia Commons の店の写真に合わせ、寸法は写真の扉（高さ約 2.1 m）と人から見積もった。
+// 店は、いまある建物の、通りに面した壁に埋め込む構え。表は壁とほぼ同じ面で、店の中は壁の奥へ 1.05 m 入る。壁は、下の Shops の hole で開けて見せる。形と色は Wikimedia Commons の店の写真に合わせ、寸法は写真の扉（高さ約 2.1 m）と人から見積もった。
 // 座標は、x = 壁に沿った横、y = 地面からの高さ、z = 壁から通りの向き。神社は、社殿の中心が原点で、z が表の向き。
 // すき間の暗さは scripts/bake_vehicles.py が頂点ごとに焼き、data/shops-shade.bin に入れる。形を変えたら焼き直す。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { darken, shadeShapes } from "./shade.js?v=75";
+import { darken, shadeShapes } from "./shade.js?v=76";
+import { markMaterial, Rooms } from "./rooms.js?v=76";
 
 const GROUND = -0.6, S = 2048;
-export const DEEP = 1.1; // 店の構えの奥行き。scripts/build_shops.py とそろえる
+const DEEP = 1.1, SINK = 1.05; // 店の構えの奥行きと、そのうち壁の奥へ沈める分。形は壁の面を z = 0 として作り、最後に sink で沈める
 const GOTHIC = '"Yu Gothic", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif', MINCHO = '"Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif';
 
 // ---------- 絵 ----------
@@ -19,7 +20,7 @@ const CELLS = {
   seijo: [0, 830, 560, 200], yoshinoya: [570, 750, 380, 222], sukiya: [960, 750, 300, 248], post: [1270, 830, 560, 133], mcd: [1270, 750, 330, 70],
   mizuho: [0, 1040, 540, 90], smbc: [550, 1040, 540, 90], mufg: [1100, 1040, 540, 90], hamagin: [0, 1140, 540, 90], yucho: [550, 1140, 540, 90], sevenbank: [1100, 1140, 540, 90], resona: [0, 1240, 540, 90], kiraboshi: [550, 1240, 540, 90], aeonbank: [1100, 1240, 540, 90],
   copper: [0, 1340, 256, 256], tile: [266, 1340, 256, 256], wood: [532, 1340, 256, 256], lattice: [798, 1340, 256, 256], stone: [1064, 1340, 256, 256], brick: [1330, 1340, 256, 256], awning: [1596, 1340, 256, 128], yellow: [1596, 1478, 256, 118],
-  menu: [1650, 1040, 390, 290], slot: [0, 1610, 420, 300], slot1: [430, 1610, 300, 380], rope: [740, 1610, 128, 128], crest: [880, 1610, 200, 200], gyudon: [1090, 1610, 300, 110], curry: [1400, 1610, 300, 110], drive: [1710, 1610, 330, 110], hours: [1090, 1730, 300, 110], atm: [1400, 1730, 300, 110], can: [1710, 1730, 130, 180], seijoTall: [1860, 1730, 120, 310], band: [1090, 1850, 300, 60], postTall: [1400, 1850, 160, 180],
+  coffee: [740, 1830, 340, 60], menu: [1650, 1040, 390, 290], slot: [0, 1610, 420, 300], slot1: [430, 1610, 300, 380], rope: [740, 1610, 128, 128], crest: [880, 1610, 200, 200], gyudon: [1090, 1610, 300, 110], curry: [1400, 1610, 300, 110], drive: [1710, 1610, 330, 110], hours: [1090, 1730, 300, 110], atm: [1400, 1730, 300, 110], milk: [1710, 1730, 145, 110], seijoTall: [1860, 1730, 120, 310], band: [1090, 1850, 300, 60], postTall: [1400, 1850, 160, 180],
 };
 /** 絵の中の場所の、[左, 下, 右, 上] の uv。 */
 export const cellUV = (name) => { const [x, y, w, h] = CELLS[name], e = 1.5; return [(x + e) / S, 1 - (y + h - e) / S, (x + w - e) / S, 1 - (y + e) / S]; };
@@ -27,10 +28,11 @@ const hash = (i) => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return 
 
 /** ロゴの絵 [ファイル, 使う範囲（幅と高さに対する割合）, 塗り替える色]。 */
 const LOGOS = {
-  seven: ["seven.svg", [0, 0, 0.158, 1]], lawson: ["lawson.svg", null, "#ffffff"], famima: ["familymart.svg", [0.225, 0, 0.775, 1]], arches: ["arches.svg"], gusto: ["gusto.svg"], seijo: ["seijo.svg", null, "#ffffff"], yoshinoya: ["yoshinoya.svg"], sukiya: ["sukiya.svg"], post: ["post.svg", null, "#ffffff"],
+  seven: ["seven.svg", [0, 0, 0.158, 1]], lawson: ["lawson.svg", null, "#ffffff"], famima: ["familymart.svg", [0.225, 0, 0.775, 1]], arches: ["arches.svg"], gusto: ["gusto.svg"], seijo: ["seijo.svg", null, "#ffffff"], yoshinoya: ["yoshinoya.svg"], sukiya: ["sukiya.svg"], milk: ["lawson-can.svg"], post: ["post.svg", null, "#ffffff"],
   mizuho: ["mizuho.svg"], smbc: ["smbc.svg"], mufg: ["mufg.svg"], hamagin: ["hamagin.svg"], yucho: ["yucho.svg"], sevenbank: ["sevenbank.svg"], resona: ["resona.svg"], kiraboshi: ["kiraboshi.svg"], aeonbank: ["aeonbank.svg"],
 };
-const FIT = { smbc: -0.3, seven: 0.04, gusto: 0, sukiya: 0, yoshinoya: 0, arches: 0.02 }; // 枠の中の余白の割合。無ければ 0.1
+const BANKS = Object.keys(LOGOS).slice(10);
+const FIT = { milk: 0, smbc: -0.3, seven: 0.04, gusto: 0, sukiya: 0, yoshinoya: 0, arches: 0.02 }; // 枠の中の余白の割合。無ければ 0.1
 
 function picture() {
   const canvas = Object.assign(document.createElement("canvas"), { width: S, height: S }), g = canvas.getContext("2d");
@@ -78,7 +80,7 @@ function picture() {
   cell("poster", (w, h) => { for (let i = 0; i < 4; i++) { const x = i * 120; fill(["#fbe9c8", "#e2442e", "#f6f4ec", "#2f7d4f"][i], x + 3, 3, 114, h - 6); fill(["#c23b22", "#ffe27a", "#e08a2c", "#f3f0dd"][i], x + 12, 14, 96, 24); g.fillStyle = ["#a9652f", "#f7dfb0", "#d9a14b", "#e9c66a"][i]; g.beginPath(); g.ellipse(ox + x + 60, oy + 104, 42, 34, 0, 0, 7); g.fill(); g.fillStyle = "rgba(255,255,255,.4)"; g.beginPath(); g.ellipse(ox + x + 50, oy + 92, 18, 10, 0, 0, 7); g.fill(); for (let k = 0; k < 3; k++) fill("rgba(40,30,24,.65)", x + 16, 152 + k * 13, 60 + hash(i * 5 + k) * 26, 5); } });
   cell("notice", (w, h) => { fill("#e9eef0", 0, 0, w, h); for (let i = 0; i < 6; i++) { const x = 10 + (i % 3) * 96, y = 10 + (i > 2 ? 94 : 0); fill("#ffffff", x, y, 88, 86); fill(pick(["#c8102e", "#1f7a4a", "#e08a2c"], i + 3), x + 6, y + 6, 76, 16); for (let k = 0; k < 6; k++) fill("#8f979a", x + 8, y + 30 + k * 9, 46 + hash(i * 7 + k) * 26, 3); } });
   cell("screen", (w, h) => { fill("#123a5e", 0, 0, w, h); fill("#e8f2f8", 8, 8, w - 16, 36); for (let i = 0; i < 6; i++) fill(i === 5 ? "#f0c23a" : "#6fb7dd", 14 + (i % 2) * 90, 58 + Math.floor(i / 2) * 46, 80, 36); });
-  for (const name of ["lawson", "famima", "arches", "seven", "gusto", "yoshinoya", "sukiya", "seijo", "post", ...Object.keys(LOGOS).slice(9)]) cell(name, (w, h) => bleed({ lawson: "#0a57a8", famima: "#ffffff", arches: "#c8161d", gusto: "#d8101c", yoshinoya: "#f08300", sukiya: "#d9001b", seijo: "#b3123f", post: "#d0112b", mizuho: "#2a3c8f", smbc: "#004831" }[name] ?? "#ffffff", w, h));
+  for (const name of ["lawson", "famima", "arches", "seven", "gusto", "yoshinoya", "sukiya", "seijo", "post", ...BANKS]) cell(name, (w, h) => bleed({ lawson: "#0a57a8", famima: "#ffffff", arches: "#c8161d", gusto: "#d8101c", yoshinoya: "#f08300", sukiya: "#d9001b", seijo: "#b3123f", post: "#d0112b", mizuho: "#2a3c8f", smbc: "#004831" }[name] ?? "#ffffff", w, h));
   cell("mcd", (w, h) => { bleed("#3b2a22", w, h); text("McDonald's", w / 2, h / 2 + 2, 60, "#ffffff", { font: 'Arial, "Helvetica Neue", sans-serif', weight: "900", width: w - 14 }); });
   /** 金属の屋根や木目の模様。色は、頂点の色を掛ける。 */
   cell("copper", (w, h) => { fill("#f4f4f4", 0, 0, w, h); for (let i = 0; i < 8; i++) { fill("#cfcfcf", i * 32 + 24, 0, 4, h); fill("#ffffff", i * 32 + 27, 0, 4, h); fill("#a8a8a8", i * 32 + 31, 0, 1, h); } for (let i = 0; i < 60; i++) fill(`rgba(70,80,74,${0.04 + hash(i) * 0.08})`, hash(i + 90) * w, hash(i + 40) * h, 4 + hash(i * 3) * 18, 20 + hash(i * 7) * 60); for (let k = 0; k < 4; k++) fill("rgba(60,60,60,.25)", 0, k * 64, w, 2); });
@@ -99,9 +101,7 @@ function picture() {
   cell("crest", (w, h) => { fill("#8a5a34", 0, 0, w, h); g.fillStyle = "#e6c15a"; g.beginPath(); g.arc(ox + w / 2, oy + h / 2, 74, 0, 7); g.fill(); for (let k = 0; k < 3; k++) { const a = (k * Math.PI * 2) / 3; g.fillStyle = "#4d3018"; g.beginPath(); g.arc(ox + w / 2 + Math.cos(a) * 34, oy + h / 2 + Math.sin(a) * 34, 24, 0, 7); g.fill(); } });
   const words = (name, back, line, size, ink, font) => cell(name, (w, h) => { bleed(back, w, h); text(line, w / 2, h / 2 + 3, size, ink, { width: w - 16, ...font }); });
   words("gyudon", "#201d1c", "牛丼", 92, "#ffe100"); words("curry", "#201d1c", "カレー", 86, "#ffe100"); words("drive", "#f5b400", "ドライブスルー", 44, "#241a16"); words("hours", "#2a211c", "24時間営業", 46, "#ffd23c"); words("atm", "#0f8a4b", "ATM", 84, "#ffffff"); words("band", "#d0112b", "〒 郵便局", 40, "#ffffff");
-  cell("can", (w, h) => { // 牛乳の缶
-    bleed("#0a57a8", w, h); g.fillStyle = "#ffffff"; g.beginPath(); g.moveTo(ox + 48, oy + 34); g.lineTo(ox + 82, oy + 34); g.lineTo(ox + 82, oy + 62); g.quadraticCurveTo(ox + 104, oy + 76, ox + 104, oy + 100); g.lineTo(ox + 104, oy + 156); g.lineTo(ox + 26, oy + 156); g.lineTo(ox + 26, oy + 100); g.quadraticCurveTo(ox + 26, oy + 76, ox + 48, oy + 62); g.fill(); fill("#ffffff", 42, 22, 46, 10); fill("#0a57a8", 44, 98, 42, 30);
-  });
+  words("coffee", "#1e3932", "STARBUCKS COFFEE", 33, "#ffffff", { font: '"Avenir Next", "Segoe UI", Arial, sans-serif', weight: "600" });
   cell("seijoTall", (w, h) => { fill("#b3123f", 0, 0, w, h); [..."成城石井"].forEach((c, i) => text(c, w / 2, 48 + i * 71, 66, "#ffffff")); });
   cell("postTall", (w, h) => { fill("#ffffff", 0, 0, w, h); fill("#d0112b", 0, 0, w, 122); fill("#ffffff", 40, 26, 80, 13); fill("#ffffff", 40, 51, 80, 13); fill("#ffffff", 73, 51, 14, 50); text("郵便局", w / 2, 152, 40, "#d0112b"); });
 
@@ -178,6 +178,8 @@ class Gear {
   turn(x, z, line, tint, { sides = 16, ...options } = {}) {
     for (let i = 1; i < line.length; i++) { const [p, q] = [line[i - 1], line[i]]; this.sheet((u, v) => { const w = -u * Math.PI * 2, r = p[0] + (q[0] - p[0]) * v; return [x + Math.cos(w) * r, p[1] + (q[1] - p[1]) * v, z + Math.sin(w) * r]; }, sides, 1, tint, { ...options, flip: false }); }
   }
+  /** 建物の壁の奥へ沈める。 */
+  sink() { for (let i = 2; i < this.position.length; i += 3) this.position[i] -= SINK; for (const h of this.hulls) { h[4] -= SINK; h[5] -= SINK; } return this; }
   /** 歩く人が当たる箱。 */
   hull(x0, x1, y0, y1, z0, z1) { this.hulls.push([x0, x1, y0, y1, z0, z1]); }
   build() {
@@ -199,7 +201,9 @@ const BRANDS = {
   gusto: { band: [[0, 1, "#cf1322"], [0.94, 1, "#ffffff"]], logo: ["gusto", 1.1, 1.1], face: "#f0eee8", skin: "white", frame: "#3a2320", room: "diner" },
   mcd: { band: [[0, 1, "#3b2a22"], [0, 0.07, "#c8161d"]], logo: ["mcd", 3.2, 0.68], face: "#7d4a37", skin: "brick", frame: "#2d2624", room: "diner" },
   post: { band: [[0, 1, "#d0112b"], [0.95, 1, "#e9e9e4"]], logo: ["post", 2.9, 0.69], face: "#e9e8e2", skin: "white", frame: "#a9adad", room: "office" },
+  starbucks: { band: [[0, 1, "#1e3932"], [0, 0.05, "#b9905c"]], logo: ["coffee", 4.1, 0.72], face: "#6b4a33", skin: "wood", frame: "#23211f", room: "diner" },
 };
+const DOOR = -0.6; // rooms.js の部屋の、扉の横位置
 const OPEN = 2.6, HEAD = 3.72; // 看板の下端と上端
 
 /** 看板の帯。x0〜x1 を、奥行き z0〜z1 で描く。 */
@@ -207,33 +211,29 @@ function band(b, brand, x0, x1, z0, z1, ends = "lr") {
   const tall = HEAD - OPEN;
   for (const [i, [p, q, tint]] of BRANDS[brand].band.entries()) {
     const out = i * 0.004, [y0, y1] = [OPEN + tall * p, OPEN + tall * q], glow = 0.3;
-    if (!i) b.box(x0, x1, y0, y1, z0, z1, tint, { faces: `fud${ends}`, glow, step: 0.7 });
+    if (!i) b.box(x0, x1, y0, y1, z0, z1, tint, { faces: `fbud${ends}`, glow, step: 0.7 });
     else b.box(x0 - (ends ? out : 0), x1 + (ends ? out : 0), y0, y1, z0, z1 + out, tint, { faces: `f${ends}`, glow, step: 1.2 });
   }
 }
 /** 絵を貼った板。表は +z。 */
 const plate = (b, name, x, y, z, w, h, glow = 0.3, tint = "#ffffff") => b.quad([x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z], [x - w / 2, y + h / 2, z], tint, { cell: name, glow, step: 9 });
 
-/** 壁から通りへ突き出す、両面の小さな看板。 */
-function wing(b, name, x, y, w, h, tint) {
-  b.box(x - 0.09, x + 0.09, y, y + h, DEEP, DEEP + w, tint, { faces: "lrudfb", glow: 0.15 });
-  for (const s of [-1, 1]) { const X = x + s * 0.094, [p, q] = s > 0 ? [DEEP + w - 0.03, DEEP + 0.03] : [DEEP + 0.03, DEEP + w - 0.03]; b.quad([X, y + 0.03, p], [X, y + 0.03, q], [X, y + h - 0.03, q], [X, y + h - 0.03, p], "#ffffff", { cell: name, glow: 0.35, step: 9 }); }
-}
-
 /** 店の構え。w は間口。 */
 function front(brand, w) {
-  const b = new Gear(), glass = new Gear(), look = BRANDS[brand], h = w / 2, D = DEEP, Z = D - 0.08, pier = w > 6 ? 0.55 : 0.34, food = look.room === "diner", post = brand === "post";
+  const b = new Gear(), glass = new Gear(), dim = new Gear(), look = BRANDS[brand], h = w / 2, D = DEEP, Z = D - 0.08, pier = w > 6 ? 0.55 : 0.34, food = look.room === "diner", post = brand === "post";
   // 床と基礎、奥の絵、天井と灯り
-  b.box(-h, h, -0.9, 0.06, 0, D + 0.06, "#b7b4ab", { faces: "fulr", cell: "stone" });
-  const inner = [-h + pier, h - pier], rooms = Math.max(1, Math.round((inner[1] - inner[0]) / 3.6));
-  for (let i = 0; i < rooms; i++) { const [p, q] = [i, i + 1].map((k) => inner[0] + ((inner[1] - inner[0]) * k) / rooms); b.quad([p, 0.06, 0.2], [q, 0.06, 0.2], [q, OPEN, 0.2], [p, OPEN, 0.2], "#ffffff", { cell: look.room, glow: food ? 0.4 : 0.62, step: 9 }); }
-  b.quad([-h, OPEN, 0], [h, OPEN, 0], [h, OPEN, Z], [-h, OPEN, Z], "#f4f3ee", { glow: 0.3 });
-  for (let i = 0; i < Math.round(w / 1.8); i++) { const x = -h + (i + 0.5) * (w / Math.round(w / 1.8)); b.box(x - 0.6, x + 0.6, OPEN - 0.05, OPEN - 0.01, 0.42, 0.56, food ? "#ffe9bd" : "#ffffff", { faces: "dfb", glow: 1, step: 9 }); }
+  b.box(-h, h, -0.9, 0.06, D - 0.1, D + 0.02, "#b7b4ab", { faces: "fulr", cell: "stone" });
+  const inner = [-h + pier, h - pier];
+  dim.quad([inner[0], 0.06, D - 0.1], [inner[1], 0.06, D - 0.1], [inner[1], 0.06, 0.2], [inner[0], 0.06, 0.2], "#b7b4ab", { cell: "stone" });
+  const rooms = Math.max(1, Math.round((inner[1] - inner[0]) / 3.6));
+  for (let i = 0; i < rooms; i++) { const [p, q] = [i, i + 1].map((k) => inner[0] + ((inner[1] - inner[0]) * k) / rooms); dim.quad([p, 0.06, 0.2], [q, 0.06, 0.2], [q, OPEN, 0.2], [p, OPEN, 0.2], "#ffffff", { cell: look.room, glow: food ? 0.4 : 0.62, step: 9 }); }
+  dim.quad([inner[0], OPEN, 0.2], [inner[1], OPEN, 0.2], [inner[1], OPEN, D], [inner[0], OPEN, D], "#f4f3ee", { glow: 0.3 });
+  for (let i = 0; i < Math.round(w / 1.8); i++) { const x = -h + (i + 0.5) * (w / Math.round(w / 1.8)); dim.box(x - 0.6, x + 0.6, OPEN - 0.05, OPEN - 0.01, 0.42, 0.56, food ? "#ffe9bd" : "#ffffff", { faces: "dfb", glow: 1, step: 9 }); }
   // 両端の柱型
   for (const s of [-1, 1]) {
     const [x0, x1] = s < 0 ? [-h, -h + pier] : [h - pier, h], skin = look.skin === "white" ? "white" : look.skin;
     b.quad([x0, 0.06, D], [x1, 0.06, D], [x1, OPEN, D], [x0, OPEN, D], look.face, { cell: skin });
-    for (const [x, out] of [[s < 0 ? x0 : x1, s], [s < 0 ? x1 : x0, -s]]) { const [p, q] = out > 0 ? [D, 0] : [0, D]; b.quad([x, -0.6, p], [x, -0.6, q], [x, OPEN, q], [x, OPEN, p], look.face, { cell: skin }); }
+    for (const [x, out] of [[s < 0 ? x0 : x1, s], [s < 0 ? x1 : x0, -s]]) { const back = D - 0.1, [p, q] = out > 0 ? [D, back] : [back, D]; b.quad([x, -0.6, p], [x, -0.6, q], [x, OPEN, q], [x, OPEN, p], look.face, { cell: skin }); }
   }
   // ガラスの枠と、自動ドア
   const wide = w > 6 ? 1.9 : 1.5, door = w > 9 ? -0.6 : w > 6 ? 0.5 : 0.35, frame = (x0, x1, y0, y1, z0 = Z - 0.05, z1 = Z + 0.02) => b.box(x0, x1, y0, y1, z0, z1, look.frame, { step: 1.3 });
@@ -245,12 +245,6 @@ function front(brand, w) {
   for (const [p, q] of [[inner[0], door - wide / 2], [door + wide / 2, inner[1]]]) if (q - p > 0.1) {
     b.box(p, q, 0.06, low, Z - 0.08, Z, food ? look.face : "#8f9496", { faces: "fub", cell: food ? look.skin : "white" });
     glass.quad([p, low, Z - 0.01], [q, low, Z - 0.01], [q, OPEN - 0.09, Z - 0.01], [p, OPEN - 0.09, Z - 0.01], "#ffffff", { step: 99 });
-    if (!food && !post && q - p > 1.4) { // 窓ぎわの雑誌の棚
-      b.box(p + 0.15, q - 0.15, 0.06, 1.28, 0.62, 0.86, "#d5d9d8", { cells: { f: "books", b: "books" }, faces: "fbulr", glow: 0.12, step: 9 });
-      b.box(p + 0.15, q - 0.15, 1.28, 1.31, 0.58, 0.9, "#eceeed", { step: 9 });
-    } else if (food && q - p > 1.4) { // 窓ぎわの席
-      for (let x = p + 0.75; x < q - 0.5; x += 1.5) { b.box(x - 0.36, x + 0.36, 0.7, 0.74, 0.32, 0.9, "#a9794f"); b.box(x - 0.04, x + 0.04, 0.06, 0.7, 0.57, 0.65, "#3a3a3a"); b.box(x - 0.62, x - 0.46, 0.06, 1.05, 0.34, 0.88, brand === "gusto" ? "#b43a30" : "#6d3b2c"); }
-    }
   }
   for (const s of [-1, 1]) { // 引き戸
     const [p, q] = s < 0 ? [door - wide / 2, door - 0.01] : [door + 0.01, door + wide / 2], z = Z - 0.12;
@@ -261,30 +255,26 @@ function front(brand, w) {
   glass.quad([door - wide / 2, 2.17, Z - 0.01], [door + wide / 2, 2.17, Z - 0.01], [door + wide / 2, OPEN - 0.09, Z - 0.01], [door - wide / 2, OPEN - 0.09, Z - 0.01], "#ffffff", { step: 99 });
   b.box(door - 0.75, door + 0.75, 0.06, 0.075, Z - 0.05, D + 0.05, "#5b6163", { faces: "fulr", step: 9 }); // 足ふき
   // 看板
-  band(b, brand, -h, h, 0, D + 0.1);
-  const [logo, lw, lh, down = 0] = look.logo, k = Math.min(1, (w - 0.5) / lw), z = D + 0.128, mid = (OPEN + HEAD) / 2 + down, side = post || brand === "yoshinoya" ? h - 0.35 - (lw * k) / 2 : 0;
-  if (brand === "seven") { b.box(-0.86, 0.86, OPEN, HEAD, D + 0.1, D + 0.122, "#fbfbf8", { faces: "flr", glow: 0.3, step: 9 }); }
-  plate(b, logo, side, mid, z, lw * k, lh * k);
-  if (w > 9 && ["lawson", "famima"].includes(brand)) for (const s of [-1, 1]) if (brand === "famima") void s; else plate(b, "can", s * (h - 0.6), mid + 0.04, z, 0.56, 0.78, 0.3);
-  if (brand === "sukiya" && w > 6) for (const [name, s] of [["gyudon", -1], ["curry", 1]]) { plate(b, name, s * (w > 9 ? 2.6 : 2), mid + 0.1, z, 1.7, 0.62); b.box(s * (w > 9 ? 2.6 : 2) - 1.05, s * (w > 9 ? 2.6 : 2) + 1.05, mid - 0.4, mid - 0.31, D + 0.1, D + 0.15, "#e01226", { glow: 0.3, step: 9 }); }
+  band(b, brand, -h, h, D - 0.1, D + 0.05);
+  const [logo, lw, lh, down = 0] = look.logo, k = Math.min(1, (w - 0.5) / lw), z = D + 0.078, mid = (OPEN + HEAD) / 2 + down, side = post || brand === "yoshinoya" ? h - 0.35 - (lw * k) / 2 : 0;
+  if (brand === "seven") { b.box(-0.86, 0.86, OPEN, HEAD, D + 0.05, D + 0.072, "#fbfbf8", { faces: "flr", glow: 0.3, step: 9 }); }
+  plate(b, logo, side, mid, z, lw * k, lh * k, brand === "starbucks" ? 0.12 : 0.3);
+  if (brand === "sukiya" && w > 6) for (const [name, s] of [["gyudon", -1], ["curry", 1]]) { plate(b, name, s * (w > 9 ? 2.6 : 2), mid + 0.1, z, 1.7, 0.62); b.box(s * (w > 9 ? 2.6 : 2) - 1.05, s * (w > 9 ? 2.6 : 2) + 1.05, mid - 0.4, mid - 0.31, D + 0.05, D + 0.1, "#e01226", { glow: 0.3, step: 9 }); }
   if (brand === "mcd") { plate(b, "arches", -h + 0.75, mid + 0.02, z, 1.04, 0.87); if (w > 9) for (const x of [-3.6, 3.6]) awn(b, x, 1.9, "yellow"); }
   if (brand === "gusto" || brand === "sukiya") for (const [p, q] of [[inner[0], inner[1]]]) awn(b, (p + q) / 2, q - p, "awning", brand === "sukiya" ? "#d8554e" : "#ffffff", 0.42);
   if (brand === "seijo") for (const s of w > 6 ? [-1, 1] : [1]) plate(b, "seijoTall", s * (h - pier / 2), 1.42, D + 0.006, Math.min(pier - 0.04, 0.5), 1.3, 0.2);
   // 貼り紙と、店先の物
   if (post) { plate(b, "postTall", -h + 0.36 + pier, 1.5, Z + 0.025, 0.44, 0.5, 0.15); plate(b, "atm", door + wide / 2 + 0.36, 2.36, Z + 0.03, 0.62, 0.23, 0.4); if (w > 6) { notice(b, -h + pier + 1.3, D + 0.34); } }
-  else if (food) { b.box(door + wide / 2 + 0.1, door + wide / 2 + 0.84, 0.5, 2.0, Z + 0.02, Z + 0.05, "#2a211c", { step: 9 }); plate(b, "menu", door + wide / 2 + 0.47, 1.5, Z + 0.056, 0.68, 0.5, 0.3); }
-  else { plate(b, "poster", door - wide / 2 - 0.72, 0.78, Z + 0.004, 1.15, 0.48, 0.05); if (w > 9) plate(b, "poster", inner[1] - 1.1, 0.78, Z + 0.004, 1.3, 0.54, 0.05); }
-  if (["seven", "lawson", "famima"].includes(brand) && w > 6) for (let i = 0; i < 3; i++) { const x = inner[1] - 0.35 - i * 0.62; b.box(x - 0.27, x + 0.27, 0.07, 0.98, D + 0.08, D + 0.5, ["#7d8b93", "#4d7f9a", "#5a9a6a"][i], { faces: "flru" }); b.box(x - 0.17, x + 0.17, 0.72, 0.84, D + 0.5, D + 0.505, "#1d2225", { faces: "f", step: 9 }); b.box(x - 0.22, x + 0.22, 0.5, 0.64, D + 0.5, D + 0.503, "#f0f1ee", { faces: "f", step: 9 }); } // ごみ箱
-  const [wx, wn, wt] = { seven: [h - 0.2, "seven", "#ffffff"], lawson: [h - 0.2, "can", "#0a57a8"], famima: [h - 0.2, "famima", "#ffffff"], seijo: [h - 0.2, "seijoTall", "#b3123f"], yoshinoya: [-h + 0.2, "yoshinoya", "#f08300"], sukiya: [h - 0.2, "sukiya", "#d9001b"], gusto: [h - 0.2, "gusto", "#ffffff"], mcd: [h - 0.2, "arches", "#c8161d"], post: [h - 0.2, "postTall", "#ffffff"] }[brand];
-  const [, , cw, ch] = CELLS[wn], tall = Math.min(1.5, (0.66 * ch) / cw);
-  wing(b, wn, wx, HEAD + 0.12 - (tall < 0.5 ? 0 : 0.1), 0.66, tall, wt);
-  b.box(wx - 0.04, wx + 0.04, HEAD - 0.02, HEAD + 0.2, D - 0.16, D + 0.02, "#8d9394", { step: 9 });
+  else if (food && brand !== "starbucks") { b.box(door + wide / 2 + 0.1, door + wide / 2 + 0.84, 0.5, 2.0, Z + 0.02, Z + 0.05, "#2a211c", { step: 9 }); plate(b, "menu", door + wide / 2 + 0.47, 1.5, Z + 0.056, 0.68, 0.5, 0.3); }
+  else if (!food) { plate(b, "poster", door - wide / 2 - 0.72, 0.78, Z + 0.004, 1.15, 0.48, 0.05); if (w > 9) plate(b, "poster", inner[1] - 1.1, 0.78, Z + 0.004, 1.3, 0.54, 0.05); }
   b.hull(-h, h, -0.6, HEAD, 0, D);
-  return [b, glass];
+  return [b.sink(), glass.sink(), hole(h), dim.sink(), door - DOOR];
 }
+/** 建物の壁を開ける所。壁のすぐ前に、色を塗らず奥行きだけを書く面。h は間口の半分。 */
+function hole(h) { const b = new Gear(); b.quad([-h + 0.06, 0, 0.02], [h - 0.06, 0, 0.02], [h - 0.06, OPEN + 0.3, 0.02], [-h + 0.06, OPEN + 0.3, 0.02], "#ffffff", { step: 99 }); return b; }
 /** しまの日よけ。 */
 function awn(b, x, w, name, tint = "#ffffff", out = 0.5) {
-  const n = Math.max(1, Math.round(w / 1.9)), y = OPEN + 0.02, z = DEEP + 0.1;
+  const n = Math.max(1, Math.round(w / 1.9)), y = OPEN + 0.02, z = DEEP + 0.05;
   for (let i = 0; i < n; i++) { const [p, q] = [i, i + 1].map((k) => x - w / 2 + (w * k) / n); b.quad([p, y - 0.34, z + out], [q, y - 0.34, z + out], [q, y, z], [p, y, z], tint, { cell: name, step: 0.7 }); b.quad([p, y - 0.46, z + out], [q, y - 0.46, z + out], [q, y - 0.34, z + out], [p, y - 0.34, z + out], tint, { cell: name, step: 9 }); b.quad([q, y - 0.345, z + out], [p, y - 0.345, z + out], [p, y - 0.005, z], [q, y - 0.005, z], "#8f8a84", { step: 9 }); }
 }
 /** 足の付いた掲示板。 */
@@ -297,9 +287,11 @@ function notice(b, x, z) {
 /** 銀行の ATM コーナー。ステンレスの枠の中に、機械が並ぶ。 */
 function cash(w) {
   const b = new Gear(), glass = new Gear(), h = w / 2, D = DEEP, steel = "#b4babc", n = w > 4 ? 3 : 2;
-  b.box(-h, h, -0.9, 0.05, 0, D + 0.04, "#c4c0b4", { faces: "fulr", cell: "stone" });
-  b.quad([-h, 0.05, 0.12], [h, 0.05, 0.12], [h, OPEN, 0.12], [-h, OPEN, 0.12], "#e2e5e3", { glow: 0.16 });
-  b.quad([-h, OPEN, 0], [h, OPEN, 0], [h, OPEN, D], [-h, OPEN, D], "#f2f2ee", { glow: 0.3 });
+  const e = h - 0.2;
+  b.box(-h, h, -0.9, 0.05, D - 0.1, D + 0.02, "#c4c0b4", { faces: "fulr", cell: "stone" });
+  b.quad([-e, 0.05, D - 0.1], [e, 0.05, D - 0.1], [e, 0.05, 0.12], [-e, 0.05, 0.12], "#c4c0b4", { cell: "stone" });
+  b.quad([-e, 0.05, 0.12], [e, 0.05, 0.12], [e, OPEN, 0.12], [-e, OPEN, 0.12], "#e2e5e3", { glow: 0.16 });
+  b.quad([-e, OPEN, 0.12], [e, OPEN, 0.12], [e, OPEN, D], [-e, OPEN, D], "#f2f2ee", { glow: 0.3 });
   b.box(-h + 0.4, h - 0.4, OPEN - 0.05, OPEN - 0.01, 0.62, 0.76, "#ffffff", { faces: "dfb", glow: 1, step: 9 });
   for (let i = 0; i < n; i++) { // 機械。斜めの画面と、現金・通帳・カードの口
     const x = ((i - (n - 1) / 2) * (w - 0.9)) / n;
@@ -311,30 +303,43 @@ function cash(w) {
     plate(b, "atm", x, 1.86, 0.15, 0.5, 0.19, 0.5);
     if (i) b.box(x - (w - 0.9) / n / 2 - 0.02, x - (w - 0.9) / n / 2 + 0.02, 0.05, 1.7, 0.02, 0.66, "#9fb0ae", { step: 0.6 }); // 仕切り
   }
-  for (const s of [-1, 1]) b.box(s > 0 ? h - 0.2 : -h, s > 0 ? h : -h + 0.2, -0.6, OPEN, 0, D, steel, { faces: "flrb" });
+  for (const s of [-1, 1]) { b.box(s > 0 ? e : -h, s > 0 ? h : -e, -0.6, OPEN, D - 0.1, D, steel, { faces: "flrb" }); b.box(s > 0 ? e : -e - 0.02, s > 0 ? e + 0.02 : -e, 0.05, OPEN, 0.12, D - 0.1, steel, { faces: "lr" }); }
   for (const y of [OPEN - 0.1, 2.1]) b.box(-h + 0.2, h - 0.2, y, y + 0.08, D - 0.12, D - 0.04, steel, { step: 1 });
   for (const x of [-0.68, 0, 0.68]) b.box(x - 0.025, x + 0.025, 0.05, 2.1, D - 0.1, D - 0.06, steel, { step: 1 });
   glass.quad([-h + 0.2, 0.06, D - 0.08], [h - 0.2, 0.06, D - 0.08], [h - 0.2, OPEN - 0.1, D - 0.08], [-h + 0.2, OPEN - 0.1, D - 0.08], "#ffffff", { step: 99 });
-  b.box(-h, h, OPEN, 3.36, 0, D + 0.06, steel, { faces: "fudlr" });
-  b.box(-h + 0.08, h - 0.08, 2.7, 3.26, D + 0.06, D + 0.085, "#ffffff", { faces: "flrud", glow: 0.2, step: 9 });
+  b.box(-h, h, OPEN, 3.36, D - 0.1, D + 0.05, steel, { faces: "fbudlr" });
+  b.box(-h + 0.08, h - 0.08, 2.7, 3.26, D + 0.05, D + 0.07, "#ffffff", { faces: "flrud", glow: 0.2, step: 9 });
   b.hull(-h, h, -0.6, 3.36, 0, D);
-  return [b, glass];
+  return [b.sink(), glass.sink(), hole(h)];
 }
 const PLAIN = { mizuho: "#2a3c8f", smbc: "#004831" };
 /** 銀行の名前の看板。 */
 function bankSign(name, w) {
   const b = new Gear(), h = w / 2 - 0.09, k = Math.min(1, (w - 0.3) / 3);
-  if (PLAIN[name]) b.box(-h, h, 2.71, 3.25, DEEP + 0.085, DEEP + 0.09, PLAIN[name], { faces: "f", glow: 0.3, step: 9 });
-  plate(b, name, 0, 2.98, DEEP + 0.095, 3 * k, 0.5 * k, 0.3);
-  return [b];
+  if (PLAIN[name]) b.box(-h, h, 2.71, 3.25, DEEP + 0.07, DEEP + 0.075, PLAIN[name], { faces: "f", glow: 0.3, step: 9 });
+  plate(b, name, 0, 2.98, DEEP + 0.08, 3 * k, 0.5 * k, 0.3);
+  return [b.sink()];
 }
 
+/** ローソンの、くびれた形の看板。輪郭の割合は scripts/build_lawson.py と同じ。y は下の端の高さ、w は横幅。 */
+function milkSign(b, y, w) {
+  const k = w / 784, d = 0.17, half = [], R = 1530, [u0, v0, u1, v1] = cellUV("milk");
+  for (let i = 0; i <= 12; i++) { const x = 390 - 65 * i; half.push([x, 294 - (R - Math.sqrt(R * R - x * x))]); }
+  const line = [...half, [-297, 0], ...half.map(([x, v]) => [-x, -v]), [297, 0]];
+  for (const s of [1, -1]) for (let i = 0; i < 12; i++) for (const [t, e] of [[1, 0], [-1, 0]]) { // 上下に分け、縦の帯にして張る
+    const edge = (n) => [half[n][0], half[n][1] * t], waist = (n) => [390 * (297 / 390) - (594 * n) / 12, e], put = [waist(i), edge(i), edge(i + 1), waist(i + 1)], first = b.position.length / 3;
+    tone.set("#ffffff");
+    for (const [x, v] of put) { b.position.push(x * k, y + (v + 297) * k, s * d); b.normal.push(0, 0, s); b.uv.push(u0 + (u1 - u0) * (0.5 + (x * s) / 784), v0 + (v1 - v0) * (0.5 + v / 594)); b.color.push(tone.r, tone.g, tone.b); b.glow.push(0.35); }
+    b.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  }
+  for (let i = 0; i < line.length; i++) { const [p, q] = [line[i], line[(i + 1) % line.length]].map(([x, v]) => [x * k, y + (v + 297) * k]); b.quad([p[0], p[1], d], [q[0], q[1], d], [q[0], q[1], -d], [p[0], p[1], -d], "#0b5fc0", { step: 9 }); }
+}
 /** 道路ぎわに立てる看板。 */
 function pole(brand) {
   const b = new Gear(), box = (y, w, h, tint, name, glow = 0.35, d = 0.17) => { b.box(-w / 2, w / 2, y, y + h, -d, d, tint, { glow: 0.12, step: 0.8 }); for (const s of [1, -1]) { const e = 0.05, [p, q] = [-(w / 2 - e) * s, (w / 2 - e) * s], z = s * (d + 0.004); b.quad([p, y + e, z], [q, y + e, z], [q, y + h - e, z], [p, y + h - e, z], "#ffffff", { cell: name, glow, step: 9 }); } };
   const post = (tall, tint, r = 0.09) => { b.rod([0, -0.4, 0], [0, tall, 0], r, tint, { parts: 8 }); b.box(-0.32, 0.32, -0.3, 0.1, -0.32, 0.32, "#a9a8a1", { step: 0.3 }); b.hull(-0.12, 0.12, 0, 3, -0.12, 0.12); };
   if (brand === "seven") { post(5.9, "#d9dcdb"); box(4.3, 1.9, 1.27, "#f4f5f2", "seven"); for (const s of [1, -1]) for (const [y, t] of [[5.62, "#f0801f"], [5.72, "#0a8f4b"], [5.82, "#c8102e"]]) b.box(-0.95, 0.95, y, y + 0.08, s > 0 ? 0 : -0.17, s > 0 ? 0.17 : 0, t, { glow: 0.3, step: 9 }); }
-  else if (brand === "lawson") { post(5.9, "#0a57a8"); box(4.2, 1.3, 1.7, "#0a57a8", "can"); box(3.62, 1.9, 0.5, "#0a57a8", "lawson"); }
+  else if (brand === "lawson") { post(5.9, "#0a57a8"); milkSign(b, 4.05, 2.1); box(3.42, 1.9, 0.5, "#0a57a8", "lawson"); }
   else if (brand === "famima") { post(5.9, "#dfe2e1"); box(4.5, 2.3, 0.56, "#ffffff", "famima"); b.box(-1.15, 1.15, 5.06, 5.5, -0.17, 0.17, "#00a13f", { glow: 0.3, step: 0.8 }); b.box(-1.15, 1.15, 4.18, 4.5, -0.17, 0.17, "#0b8fd6", { glow: 0.3, step: 0.8 }); }
   else if (brand === "yoshinoya") { post(6.4, "#3a3a3a"); box(4.6, 2.5, 1.46, "#f08300", "yoshinoya"); box(4.02, 1.6, 0.52, "#2a211c", "hours"); }
   else if (brand === "sukiya") { post(6.9, "#6e2a20", 0.13); box(5.0, 2.2, 1.82, "#d9001b", "sukiya"); box(4.4, 2.0, 0.54, "#f5b400", "drive"); box(3.8, 2.0, 0.54, "#2a211c", "hours"); }
@@ -350,7 +355,7 @@ function pole(brand) {
   return [b];
 }
 /** 平屋の店の、ほかの壁に回す帯。長さ 1 m で、x に伸ばす。 */
-function belt(brand) { const b = new Gear(); band(b, brand, -0.5, 0.5, 0, 0.16, ""); return [b]; }
+function belt(brand) { const b = new Gear(); band(b, brand, -0.5, 0.5, -0.05, 0.1, ""); return [b]; }
 
 /** 郵便ポスト。kind 0 = 差し入れ口が2つの大きなもの、1 = 1つのもの、2 = 柱の上の小さなもの。 */
 function mail(kind) {
@@ -530,20 +535,20 @@ const WIDE = [5, 8, 11];
 /** 形の一覧。[名前, 作る関数, 見える距離 (m), 数, 影を落とすか]。並びは、焼いた値 (data/shops-shade.bin) の順でもある。 */
 const LIST = [
   ...Object.keys(BRANDS).flatMap((n) => WIDE.map((w) => [`${n}:${w}`, () => front(n, w), 420, 12, false])),
-  ...[3, 5].flatMap((w) => [[`atm:${w}`, () => cash(w), 300, 24, false], ...Object.keys(LOGOS).slice(9).map((n) => [`atm:${n}:${w}`, () => bankSign(n, w), 300, 10, false])]),
+  ...[3, 5].flatMap((w) => [[`atm:${w}`, () => cash(w), 300, 24, false], ...BANKS.map((n) => [`atm:${n}:${w}`, () => bankSign(n, w), 300, 10, false])]),
   ...["seven", "lawson", "famima", "seijo", "yoshinoya", "sukiya", "gusto", "mcd"].map((n) => [`pole:${n}`, () => pole(n), 620, 12, true]),
   ...Object.keys(BRANDS).map((n) => [`belt:${n}`, () => belt(n), 420, 60, false]),
   ["box:0", () => mail(0), 160, 16, true], ["box:1", () => mail(1), 160, 16, true], ["box:2", () => mail(2), 160, 10, true],
   ["torii", () => torii(true), 520, 12, true], ["stone", () => torii(false), 420, 14, true], ["hall:0", () => hall(false), 700, 6, true], ["hall:1", () => hall(true), 700, 6, true], ["shrine", small, 420, 6, true], ["hokora", hokora, 220, 6, true],
   ["lionL", () => lion(1), 150, 8, true], ["lionR", () => lion(-1), 150, 8, true], ["lantern", lantern, 170, 14, true], ["path", path, 300, 10, false],
 ];
-/** 陰影を焼く形。壁に付く物は wall が 1。scripts/export_scooter.py が書き出す。 */
-export const shopGear = () => LIST.map(([name, make]) => { const [solid] = make(); return { geometry: solid.build(), wall: /^(pole|box|torii|stone|hall|shrine|hokora|lion|lantern|path)/.test(name) ? 0 : 1 }; });
+/** 陰影を焼く形。壁に付く物の wall は、壁に開ける穴の幅の半分（穴の無い物は 0.001）。scripts/export_scooter.py が書き出す。 */
+export const shopGear = () => LIST.map(([name, make]) => { const [solid, , open] = make(); return { geometry: solid.build(), wall: /^(pole|box|torii|stone|hall|shrine|hokora|lion|lantern|path)/.test(name) ? 0 : open ? +name.split(":")[1] / 2 - 0.06 : 0.001 }; });
 
 /** 名前の札の形。[横, 縦, x, y, z, 縦書きか, 地の色, 字の色, 書体]。 */
 const TAGS = {
-  post: (w) => [2.4, 0.34, -w / 2 + 1.5, 3.1, DEEP + 0.13, false, null, "#ffffff", GOTHIC],
-  atm: (w) => [w - 0.4, 0.46, 0, 2.98, DEEP + 0.09, false, null, "#14305c", GOTHIC],
+  post: (w) => [2.4, 0.34, -w / 2 + 1.5, 3.1, DEEP + 0.08 - SINK, false, null, "#ffffff", GOTHIC],
+  atm: (w) => [w - 0.4, 0.46, 0, 2.98, DEEP + 0.075 - SINK, false, null, "#14305c", GOTHIC],
   torii: () => [0.4, 0.56, 0, 3.81, 0.184, true, null, "#e6c15a", MINCHO],
   stone: () => [0.36, 1.7, -3.3, 1.5, 0.186, true, null, "#3a3732", MINCHO],
   stele: () => [0.36, 1.7, -3.3, 1.5, 0.186, true, null, "#3a3732", MINCHO],
@@ -558,6 +563,7 @@ function tagMap(words, [w, h, , , , down, , ink, font]) {
 }
 
 // ---------- 街に置く ----------
+const ROOM = 150; // 中の部屋まで立体で描く距離 (m)。もっと遠い店には、奥の絵だけを見せる
 const CELL = 256, key = (x, z) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
 /** 社殿に置き換える建物か。gone は、建物の輪郭の最初の点の並び。 */
 class Gone {
@@ -577,7 +583,7 @@ class Fronts {
   }
 }
 export const shopData = async () => {
-  try { const response = await fetch(new URL("data/shops.json?v=1", import.meta.url)); if (!response.ok) throw new Error(`shops.json: ${response.status}`); const data = await response.json(); return { ...data, gone: new Gone(data.gone), fronts: new Fronts(data.items) }; }
+  try { const response = await fetch(new URL("data/shops.json?v=3", import.meta.url)); if (!response.ok) throw new Error(`shops.json: ${response.status}`); const data = await response.json(); return { ...data, gone: new Gone(data.gone), fronts: new Fronts(data.items) }; }
   catch (error) { console.error(error); return { names: [""], items: [], belts: [], gone: new Gone([]), fronts: new Fronts([]) }; } // 読めなくても、店が無いだけで走れる
 };
 
@@ -593,17 +599,25 @@ export class Shops {
     };
     this.material.customProgramCacheKey = () => "shops";
     this.glass = new THREE.MeshStandardMaterial({ color: "#9fb4ba", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.2, depthWrite: false });
+    // 壁に埋め込む店は、空のあと、街より先に、中・ガラス・壁の穴の順に描く。穴が壁より手前の奥行きを書くので、あとから描く建物の壁が、そこだけ描かれない
+    const near = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }; // 遠くでも、壁とちらつかないように
+    this.set = Object.assign(this.material.clone(), near, { onBeforeCompile: this.material.onBeforeCompile, customProgramCacheKey: this.material.customProgramCacheKey });
+    Object.assign(this.glass, near, { transparent: false, blending: THREE.CustomBlending });
+    this.open = new THREE.MeshBasicMaterial({ colorWrite: false, stencilWrite: true, stencilZPass: THREE.ZeroStencilOp, ...near });
+    this.mark = markMaterial();
+    this.rooms = new Rooms(world);
     this.tagLook = Array.from({ length: 14 }, () => new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, depthWrite: false }));
-    this.materials = [this.material, this.glass, ...this.tagLook];
+    this.materials = [this.material, this.set, this.glass, ...this.tagLook];
     this.tags = this.tagLook.map((material) => { const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material); mesh.visible = false; mesh.matrixAutoUpdate = false; mesh.receiveShadow = true; mesh.userData.tag = true; world.add(mesh); return mesh; });
     const shapes = [];
     for (const [name, make, reach, most, casts] of LIST) {
-      const [solid, glass] = make(), add = (geometry, material, shadow) => { const mesh = new THREE.InstancedMesh(geometry, material, most); Object.assign(mesh, { count: 0, frustumCulled: false, castShadow: shadow, receiveShadow: true }); world.add(mesh); return mesh; };
+      const [solid, glass, open, dim, shift] = make(), flat = /^(atm|belt)/.test(name) || !!open, add = (geometry, material, shadow, order = 0) => { const mesh = new THREE.InstancedMesh(geometry, material, most); Object.assign(mesh, { count: 0, frustumCulled: false, castShadow: shadow, receiveShadow: true, renderOrder: order }); world.add(mesh); return mesh; };
       const geometry = solid.build();
       shapes.push(geometry);
-      this.kinds.set(name, { reach, most, meshes: [add(geometry, this.material, casts), ...(glass ? [add(glass.build(), this.glass, false)] : [])], hulls: solid.hulls });
+      this.kinds.set(name, { reach, most, meshes: [add(geometry, flat ? this.set : this.material, casts, flat ? -0.99 : 0), ...(open ? [add(glass.build(), this.glass, false, -0.98), add(open.build(), this.open, false, -0.97)] : [])], hulls: solid.hulls });
+      if (dim) { const kind = this.kinds.get(name); kind.mark = add(kind.meshes[2].geometry, this.mark, false, -0.998); kind.dim = add(dim.build(), this.set, false, -0.99); kind.move = new THREE.Matrix4().makeTranslation(shift, 0, 0); }
     }
-    for (const { meshes } of this.kinds.values()) if (meshes[1]) meshes[1].renderOrder = 2;
+    for (const { dim } of this.kinds.values()) if (dim) dim.geometry.setAttribute("shade", new THREE.BufferAttribute(new Uint8Array(dim.geometry.attributes.position.count).fill(200), 1, true));
     shadeShapes(shapes, "data/shops-shade.bin");
     this.settle(terrain, data);
   }
@@ -665,11 +679,17 @@ export class Shops {
       if (item.stele && d < 90) tags.push([d + 1, item, ["stele", item.stele, 0]]);
       if (walk && Math.hypot(item.x - walk.x, item.z - walk.z) < 90 && this.kinds.get(item.kind).hulls.length) hulls.push(item);
     }
+    const inside = new Map(); // 店の種類ごとの、部屋を描く所
     for (const [name, list] of found) {
-      const { meshes, most } = this.kinds.get(name);
+      const { meshes, most, mark, dim, move } = this.kinds.get(name);
       if (list.length > most) list.sort((a, b) => a[0] - b[0]);
       for (const mesh of meshes) { mesh.count = Math.min(most, list.length); mesh.visible = mesh.count > 0; for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, list[i][1].matrix); mesh.instanceMatrix.needsUpdate = true; }
+      if (!dim) continue;
+      const brand = name.split(":")[0], seen = list.slice(0, most), close = seen.some(([d]) => d < ROOM) && this.rooms.ready(brand) ? seen.filter(([d]) => d < ROOM) : [], rest = seen.filter((v) => !close.includes(v));
+      for (const [mesh, own] of [[mark, close], [dim, rest]]) { mesh.count = own.length; mesh.visible = own.length > 0; own.forEach(([, item], i) => mesh.setMatrixAt(i, item.matrix)); mesh.instanceMatrix.needsUpdate = true; }
+      (inside.get(brand) ?? inside.set(brand, []).get(brand)).push(...close.map(([d, item]) => [d, item.matrix.clone().multiply(move)]));
     }
+    for (const [brand, list] of inside) this.rooms.show(brand, list.sort((a, b) => a[0] - b[0]).map(([, m]) => m));
     this.#label(tags.sort((a, b) => a[0] - b[0]).slice(0, this.tags.length));
     this.#collide(hulls);
   }

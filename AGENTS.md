@@ -153,8 +153,17 @@ blender -b --factory-startup -P scripts/bake_vehicles.py -- 書き出しのフ�
 uv run --no-project --with numpy --with scipy --with shapely python -I -X utf8 scripts/build_shops.py pois.json app/data
 ```
 
-- 店は、いまある建物の壁に付ける構え（間口 11・8・5 m）。付ける建物では、`app/scenery.js` の1階の店を作らない。社殿に替える建物は `gone` に入れてあり、街から除く。`gone` が変わったら、その区画の `app/light/`・`app/near/` を焼き直す。
-- ロゴは `app/logos/` の実際のものを、1枚の絵にまとめて使う。アゼリアの看板も同じ絵を使う。
+- 店は、いまある建物の壁の面に埋め込む（間口 11・8・5 m）。壁から出っ張らせず、突き出し看板もゴミ箱も置かない。道路ぎわのポール看板は、平屋の独立した店だけに立てる。付ける建物では、`app/scenery.js` の1階の店を作らない。社殿に替える建物は `gone` に入れてあり、街から除く。`gone` が変わったら、その区画の `app/light/`・`app/near/` を焼き直す。
+- 壁の穴は、`app/shops.js` が、中・ガラス・穴の順に建物より先に描いて見せる（ステンシルと `renderOrder`）。
+- ガラスの奥の部屋は `app/rooms.js` が立体で作り、150 m 以内の店だけに描く。明るさは頂点ごとに `app/data/rooms/*.bin` に焼いてある。部屋の形か、絵の升の並びを変えたら焼き直し、`app/rooms.js` の `VERSION` を上げる。
+
+```powershell
+python -X utf8 scripts/export_rooms.py 部屋のフォルダー  # http://localhost:8773/ を開き、題名が「書き出しました」になったら Ctrl+C で止める
+blender -b --factory-startup -P scripts/bake_rooms.py -- 部屋のフォルダー app/data/rooms  # 末尾に部屋の名前（store・cafe など）を付けると、その部屋だけを焼く
+```
+
+- 駅の高架下に作った店（登戸駅の吉野家とスターバックス）の場所は、`scripts/build_shops.py` の `FIXED` に書く。
+- ロゴは `app/logos/` の実際のものを、1枚の絵にまとめて使う。アゼリアの看板も同じ絵を使う。ローソンのポール看板 `lawson-can.svg` だけは、写真で測った割合から `scripts/build_lawson.py` が作る。
 - すき間の陰影は、頂点ごとに `app/data/shops-shade.bin` に焼いてある。形を変えたら、上の `bake_vehicles.py` に `shops` を付けて焼き直し、`app/shade.js` の `VERSION` を上げる。
 
 ## 踏切の坂
@@ -207,7 +216,7 @@ python -I -X utf8 scripts/build_signal_names.py names.json app/data
 - 駅名標は、原則として上から吊るす（`app/stations.js` の `plates`）。38 m おきを目安に近くの天井の下へ寄せ、天井がどこにも無い所だけホームに立てる。ほかのファイルで作る床の下に吊るすときは、駅のデータの `floors` に下面の高さを書く。
 - 小田原線の駅名標と番線の数字は `app/numerals.js` と `app/stations.js`。時計・券売機・自販機・ホームドア・スクーターには、会社の標章を入れない。
 - 券売機は `app/sellers.js`、自動販売機は `app/drinks.js`。
-- 改札機は `app/wickets.js`。扉の開け閉めと、歩く人が IC カードを当てる動きは `app/passage.js`、「ピピッ」は `app/sound.js` の `tap`。扉はふだん閉じていて、入れる向きから当てると開く。逆向きでは開かない。各駅は、並べる場所を渡すだけにする。手本は宿河原駅。機械の色は `steel` で決まり、私鉄（京浜電鉄・小田急）はステンレス色、JR は黒と緑。宿河原駅のように改札からホームまで歩ける駅は、駅のデータに `walk: true` を付けると、外へ移す仕組み（`app/main.js` の `onFoot`）が働かない。建物の入口の奥は `app/entrances.js` の `gateRoom` が床・壁・改札機ごと作り、建物の側は `hollow` で開口をあける。奥のエレベーターの前まで歩くと、ホームへ上がる（`app/main.js` の `takeLift`）。
+- 改札機は `app/wickets.js`。扉の開け閉めと、歩く人が IC カードを当てる動きは `app/passage.js`、「ピピッ」は `app/sound.js` の `tap`。扉はふだん閉じていて、入れる向きから当てると開く。逆向きでは開かない。各駅は、並べる場所を渡すだけにする。機械の色は `steel` で決まり、私鉄（京浜電鉄・小田急）はステンレス色、JR は黒と緑。どの駅も、改札を通って道まで歩いて出られる。外へ移す仕組みは無い（「改札から道まで」の節）。
 - 改札機の形は、[JR東日本の改札機の写真](https://commons.wikimedia.org/wiki/File:JR-East-ticket-gate-machine_01.jpg)（01〜10）から測ってある。IC カードの音は `app/sounds/ic-touch.mp3`。実際の音の録音から測った高さと長さを `scripts/build_touch.py` が MIDI に書き、MP3 にする。
 - エスカレーターは、どの駅でも `app/escalators.js` の `escalator` を使う。寸法は三菱電機のカタログ、形と色は写真による。踏段は動き、乗ると運ばれる。両端の床の下に受けの板があるので、周りの床はその上に重ねる。材質を写すときは `defines` を `clone()` が引き継がないので、`MOVING` を必ず写す（抜けると、運ばれるのに踏段が止まって見える）。
 - 階段の手すりや坂の側面は、`app/plaza.js` の `slope`（両端の高さを渡す斜めの板）で作る。箱を高さを変えて並べると、階段状に見える。階段の裏は `app/plaza.js` の `underside` で平らにふさぎ、踊り場のある階段は `app/kawasaki.js` の `stepLine` で線を作って渡す。
@@ -248,11 +257,34 @@ blender -b --factory-startup -P scripts/bake_room.py -- 形のフォルダー ap
 
 - 形を変えたら、`5,4 5,5` の区画の陰影も焼き直す。
 
+## 改札から道まで
+
+どの駅も、ホームから改札を通って道まで、途中で別の所へ移されずに歩いて出られるようにする。駅の形を変えたら、すべてのホームから道まで歩けるかを確かめる。
+
+- 橋上駅舎は `app/ways.js` の `overHall`、高架下の改札は `lowHall` が作る。並びと寸法は推定。大きい駅（川崎・京急川崎・登戸・向ヶ丘遊園）は、駅ごとのファイルが作る。
+- 橋上駅舎は、駅のデータの `halls` に書く。`exits` は、地上へ下りる階段を付ける側（左が 1、右が −1）、`gates` は改札を置く端。
+- 高架下の改札は、駅のデータの `below` に書く。`span` は中を作る範囲、`pass` は通路の範囲、`door` は左の駅舎の裏へつなぐ口。
+- 天井の灯りが照らす範囲は、作るときに `b.rooms` へ足す。`app/stations.js` が集め、`app/bake.js` の `hall_` が明るくする。
+- 駅舎と、屋根付きの通路（駅のデータの `decks`）の下には木を植えない（`app/rides.js` の `housed`）。
+
+## 向ヶ丘遊園駅
+
+跨線橋と、北口・南口の駅舎は `app/yuen.js`。並びは[駅の構内図](https://www.odakyu.jp/station/data/o5oaa10000000ksh-img/mukogaoka_yuen_all.jpg)、見た目は動画と写真、置く場所は航空写真から決め、寸法は推定。
+
+- 駅のデータ（`app/rides.js`）の `razed` は、駅舎に替えるために除く街の建物の範囲、`paving` はホームの舗装の色、`posts` はホームの柱と保護材の色。
+- 街の陰影は `-19,-14` と `-18,-15` の周りの区画。
+
+## 反対側の列車
+
+反対側のホームの端に立つと、その向きの列車に乗れる（`app/main.js` の `across`・`hail`）。停車中なら自分の電車と入れ替わり、いなければ「〇〇方面の電車を呼ぶ」で呼ぶ。着いたら歩いて乗り、自動運転で走る。その駅が終点になる向きでは呼べない。
+
 ## 登戸駅の中
 
 南武線の改札階とホームへの階段・エスカレーター（`noboritoGates`）、広場のデッキ（`noboritoDeck`）、小田急の中央口とホームへの階段・エスカレーター（`noboritoOdakyu`）は `app/noborito-inside.js`。駅舎の外側、生田緑地口と多摩川口の階段は `app/noborito.js`。多摩川口からデッキを通って小田急の改札まで歩いて乗り換えられる。
 
-- 小田急の並びは[公式の構内図](https://www.odakyu.jp/station/noborito/homeview/)から。中央口の改札は2か所で、改札の外の広間を L 字に囲む。券売機は小田原の側の壁。階段は小田原の側へ、エスカレーターは新宿の側へ上がる。北口改札と、広間から1階の店へ下りる階段は作っていない。
+- 小田急の並びは[公式の構内図](https://www.odakyu.jp/station/noborito/homeview/)から。中央口の改札は2か所で、改札の外の広間を L 字に囲む。券売機は小田原の側の壁。階段は小田原の側へ、エスカレーターは新宿の側へ上がる。北口改札は作っていない。
+- 地上へは2か所で下りられる。改札の外の広間から高架下の通路へ下りる階段とエスカレーター（`DOWN`）と、連絡通路の道路側の階段（`roadStairs`）。高架下の通路（`street`）に面して、吉野家とスターバックスが入る棟（`STALLS`）がある。棟を動かしたら、`scripts/build_shops.py` の `FIXED` も直す。
+- 駅名の表記は「小田原線　登戸駅」とし、会社の標章は入れない。
 - ホームへの階段の位置は、`app/stations-data.js`（南武線）と `app/rides.js`（小田原線）の `stairs` にも書く。大屋根の柱（`app/noborito.js`）と高架の柱（`app/main.js`）は、階段の所を避ける。
 - 灯りの下の材質は、南武線の側が `Nb`、小田急の側が `Od`。明るさは `room3.webp` と `room4.webp` に焼き、範囲は `app/bake.js` の `inRoom3_`・`inRoom4_`。形を変えたら焼き直し、`app/roomlight.js` の `VERSION` を上げる。街の陰影は `-18,-15` の区画。
 

@@ -1,12 +1,11 @@
 // 矢向・鹿島田・尻手の駅舎と駅前。形と色は駅前と空からの写真に合わせ、寸法は写真の人や柱から見積もったもの。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。会社の標章は入れない。
 import * as THREE from "three";
-import { STEEL, bar, flight, glazing, lerp, logo, prism, rectangle, upright, write } from "./plaza.js?v=75";
-import { gateRoom } from "./entrances.js?v=75";
-import { drinks } from "./drinks.js?v=75";
-import { sellers } from "./sellers.js?v=75";
-import { mat } from "./shukugawara.js?v=75";
-import { wickets } from "./wickets.js?v=75";
+import { STEEL, bar, flight, glazing, lerp, logo, prism, rectangle, upright, write } from "./plaza.js?v=76";
+import { drinks } from "./drinks.js?v=76";
+import { sellers } from "./sellers.js?v=76";
+import { mat } from "./shukugawara.js?v=76";
+import { wickets } from "./wickets.js?v=76";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08;
 const DARK = "#3c4a52";
@@ -23,15 +22,15 @@ const board = (w, h, back, lines, extra) => logo(null, w, h, (g) => {
 });
 const bank = () => board(512, 128, "#20386f", [["ATM", 150, 68, 92, "#ffffff", 220]]);
 
-/** 片流れの屋根の棟。高さは z0 で h0、z1 で h1。front は板張りの壁を見せる側 (x の向き)。 */
-function shed(b, x0, x1, z0, z1, h0, h1, wall, trim, low = GROUND) {
+/** 片流れの屋根の棟。高さは z0 で h0、z1 で h1。low は壁の下の端で、back は x1 の側、ends は [z0, z1] の側の壁だけを、別の高さから始める。 */
+function shed(b, x0, x1, z0, z1, h0, h1, wall, trim, low = GROUND, { back = low, ends = [low, low] } = {}) {
   const roof = [[x0, h0, z0], [x1, h0, z0], [x1, h1, z1], [x0, h1, z1]], n = Math.hypot(z1 - z0, h1 - h0), uv = (z, y) => [z / 3, y / 2.8];
   for (const [x, s] of [[x0, -1], [x1, 1]]) {
-    const f = [[x, low, z0], [x, low, z1], [x, h1, z1], [x, h0, z0]], o = s < 0 ? f : [f[1], f[0], f[3], f[2]];
+    const y = s > 0 ? back : low, f = [[x, y, z0], [x, y, z1], [x, h1, z1], [x, h0, z0]], o = s < 0 ? f : [f[1], f[0], f[3], f[2]];
     b.face("board", [o[0], o[1], o[2], o[0], o[2], o[3]], [s, 0, 0], [0, 1, 2, 0, 2, 3].map((i) => uv(o[i][2], o[i][1])), wall);
   }
-  upright(b, [x0, z0], [x1, z0], low, h0, [0, -1], wall, "board", [(x1 - x0) / 3, (h0 - low) / 2.8]);
-  upright(b, [x0, z1], [x1, z1], low, h1, [0, 1], wall, "board", [(x1 - x0) / 3, (h1 - low) / 2.8]);
+  upright(b, [x0, z0], [x1, z0], ends[0], h0, [0, -1], wall, "board", [(x1 - x0) / 3, (h0 - ends[0]) / 2.8]);
+  upright(b, [x0, z1], [x1, z1], ends[1], h1, [0, 1], wall, "board", [(x1 - x0) / 3, (h1 - ends[1]) / 2.8]);
   b.face("plain", [roof[0], roof[2], roof[1], roof[0], roof[3], roof[2]], [0, (z1 - z0) / n, -(h1 - h0) / n], null, "#b9c0be");
   // 屋根の縁の、緑の笠木
   const steps = 6;
@@ -45,21 +44,27 @@ function shed(b, x0, x1, z0, z1, h0, h1, wall, trim, low = GROUND) {
 // ---------- 矢向 ----------
 /** 駅前広場に向いた白い駅舎。左に窓の無い棟、中央に互い違いの片流れ屋根と庇、右に長い板張りの壁と店が並ぶ。 */
 export function* yako(b, sign) {
-  const box = boxes(b), WHITE = "#f4f4f0", POST = "#efe9da", TRIM = "#5f9a83", BACK = -10.2, F = -18.6, CEIL = GROUND + 3;
+  const box = boxes(b), WHITE = "#f4f4f0", POST = "#efe9da", TRIM = "#5f9a83", BACK = -10.2, F = -18.6, CEIL = GROUND + 3, HEAD = 4, STAIR = -13.6;
   box(-22.4, BACK, GROUND, FLOOR, 55.5, 86, "#8d9092");
   // 左の棟
   shed(b, -20, BACK, 55.8, 63, 4.6, 4.9, WHITE, "#cfd3cf");
   for (const [z, w] of [[62.3, 0.16], [61.9, 0.12]]) box(-20.2, -20.04, GROUND, 5.6, z - w / 2, z + w / 2, "#dfe0da"); // 雨どい
   // 中央の、互い違いに傾いた2つの棟。右の棟の側面が見えるように高さを変える
-  shed(b, F + 1.2, BACK, 63, 69.4, 7.4, 6, WHITE, TRIM, CEIL);
-  shed(b, F + 0.5, BACK, 69.4, 75.2, 6, 7, "#f1f0ea", TRIM, CEIL);
+  shed(b, F + 1.2, BACK, 63, 69.4, 7.4, 6, WHITE, TRIM, CEIL, { back: HEAD, ends: [CEIL, HEAD] });
+  shed(b, F + 0.5, BACK, 69.4, 75.2, 6, 7, "#f1f0ea", TRIM, CEIL, { back: HEAD, ends: [HEAD, CEIL] });
+  for (const [z0, z1] of [[63, 66.4], [72.2, 75.2]]) box(BACK - 0.06, BACK, CEIL, HEAD, z0, z1, WHITE); // ホームへ上がる階段の上は、天井を高くする
+  for (const z of [66.4, 72.2]) box(STAIR, BACK, CEIL - 0.04, HEAD, z - 0.05, z + 0.05, WHITE);
+  box(STAIR - 0.05, STAIR + 0.05, CEIL - 0.04, HEAD, 66.4, 72.2, WHITE);
+  box(STAIR, BACK, HEAD, HEAD + 0.05, 66.4, 72.2, "#e4e3dc");
+  box(BACK - 0.2, -9.7, GROUND, TOP, 66.4, 72.2, "#c9c7c0");
   for (const [x, z, y] of [[F + 1.2, 66.4, 4.3], [F + 0.5, 72.4, 4.2]]) { // 緑のがらり
     box(x - 0.08, x, y, y + 0.55, z - 0.85, z + 0.85, "#4f8f78");
     for (let k = 0; k < 4; k++) box(x - 0.11, x, y + 0.07 + k * 0.13, y + 0.11 + k * 0.13, z - 0.8, z + 0.8, "#9cc4b3");
   }
   // 右へ長く続く板張りの壁
-  shed(b, -20, BACK, 68, 86, 4.3, 4.55, "#efeee8", TRIM, CEIL);
-  box(-20, BACK, CEIL - 0.04, CEIL, 63, 86, "#e4e3dc");
+  shed(b, -20, F + 0.6, 68, 75.2, 4.3, 4.4, "#efeee8", TRIM, CEIL);
+  shed(b, -20, BACK, 75.2, 86, 4.4, 4.55, "#efeee8", TRIM, CEIL);
+  for (const [x0, x1, z0, z1] of [[-20, STAIR, 63, 86], [STAIR, BACK, 63, 66.4], [STAIR, BACK, 72.2, 86]]) box(x0, x1, CEIL - 0.04, CEIL, z0, z1, "#e4e3dc");
   // 庇と看板
   box(-23, -19.9, CEIL, CEIL + 0.12, 61.6, 69.2, "#dedfd9");
   box(-23.25, -19.9, CEIL + 0.95, CEIL + 1.1, 61.4, 69.4, "#4b5457");
@@ -120,7 +125,7 @@ function membrane(b, p, q, w, y, bay = 4.6) {
 
 /** 線路をまたぐ箱形の駅舎。階段の上に段々の屋根が下り、川崎寄りに白い膜屋根の通路と、東西の出入口が付く。 */
 export function* kashimada(b, sign, plate, onRoad) {
-  const box = boxes(b), WALL = "#dfe1e0", TRIM = "#eff0ee", ROOF = "#8f908e", LOW = 7.1, HIGH = 12.3, Z0 = 43, Z1 = 71, DECK = 7.1;
+  const box = boxes(b), WALL = "#dfe1e0", TRIM = "#eff0ee", ROOF = "#8f908e", LOW = 7.1, HIGH = 12.3, Z0 = 43, Z1 = 71, DECK = 6.75;
   // 駅舎の壁。横長の窓が、格子に区切られて並ぶ
   for (const s of [-1, 1]) {
     const x = s * 12, n = [s, 0], wall = (z0, z1, y0, y1, kind = "panel", tint = WALL) => upright(b, [x, z0], [x, z1], y0, y1, n, tint, kind, [Math.max(1, Math.round((z1 - z0) / 3)), Math.max(1, Math.round((y1 - y0) / 2.4))]);
@@ -129,14 +134,14 @@ export function* kashimada(b, sign, plate, onRoad) {
     wall(Z0, 45.5, 8.2, 10.9);
     wall(61.5, 65.5, 8.2, 10.9);
     for (const [z0, z1] of [[45.5, 61.5], [65.5, Z1]]) {
-      box(x - s * 0.12, x - s * 0.06, 8.2, 10.9, z0, z1, "#3d4a51");
+      box(x - s * 0.1, x - s * 0.08, 8.2, 10.9, z0, z1, "#ffffff", "pane");
       for (let z = z0; z <= z1 + 0.01; z += 1.6) box(x - s * 0.1, x + s * 0.04, 8.2, 10.9, z - 0.05, z + 0.05, TRIM);
       for (const y of [8.2, 9.1, 10, 10.82]) box(x - s * 0.1, x + s * 0.04, y, y + 0.08, z0, z1, TRIM);
     }
   }
   for (const [x0, x1, y0, y1] of [[-12, -3.9, 6.3, HIGH], [3.9, 12, 6.3, HIGH], [-3.9, 3.9, 6.3, DECK], [-3.9, 3.9, DECK + 3, HIGH]]) upright(b, [x0, Z1], [x1, Z1], y0, y1, [0, 1], WALL, "panel", [Math.round((x1 - x0) / 3), Math.max(1, Math.round((y1 - y0) / 3))]); // 改札の開口をあける
   for (const [z, s] of [[Z0, -1]]) {
-    upright(b, [-12, z], [12, z], 6.3, HIGH, [0, s], WALL, "panel", [8, 2]);
+    for (const [x0, x1, y0] of [[-12, -10.2, 6.3], [-10.2, -8.1, 9.3], [-8.1, 4.4, 6.3], [4.4, 6.4, 9.3], [6.4, 12, 6.3]]) upright(b, [x0, z], [x1, z], y0, HIGH, [0, s], WALL, "panel", [Math.max(1, Math.round((x1 - x0) / 3)), y0 > 9 ? 1 : 2]); // ホームの階段が着く所をあける
     for (const [x0, x1] of [[-3.6, 1.2]]) box(x0, x1, 8.4, 10.6, z - 0.03, z + 0.03, "#3d4a51");
   }
   prism(b, rectangle(-12, 12, Z0, Z1), HIGH - 0.5, HIGH - 0.4, ROOF, { walls: false, under: false });
@@ -164,7 +169,6 @@ export function* kashimada(b, sign, plate, onRoad) {
   rail([4.8, 77.6], [4.8, 125]);
   rail([8.8, 77.6], [8.8, 91]);
   for (let i = 3; i < 10; i++) rail(walk[i], walk[i + 1] ?? walk[0]);
-  gateRoom(b, sign, { along: "z", face: Z1, out: 1, middle: 0, y: DECK, w: 7.8, h: 3, deep: 5.2 });
   for (const s of [-1, 1]) glazing(b, [s * 4.4, Z1 + 0.1], [s * 11.6, Z1 + 0.1], DECK, DECK + 3, 1.8);
   for (let z = 82; z < 125; z += 10.5) if (!onRoad(6.8, z)) column(b, 6.8, z, 0.62, GROUND, DECK - 0.85);
   if (!onRoad(11, 96)) column(b, 10.6, 96, 0.62, GROUND, DECK - 0.85);

@@ -3,7 +3,7 @@
 import * as THREE from "three";
 
 export const ATLASES = [[4096, 4096], [4096, 2048], [4096, 2048], [2048, 2048]]; // 絵の大きさ。順に、川崎駅、京急川崎駅、登戸駅の南武線の側と小田急の側
-const FILES = ["room", "room2", "room3", "room4"], VERSION = 5; // textures/room*.webp を変えたら上げる
+const FILES = ["room", "room2", "room3", "room4"], VERSION = 6; // textures/room*.webp を変えたら上げる
 const FINE = 6, DEEP = 4, COARSE = 2; // 1 m あたりの画素。DEEP は地下街、COARSE は、床下の裏の面
 const NONE = 204; // 焼いた絵が届くまでの値。明るさ 1
 

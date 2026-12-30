@@ -1,12 +1,9 @@
 // 上り線（横位置 0）に対する、下り線・側線の横位置。左が正。5 m ごとの値を補間する。
-import { hermite } from "./curve.js?v=75";
-import { STATIONS } from "./stations-data.js?v=75";
-import { JR } from "./stock.js?v=75";
-import { lead, REACH } from "./turnouts.js?v=75";
+import { hermite } from "./curve.js?v=76";
+import { STATIONS } from "./stations-data.js?v=76";
+import { JR } from "./stock.js?v=76";
+import { lead, REACH } from "./turnouts.js?v=76";
 
-/** 高架下の改札の開口の幅と、その中か（橋脚を立てない）。z は駅の中心からの距離。 */
-export const gateWidth = ([a, c]) => Math.min(10, c - a - 4);
-export const inGate = (station, z) => !!station?.under && Math.abs(z - (station.under.s[0] + station.under.s[1]) / 2) < gateWidth(station.under.s) / 2 + 0.7;
 export const SPREAD = 2.95; // 端の線路の中心から、架線柱や柵まで
 
 export class Lines {
@@ -215,6 +212,25 @@ export class Lines {
       }
     }
     return { left, right, station };
+  }
+
+  /** 駅 t のホーム p の階段の、幅の半分と、位置 z での中心の横位置。foot は階段のホームの側の端。z は駅の中心からの距離。 */
+  stairway({ middle }, p, foot) {
+    const track = (e) => typeof e !== "number" && e[0] !== "within", l = (z) => this.edge(p.left, middle + z), r = (z) => this.edge(p.right, middle + z), island = track(p.left) && track(p.right), wide = Math.abs(l(foot) - r(foot));
+    const half = Math.max(0.7, Math.min(3, island ? wide - 5 : wide - 3.1) / 2);
+    return { half, at: (z) => (island ? (l(z) + r(z)) / 2 : track(p.left) ? r(z) + half + 0.25 : l(z) - half - 0.25) };
+  }
+  /** 高架下の改札 (ways.js の lowHall) へ下りる階段の、床と橋げたの穴 [z0, z1, 中心の横位置, 幅の半分]。 */
+  wells(t) {
+    if (!t?.below) return [];
+    return (t.holes ??= t.platforms.flatMap((p) => (p.stairs ?? []).filter(([, , way]) => way < 0).map(([foot, head]) => { const { at, half } = this.stairway(t, p, foot); return [Math.min(foot, head), Math.max(foot, head), at, half + 0.06]; })));
+  }
+  /** 駅 t の高架下の改札で、柱を立てられない所か。 */
+  kept(t, z, x) {
+    if (!t?.below || z < t.below.span[0] - 1 || z > t.below.span[1] + 1) return false;
+    const { pass, door } = t.below;
+    if ((pass && z > pass[0] - 2.8 && z < pass[1] + 2.8) || (door && z > door[0] - 1 && z < door[1] + 1)) return true; // 通り抜ける通路と改札機
+    return this.wells(t).some(([a, c, at, half]) => z > a - 3 && z < c + 3 && Math.abs(at(z) - x) < half + 1);
   }
 
   /** 距離程 s・横位置 d が、ホームの階段の中か。階段の前後の端 [始まり, 終わり] の距離程を返す。中でなければ null。 */

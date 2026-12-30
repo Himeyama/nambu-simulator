@@ -39,35 +39,36 @@ export const STATIONS = {
   津田山: {
     open: "right", down: 0, doors: "bar",
     platforms: [{ from: -71, to: 70, left: up(-G), right: down(G), number: ["1", "2"], roofs: [[-46, 68, "wing"]], stairs: [[-44, -29], [8, -7]] }],
-    halls: [{ s: [-27, -9], d: [-17, 13.5], y: [6.6, 11.6], wall: "#eceeed", roof: "#f1f3f2", name: true, doors: [1, -1] }],
+    halls: [{ s: [-27, -9], d: [-17, 13.5], y: [6.6, 11.6], wall: "#eceeed", roof: "#f1f3f2", name: true, exits: [1, -1] }],
   },
   武蔵溝ノ口: {
     open: "left", down: 23, doors: "wall",
     platforms: [
       { from: -64, to: 64, left: 7.6, right: up(G), number: ["1"], roofs: [[-64, 64, "slope"]], stairs: [[18, 3], [-48, -34]] },
-      { from: -60, to: 106, left: down(-G), right: side(-11.4, G), number: ["2", "3"], roofs: [[-60, 100, "wing"]], stairs: [[24, 9], [-48, -34]] },
+      { from: -60, to: 106, left: down(-G), right: side(-11.4, G), number: ["2", "3"], roofs: [[-60, 100, "wing"]], stairs: [[18, 3], [-48, -34]] },
     ],
     halls: [
-      { s: [-62, -46], d: [-35, 12], y: [6.6, 14], wall: "#c9cdcb", roof: "#a3a8a6", glass: true },
-      { s: [-46, 1], d: [-12, 12], y: [6.6, 13], wall: "#dfe1de", roof: "#9aa19f", name: true, porch: [-28, 11] },
+      { s: [-62, -46], d: [-35, 12], y: [6.6, 14], wall: "#c9cdcb", roof: "#a3a8a6", glass: true, exits: [] },
+      { s: [-46, 1], d: [-12, 12], y: [6.6, 13], wall: "#dfe1de", roof: "#9aa19f", name: true, porch: [-28, 11], exits: [1] },
     ],
-    decks: [{ s: [-115, 0], d: [12, 24], y: 6.4, roof: true, gate: [-34, -22] }],
+    decks: [{ s: [-115, 0], d: [12, 24], y: 6.4, roof: true, gate: [-34, -22], stairs: [-42, -1] }],
   },
   武蔵新城: {
     open: "right", down: 0, doors: "bar",
     platforms: [{ from: -92, to: 93, left: up(-G), right: down(G), number: ["1", "2"], roofs: [[-80, 92, "flat"]], stairs: [[-32, -18, -1], [34, 20, -1]] }],
     canopy: [[-34, 38, 2.9, -2.9]],
-    under: { s: [-12, 14], wall: "#aab0b0" }, // 高架下の改札口
+    below: { span: [-33, 35], pass: [-4, 6], wall: "#aab0b0" }, // 高架下の改札口
   },
   武蔵中原: {
     // 富士通本社のロゴ。駅を向いた面の右上だけに付く。[横, 高さ, 進む向き, 幅, 壁の向き(横, 進む向き)]
     logos: [[131.6, 77.1, -278.2, 12.4, -0.853, 0.521]],
     open: "right", down: 0, doors: "bar",
     platforms: [
-      { from: -85, to: 85, left: up(-G), right: side(-9, G), number: ["1", "2"], roofs: [[-84, -67, "flat", "#8f9593"], [-67, 57, "flat"], [57, 84, "flat", "#8f9593"]], stairs: [[-32, -18, -1], [34, 20, -1]] },
-      { from: -86, to: 86, left: side(-15.5, -G), right: down(G), number: ["3", "4"], roofs: [[-84, -67, "flat", "#8f9593"], [-67, 57, "flat"], [57, 84, "flat", "#8f9593"]], stairs: [[-32, -18, -1], [34, 20, -1]] },
+      { from: -85, to: 85, left: up(-G), right: side(-9, G), number: ["1", "2"], roofs: [[-84, -67, "flat", "#8f9593"], [-67, 57, "flat"], [57, 84, "flat", "#8f9593"]], stairs: [[-4, -18, -1], [34, 20, -1]] },
+      { from: -86, to: 86, left: side(-15.5, -G), right: down(G), number: ["3", "4"], roofs: [[-84, -67, "flat", "#8f9593"], [-67, 57, "flat"], [57, 84, "flat", "#8f9593"]], stairs: [[-4, -18, -1], [34, 20, -1]] },
     ],
     canopy: [[-67, 57, 2.9, -2.9]],
+    below: { span: [-37.8, 35], pass: [-37, -27], wall: "#d6d0c3" },
   },
   武蔵小杉: {
     open: "left", down: 0, doors: "wall",
@@ -75,7 +76,7 @@ export const STATIONS = {
       { from: -71, to: 71, left: 8.4, right: up(G), number: ["1"], roofs: [[-71, 71, "slope"]], stairs: [[-8, -23], [44, 58]] },
       { from: -71, to: 71, left: down(-G), right: -11.6, number: ["2"], roofs: [[-71, 71, "slope"]], stairs: [[-8, -23], [44, 58]] },
     ],
-    halls: [{ s: [-74, -25], d: [-14, 20.5], y: [6.6, 11], wall: "#aeb6b6", roof: "#7f8b8c", grounded: true }],
+    halls: [{ s: [-74, -25], d: [-14, 20.5], y: [6.6, 11], wall: "#aeb6b6", roof: "#7f8b8c", grounded: true, exits: [1], gates: { 1: -1 } }],
   },
   向河原: {
     open: "left", down: -7, doors: "bar",
@@ -98,10 +99,10 @@ export const STATIONS = {
   鹿島田: {
     open: "left", down: 0, doors: "bar",
     platforms: [
-      { from: -64, to: 74, left: 6.6, right: up(G), number: ["1"], roofs: [[-52, 44, "slope", "#8fa3cf"]], stairs: [[28, 42], [-10, 4, -2]] },
+      { from: -64, to: 74, left: 6.6, right: up(G), number: ["1"], roofs: [[-52, 44, "slope", "#8fa3cf"]], stairs: [[28, 42]] },
       { from: -67, to: 74, left: down(-G), right: -10.4, number: ["2"], roofs: [[-67, 44, "slope", "#8fa3cf"]], stairs: [[28, 42]] },
     ],
-    halls: [{ s: [43, 71], d: [-12, 12], y: [6.6, 11.8], shell: true }], // 壁と屋根、膜屋根の通路は houses.js で作る
+    halls: [{ s: [43, 71], d: [-12, 12], y: [6.6, 11.8], shell: true, through: [-3.6, 3.6] }], // 壁と屋根、膜屋根の通路は houses.js で作る
   },
   矢向: {
     open: "left", down: 0, doors: "bar",
@@ -115,10 +116,11 @@ export const STATIONS = {
   尻手: {
     open: "left", down: 56, doors: "bar",
     platforms: [
-      { from: -75, to: 75, left: 6.1, right: up(G), number: ["1"], roofs: [[18, 77, "slope", "#5c6062"]], stairs: [[44, 30, -1]] },
-      { from: -16, to: 129, left: down(-G), right: ["within", -11.4, G], number: ["2", "3"], roofs: [[8, 34, "wing"], [49, 57, "wing"]], stairs: [[44, 30, -1]] },
+      { from: -75, to: 75, left: 6.1, right: up(G), number: ["1"], roofs: [[18, 77, "slope", "#5c6062"]], stairs: [[37.5, 49, -1]] },
+      { from: -16, to: 129, left: down(-G), right: ["within", -11.4, G], number: ["2", "3"], roofs: [[8, 34, "wing"], [49, 57, "wing"]], stairs: [[37.5, 49, -1]] },
     ],
-    houses: [{ s: [44, 62], d: [10.4, 18], h: 3.9, wall: "#efe6cd", roof: "#6e3531", gable: 2.5, open: [45, 57], gate: [48.5, 53.5], way: "wall", sign: true }], // 看板と、ホームへ上がる建屋は houses.js で作る
+    houses: [{ s: [44, 62], d: [10.4, 18], h: 3.9, wall: "#efe6cd", roof: "#6e3531", gable: 2.5, open: [45, 57], gate: [48.5, 53.5], way: "flat", sign: true }], // 看板と、ホームへ上がる建屋は houses.js で作る
+    below: { span: [36.6, 54.4], door: [48.7, 53.3, 10.4], wall: "#a9a79c" }, // 盛土の下の通路
     clearing: [[57, 17]], // 駅舎を倉庫として持っている建物データ
   },
   川崎: {

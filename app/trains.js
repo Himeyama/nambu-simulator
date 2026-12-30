@@ -1,8 +1,8 @@
 // 南武線のほかの列車。すれ違う向きは時刻表どおりに走り、自分と同じ向きは、前を1本走る。
 import * as THREE from "three";
-import { parts } from "./e233.js?v=75";
-import { doorways } from "./gates.js?v=75";
-import { Journey } from "./motion.js?v=75";
+import { parts } from "./e233.js?v=76";
+import { doorways } from "./gates.js?v=76";
+import { Journey } from "./motion.js?v=76";
 
 const HALF = 60;
 const SHOWN = 950;
@@ -105,7 +105,7 @@ export class Formation {
 
 export class Traffic {
   constructor(world, route, lines) {
-    Object.assign(this, { world, route, lines, way: 1, clock: 36000, list: [], lead: null, pool: [], openings: new Map() });
+    Object.assign(this, { world, route, lines, way: 1, clock: 36000, list: [], lead: null, left: null, pool: [], openings: new Map() });
     // 位置は、進む向きに増える値 way * 距離程 で扱う
     this.tables = { 1: this.#table(1, lines.ups), [-1]: this.#table(-1, lines.timetable) };
   }
@@ -192,6 +192,13 @@ export class Traffic {
     this.lead = { journey: new Journey(stops, { start: 0, top: 25.8, rate: 0.85 }), time: LEAD };
   }
 
+  /** 駅 index に停まっている way の向きの列車を、ドアを閉めて発車させる。自分が反対向きの列車へ乗り換えたとき、残った編成に使う。 */
+  leave(index, way, stations) {
+    if (index >= stations.length - 1) return;
+    const stops = stations.slice(index).map((t) => ({ s: t.middle, dwell: 24, station: t.station }));
+    this.left = { way, journey: new Journey(stops, { start: 0, top: 25.8 }), time: -7 };
+  }
+
   /** position は自分の先頭の位置（進む向きに増える値）、clock は 0 時からの秒数、seen は画面が見ている所の距離程。 */
   update(position, clock, dt, seen = this.way * position) {
     const { way } = this;
@@ -211,6 +218,11 @@ export class Traffic {
       this.lead.time += dt * (gap < CLOSE ? (now.stop >= 0 ? 4 : 1.35) : 1);
       if (this.lead.time > journey.end + 20) this.lead = null; // 川崎に着いたら、折り返して出ていったことにする
       else this.add(now, way * now.s, way, journey);
+    }
+    if (this.left) {
+      const { journey, way: to } = this.left, now = journey.at((this.left.time += dt)), center = to * now.s;
+      if (to === way || this.left.time > journey.end || (now.stop < 0 && Math.abs(center - seen) > SHOWN) || this.list.some((t) => t.way === to && Math.abs(t.center - center) < 160)) this.left = null; // 離れたか、時刻表の列車と重なるなら片付ける
+      else this.add(now, center, to, journey);
     }
     // 近い列車から順に、編成の形を割り当てる
     const near = this.list.filter((t) => Math.abs(t.center - seen) < SHOWN).sort((a, b) => Math.abs(a.center - seen) - Math.abs(b.center - seen));

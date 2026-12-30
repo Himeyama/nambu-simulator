@@ -1,8 +1,8 @@
 // 木と、駐車場に止めてある車。位置は航空写真から拾ったもの (scripts/find_trees_cars.py)、形はここで作る。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { Rows, pickCar } from "./fleet.js?v=75";
-import { detail } from "./surface.js?v=75";
+import { Rows, pickCar } from "./fleet.js?v=76";
+import { detail } from "./surface.js?v=76";
 
 const GROUND = -0.6;
 const SECTION = 200; // まとめて描く区画の大きさ (m)

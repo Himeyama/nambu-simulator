@@ -394,7 +394,7 @@ def signal():
 
 
 def shops():
-    """店の構えは、壁と地面の前に置いて焼く。看板柱・ポスト・神社は、地面の上だけ。"""
+    """店の構えは、穴の開いた壁と地面の所に置いて焼く。看板柱・ポスト・神社は、地面の上だけ。"""
     data = (SOURCE / "shops.bin").read_bytes()
     walls = [part["wheel"] for part in json.loads(data[4 : 4 + int.from_bytes(data[:4], "little")])]
     out = []
@@ -403,7 +403,8 @@ def shops():
         shape = solid(points, faces)
         ground()
         if wall:
-            solid([(-9, -1, -0.02), (9, -1, -0.02), (9, 9, -0.02), (-9, 9, -0.02)], [(0, 1, 2, 3)])
+            for x0, x1, y0, y1 in ((-9, -wall, -1, 9), (wall, 9, -1, 9), (-wall, wall, 2.75, 9)):  # 穴の上端は、看板の裏に隠れる
+                solid([(x0, y0, -0.02), (x1, y0, -0.02), (x1, y1, -0.02), (x0, y1, -0.02)], [(0, 1, 2, 3)])
         out.append(bake_points(shape, 0.9 if wall else 0.7))
     flat = np.concatenate(out)
     (APP / "data/shops-shade.bin").write_bytes((np.clip(flat, 0, 1) * 255).round().astype("u1").tobytes())
