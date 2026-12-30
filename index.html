@@ -45,8 +45,10 @@
     box.classList.add("failed");
     box.querySelector("p").textContent = text;
   };
-  addEventListener("error", (e) => { if (e.error || e.target.id === "main") loadingFailed("読み込めませんでした。通信を確かめて、開き直してください"); }, true);
-  addEventListener("unhandledrejection", () => loadingFailed("読み込めませんでした。通信を確かめて、開き直してください"));
+  // 原因を調べられるように、エラーの中身も添える
+  const why = (e) => { const x = e?.error ?? e?.reason ?? e; const s = x?.message ?? (e?.target?.src ? `${e.target.src} を読めません` : e?.message) ?? ""; return s ? `（${String(s).slice(0, 160)}）` : ""; };
+  addEventListener("error", (e) => { if (e.error || e.target.id === "main") loadingFailed(`読み込めませんでした。通信を確かめて、開き直してください${why(e)}`); }, true);
+  addEventListener("unhandledrejection", (e) => loadingFailed(`読み込めませんでした。通信を確かめて、開き直してください${why(e)}`));
 </script>
 <svg id="frame" viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true">
   <path d="M0 0H100V100H97L94.5 9Q94 6.5 90 6H10Q6 6.5 5.5 9L3 100H0Z"/>
