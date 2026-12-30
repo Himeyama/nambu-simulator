@@ -285,11 +285,6 @@ export function* shukugawara(b, sign, plate, onRoad) {
   // ---- 店の看板。ロゴは Wikimedia Commons の公有のもの ----
   sign(signboard("johnan.svg", 960, 160, "#f7f7f3"), 4.8, 0.8, -29.55, 3.4, -2.75, [-0.956, 0.294]);
   sign(signboard("kumon.svg", 960, 161, "#8fd0ea", 0.1), 5, 0.84, -20.8, 3, 53.5, [-0.947, 0.322]);
-  sign(signboard("lawson.svg", 960, 160, "#ffffff", 0, (g, image) => {
-    g.fillStyle = "#0071bc"; g.fillRect(0, 0, 960, 26); g.fillRect(0, 134, 960, 26);
-    g.fillStyle = "#e4007f"; g.fillRect(0, 128, 960, 6);
-    g.drawImage(image, 217, 37, 526, 80);
-  }), 6, 1, -43.75, 2.75, -1.6, [0.954, -0.3]);
   sign(signboard("smbc.svg", 960, 160, "#004831", 0, (g, image) => { // 左に標章、右に白く抜いた行名
     const k = image.naturalHeight / 218, name = Object.assign(document.createElement("canvas"), { width: 1024, height: 160 }), n = name.getContext("2d");
     n.drawImage(image, 0, 139 * k, 512 * k, 79 * k, 0, 0, 1024, 158);
