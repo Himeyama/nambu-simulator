@@ -1,14 +1,14 @@
 // 南武線のほかに運転できる路線。京浜東北線（川崎〜鶴見）、横須賀線（新川崎〜武蔵小杉）、小田原線（登戸〜新百合ヶ丘）、京浜電鉄（京急川崎〜京急鶴見）。
 // 線路は scripts/build_rides.py・build_odakyu.py・build_keikyu.py が lines.json に入れたもの。up（距離程が増える向き、way = 1）を基準に、下り線は横位置と高さの差で持つ。
-import { Gates } from "./gates.js?v=76";
-import { keikyuSign, keikyuTrack } from "./keikyu.js?v=76";
-import { E235, JR, KEIKYU, ODAKYU } from "./stock.js?v=76";
-import { Crossings } from "./crossings.js?v=76";
-import { Lines } from "./lines.js?v=76";
-import { Route } from "./route.js?v=76";
-import { Builder, odakyuSign, pave } from "./scenery.js?v=76";
-import { Signals } from "./signals.js?v=76";
-import { Signs } from "./signs.js?v=76";
+import { Gates } from "./gates.js?v=77";
+import { keikyuSign, keikyuTrack } from "./keikyu.js?v=77";
+import { E235, JR, KEIKYU, ODAKYU } from "./stock.js?v=77";
+import { Crossings } from "./crossings.js?v=77";
+import { Lines } from "./lines.js?v=77";
+import { Route } from "./route.js?v=77";
+import { Builder, odakyuSign, pave } from "./scenery.js?v=77";
+import { Signals } from "./signals.js?v=77";
+import { Signs } from "./signs.js?v=77";
 
 const G = 1.6; // 線路の中心からホームの端まで
 const up = (n) => ["up", n], down = (n) => ["down", n], fence = (n) => ["within", "down", n]; // fence は、線路に面していない側の、下り線からの横位置
@@ -115,8 +115,9 @@ const SPECS = {
         ],
         around: "向ヶ丘遊園", paving: "#8f8f8c", posts: ["#ece4cd", "#4c8c86"], floors: [[10, 16, 6.35]], // 跨線橋と駅舎は yuen.js
         bridges: [{ s: [10, 16], d: [-28.7, 23.4], elsewhere: true }],
-        houses: [{ s: [-22, 8], d: [15.4, 30], elsewhere: true }, { s: [16, 52], d: [-34, -20.4], elsewhere: true }], // 南口と北口
-        razed: [[14, 40, -34, 8.5], [14, 26, 8, 19], [-40.5, -19.5, -16, 56]], // 駅舎に替える、街のデータの建物 [x の範囲, z の範囲]
+        houses: [{ s: [18, 48], d: [15.4, 30], elsewhere: true }, { s: [-26, 10], d: [-34, -20.4], elsewhere: true }], // 南口（小田原の側）と北口（新宿の側）
+        built: [[-34.5, -19, -28, 14]], // 駅舎の下。道路を通さない
+        razed: [[14, 40, 17.5, 60], [14, 26, 7, 18], [-40.5, -19.5, -30, 42]], // 駅舎に替える、街のデータの建物 [x の範囲, z の範囲]
       }],
       ["生田", 5461.9, {
         open: "left", down: 0, doors: null, crowd: 40,
@@ -324,13 +325,15 @@ export const housed = (list, x, z) => list.some(({ route, lines }) => lines.stat
   return covers.some((h) => k > h.s[0] - 1.5 && k < h.s[1] + 1.5 && d > h.d[0] - 1.5 && d < h.d[1] + 1.5);
 }));
 /** (x, z) が、街のデータの建物を除いて駅舎を建てる所 (駅のデータの razed) か。 */
-export const razed = (rides, x, z) => rides.some(({ route, lines }) => lines.stations.some((t) => {
-  if (!t.razed) return false;
+export const razed = (rides, x, z, key = "razed") => rides.some(({ route, lines }) => lines.stations.some((t) => {
+  if (!t[key]) return false;
   const o = route.at(t.middle);
   if (Math.hypot(o.x - x, o.z - z) > 90) return false;
   const s = route.nearest(x, z), p = route.at(s), a = route.angle(s), d = (x - p.x) * Math.cos(a) - (z - p.z) * Math.sin(a), k = s - t.middle;
-  return t.razed.some(([x0, x1, z0, z1]) => d > x0 && d < x1 && k > z0 && k < z1);
+  return t[key].some(([x0, x1, z0, z1]) => d > x0 && d < x1 && k > z0 && k < z1);
 }));
+/** (x, z) が、駅舎の下になる所 (駅のデータの built)。街の道路は、ここを通さない。 */
+export const built = (rides, x, z) => razed(rides, x, z, "built");
 /** 見ている所に近い駅を組み立て、遠い駅を片付ける。組み立てた駅は、南武線の駅と一緒に town.platforms に入れる。 */
 export class Halts {
   constructor(world, rides, town, build, dispose) {

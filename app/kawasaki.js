@@ -2,15 +2,15 @@
 // 部屋と階段の並びは JR 東日本の構内図、壁・天井・案内の見た目は駅の中を歩く動画と写真から。高さと細かい寸法は推定。
 // 座標は plaza.js と同じで、x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離（＋が東京寄り）。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=76";
-import { wickets } from "./wickets.js?v=76";
-import { escalator } from "./escalators.js?v=76";
-import { sellers } from "./sellers.js?v=76";
-import { mat, panel, write } from "./shukugawara.js?v=76";
-import { underside } from "./plaza.js?v=76";
-import { MAIN } from "./underground.js?v=76";
-import { ekinaka, northHall, northPassage, platformNumber } from "./kawasaki-north.js?v=76";
-import { clockTower, fingerpost, gateBand, stationBand, westHall } from "./concourse.js?v=76";
+import { Builder, MATERIALS } from "./scenery.js?v=77";
+import { wickets } from "./wickets.js?v=77";
+import { escalator } from "./escalators.js?v=77";
+import { sellers } from "./sellers.js?v=77";
+import { mat, panel, write } from "./shukugawara.js?v=77";
+import { underside } from "./plaza.js?v=77";
+import { MAIN } from "./underground.js?v=77";
+import { ekinaka, northHall, northPassage, platformNumber } from "./kawasaki-north.js?v=77";
+import { clockTower, fingerpost, gateBand, stationBand, westHall } from "./concourse.js?v=77";
 
 const GROUND = -0.6;
 export const FLOOR = 6.42, SLAB = 5.5; // 改札階の床と、その下の面

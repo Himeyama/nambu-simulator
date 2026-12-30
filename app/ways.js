@@ -1,13 +1,13 @@
 // 改札の中から道まで、歩いて出られる駅の造り。橋上駅舎（overHall）と、高架下の改札（lowHall）。並びと寸法は推定。
 // 座標は x = 線路からの横位置（左が正）、z = 駅の中心からの距離。高さは、橋上駅舎がレール面から、高架下が足元の地面から。
-import { STEEL, bar, flight, gap, glazing, lerp, slope } from "./plaza.js?v=76";
-import { canopy, nameSign, nameplate } from "./entrances.js?v=76";
-import { board, cells, ticketing } from "./kawasaki.js?v=76";
-import { WIDTH, sellers } from "./sellers.js?v=76";
-import { mat, routeMap } from "./shukugawara.js?v=76";
-import { sleek } from "./scenery.js?v=76";
-import { wickets } from "./wickets.js?v=76";
-import { drinks } from "./drinks.js?v=76";
+import { STEEL, bar, flight, gap, glazing, lerp, slope } from "./plaza.js?v=77";
+import { canopy, nameSign, nameplate } from "./entrances.js?v=77";
+import { board, cells, ticketing } from "./kawasaki.js?v=77";
+import { WIDTH, sellers } from "./sellers.js?v=77";
+import { mat, routeMap } from "./shukugawara.js?v=77";
+import { sleek } from "./scenery.js?v=77";
+import { wickets } from "./wickets.js?v=77";
+import { drinks } from "./drinks.js?v=77";
 
 const GROUND = -0.6, TOP = 1.1, LIGHT = "#f3f1ea", BASE = "#8b8a84";
 export const SLAB = 6.35, FLOOR = 6.75; // 橋上駅舎の床の、下の面と上の面。ホームから上がる階段の、最後の1段になる

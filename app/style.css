@@ -106,7 +106,7 @@ body.gallery > :not(canvas, #gallery, dialog), body.gallery #minimap { visibilit
 /* 駅に降りて歩くとき */
 #stroll { display: none; position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; padding: 8px 10px 8px 16px; background: #101416d9; border-radius: 8px; font-size: 13px; }
 .walk #stroll { display: flex; }
-#minimap { display: none; position: fixed; inset: auto; right: 14px; bottom: 14px; border: 2px solid #101416d9; border-radius: 10px; box-shadow: 0 2px 10px #0008; pointer-events: none; }
+#minimap { display: none; position: fixed; inset: auto; right: 14px; bottom: 14px; border: 2px solid #101416d9; border-radius: 10px; box-shadow: 0 2px 10px #0008; cursor: crosshair; }
 .walk #minimap { display: block; }
 @media (max-width: 1180px) { #minimap { bottom: 132px; } }
 .walk #desk, .gone #desk { display: none; }

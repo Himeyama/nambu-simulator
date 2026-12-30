@@ -1,12 +1,12 @@
 // 向ヶ丘遊園駅の跨線橋と、北口・南口の駅舎。並びは駅の構内図、形と色は駅の中と外を歩く動画と写真、置く場所は航空写真から決め、寸法は推定。
 // 座標は x = 線路からの横位置（南が正）、z = 駅の中心からの距離（小田原の側が正）、高さは足元の地面から。会社の標章は入れない。
-import { STEEL, bar, flight, slope } from "./plaza.js?v=76";
-import { mat, panel, write } from "./shukugawara.js?v=76";
-import { board, cells, shopfront, ticketing } from "./kawasaki.js?v=76";
-import { sleek } from "./scenery.js?v=76";
-import { wickets } from "./wickets.js?v=76";
-import { drinks } from "./drinks.js?v=76";
-import { EXIT, GATES, box, descend, hung, lamps, notices, parapet, platformSign, wall } from "./ways.js?v=76";
+import { STEEL, bar, flight, slope } from "./plaza.js?v=77";
+import { mat, panel, write } from "./shukugawara.js?v=77";
+import { board, cells, shopfront, ticketing } from "./kawasaki.js?v=77";
+import { sleek } from "./scenery.js?v=77";
+import { wickets } from "./wickets.js?v=77";
+import { drinks } from "./drinks.js?v=77";
+import { EXIT, GATES, box, descend, hung, lamps, notices, parapet, platformSign, wall } from "./ways.js?v=77";
 
 const GROUND = -0.6, LOW = GROUND + 0.08; // 北口の床
 const PLASTER = "#f3efe3", TIMBER = "#4a3427", CREAM = "#efe6cf", BROWN = "#a8937c", GREEN = "#8fae9c", CEILING = "#e9e4d6", BASE = "#8b8a84";
@@ -36,11 +36,11 @@ function sheet(b, points, tint, under = tint, thick = 0.12, kind = "plain") {
 /** 腰折れ屋根の断面。棟から横へ t、軒から上へ h。 */
 const profile = (half, high) => [[-half, 0], [-half * 0.66, high * 0.68], [0, high], [half * 0.66, high * 0.68], [half, 0]];
 /** 棟が x に沿う腰折れ屋根。表は out の側の妻で、焦げ茶の縁と、頂部の木組みと、アーチの窓が付く。 */
-function gambrel(b, back, front, z, half, y, high, { arch = true } = {}) {
+function gambrel(b, back, front, z, half, y, high, { arch = true, roof = GREEN } = {}) {
   const out = Math.sign(front - back), eave = 0.55, over = front + out * eave, ring = profile(half, high), wide = profile(half + 0.35, high + 0.22);
   for (let i = 0; i < 4; i++) {
     const [[t0, h0], [t1, h1]] = [wide[i], wide[i + 1]];
-    sheet(b, [[back, y + h0, z + t0], [over, y + h0, z + t0], [over, y + h1, z + t1], [back, y + h1, z + t1]], GREEN, CEILING, 0.14, "ribs");
+    sheet(b, [[back, y + h0, z + t0], [over, y + h0, z + t0], [over, y + h1, z + t1], [back, y + h1, z + t1]], roof, CEILING, 0.14, "ribs");
     const [[r0, s0], [r1, s1]] = [ring[i], ring[i + 1]]; // 妻の縁の、焦げ茶の板
     for (const x of [front + out * 0.06, over]) sheet(b, [[x - 0.07, y + s0 + 0.06, z + r0], [x + 0.07, y + s0 + 0.06, z + r0], [x + 0.07, y + s1 + 0.06, z + r1], [x - 0.07, y + s1 + 0.06, z + r1]], TIMBER, TIMBER, 0.24);
   }
@@ -82,17 +82,36 @@ function lift(b, sign, x, z, doors, y1, tint) {
     sign(LIFT(), 1.7, 0.36, x, y + 2.42, at + face * 0.03, [0, face]);
   }
 }
+const BROWN_ROOF = "#4f3d31"; // 写真では、アーチ状の屋根は濃い茶色
 const Z0 = 10, Z1 = 16, WEST = -28.6, EAST = 23.2; // 跨線橋の範囲
 const LANE = 3.3;
 
-export function* yuen(town, sign, plate, onRoad, bounds, { deck, heads }) {
-  const b = sleek(town), rooms = (town.rooms ??= []);
+/** 跨線橋の中心の z で、南北の駅舎を裏返すための和。構内図と写真では、北口が新宿の側、南口が小田原の側にある。 */
+const MIRROR = Z0 + Z1;
+const mark = (town) => Object.fromEntries(Object.entries(town.parts).map(([kind, part]) => [kind, part.position.length]));
+/** mark の後に積んだ頂点を、z の向きに裏返す（法線と、三角形の向きも）。 */
+function flip(town, marks) {
+  for (const [kind, part] of Object.entries(town.parts)) {
+    const from = marks[kind] ?? 0, count = part.position.length / 3;
+    for (let i = from; i < part.position.length; i += 3) { part.position[i + 2] = MIRROR - part.position[i + 2]; part.normal[i + 2] = -part.normal[i + 2]; }
+    for (let v = from / 3; v + 2 < count; v += 3) for (const [list, n] of [[part.position, 3], [part.normal, 3], [part.uv, 2], [part.color, 3]]) for (let k = 0; k < n; k++) { const p = (v + 1) * n + k, q = (v + 2) * n + k; [list[p], list[q]] = [list[q], list[p]]; }
+  }
+}
+
+export function* yuen(town, sign0, plate, onRoad, bounds, { deck, heads }) {
+  const sign = sign0, b = sleek(town), rooms = (town.rooms ??= []), outerRooms = rooms;
+  /** 裏返す前の向きで書いた部分から、看板・人・部屋を置く。 */
+  const flipped = {
+    sign: (face, w, h, x, y, z, [nx, nz], ...rest) => sign0(face, w, h, x, y, MIRROR - z, [nx, -nz], ...rest),
+    stand: (x, y, z, yaw) => (town.crowd ??= []).push([x, y, MIRROR - z, Math.PI - yaw]),
+    rooms: (list) => list.map(([x0, x1, z0, z1, y0, y1]) => [x0, x1, MIRROR - z1, MIRROR - z0, y0, y1]),
+  };
   const rail = deck(13) - 1.1, SLAB = rail + 6.35, FLOOR = rail + 6.75, CEIL = FLOOR + 2.75, TOP = CEIL + 0.3, glass = [FLOOR + 1.05, FLOOR + 2.3], high = FLOOR + 2.5;
   const stand = (x, y, z, yaw) => (town.crowd ??= []).push([x, y, z, yaw]);
   const put = (face, w, h, x, y, z, facing) => sign(face, w, h, x, y, z, { "x+": [1, 0], "x-": [-1, 0], "z+": [0, 1], "z-": [0, -1] }[facing]);
 
   // ---------- 跨線橋 ----------
-  rooms.push([WEST, EAST, Z0, Z1, FLOOR - 0.1, CEIL + 0.1], [15.5, EAST, 3, Z0, FLOOR - 0.1, CEIL + 0.1]);
+  rooms.push([WEST, EAST, Z0, Z1, FLOOR - 0.1, CEIL + 0.1], [15.5, EAST, Z1, MIRROR - 3, FLOOR - 0.1, CEIL + 0.1]);
   const north = -20.5 - LANE / 2, south = 15.7 + LANE / 2; // 地上へ下りる階段の中心
   const HEAD = 3, FS = GROUND + 0.5; // 南口の階段の上端と、南口の床。駅前より3段ほど高い
   const joined = heads.map((s) => ({ ...s, face: s.dir > 0 ? Z0 : Z1 })), across = [WEST, EAST];
@@ -100,17 +119,22 @@ export function* yuen(town, sign, plate, onRoad, bounds, { deck, heads }) {
   mat(b, WEST, EAST, Z0, Z1, FLOOR + 0.008, "pavers", 2.4);
   box(b, WEST, EAST, CEIL, CEIL + 0.08, Z0, Z1, CEILING);
   box(b, WEST - 0.35, EAST + 0.35, TOP, TOP + 0.16, Z0 - 0.35, Z1 + 0.35, GREEN);
-  box(b, south - LANE / 2 - 0.1, EAST, SLAB, FLOOR, HEAD, Z0, "#7d6a59"); // 南の端から新宿の側へ張り出す廊下
-  mat(b, south - LANE / 2 - 0.1, EAST, HEAD, Z0, FLOOR + 0.008, "pavers", 2.4);
-  box(b, south - LANE / 2 - 0.1, EAST, CEIL, CEIL + 0.08, HEAD, Z0, CEILING);
+  { // 南の端から小田原の側へ張り出す廊下。新宿の側へ書いて、あとで裏返す
+    const marks = mark(town);
+    box(b, south - LANE / 2 - 0.1, EAST, SLAB, FLOOR, HEAD, Z0, "#7d6a59");
+    mat(b, south - LANE / 2 - 0.1, EAST, HEAD, Z0, FLOOR + 0.008, "pavers", 2.4);
+    box(b, south - LANE / 2 - 0.1, EAST, CEIL, CEIL + 0.08, HEAD, Z0, CEILING);
+    lamps(b, south - 1, EAST - 0.4, HEAD + 0.5, Z0, CEIL);
+    wall(b, "z", EAST - 0.08, HEAD, Z0, SLAB, TOP, BROWN, { glass });
+    wall(b, "z", south - LANE / 2 - 0.02, HEAD, Z0, SLAB, TOP, BROWN, { glass });
+    flip(town, marks);
+  }
   lamps(b, WEST + 0.4, EAST - 0.4, Z0 + 0.6, Z1 - 0.6, CEIL);
-  lamps(b, south - 1, EAST - 0.4, HEAD + 0.5, Z0, CEIL);
   const mouth = (face) => joined.filter((s) => s.face === face).map((s) => [s.x - s.half - 0.04, s.x + s.half + 0.04]);
-  wall(b, "x", Z0 + 0.08, WEST, EAST, SLAB, TOP, BROWN, { holes: [...mouth(Z0), [south - LANE / 2 + 0.05, EAST - 0.1]], high, glass });
-  wall(b, "x", Z1 - 0.08, WEST, EAST, SLAB, TOP, BROWN, { holes: [...mouth(Z1), [north - LANE / 2 + 0.1, north + LANE / 2 - 0.1]], high, glass });
+  wall(b, "x", Z0 + 0.08, WEST, EAST, SLAB, TOP, BROWN, { holes: [...mouth(Z0), [north - LANE / 2 + 0.1, north + LANE / 2 - 0.1]], high, glass });
+  wall(b, "x", Z1 - 0.08, WEST, EAST, SLAB, TOP, BROWN, { holes: [...mouth(Z1), [south - LANE / 2 + 0.05, EAST - 0.1]], high, glass });
   wall(b, "z", WEST + 0.08, Z0, Z1, SLAB, TOP, BROWN, { glass });
-  wall(b, "z", EAST - 0.08, HEAD, Z1, SLAB, TOP, BROWN, { glass });
-  wall(b, "z", south - LANE / 2 - 0.02, HEAD, Z0, SLAB, TOP, BROWN, { glass });
+  wall(b, "z", EAST - 0.08, Z0, Z1, SLAB, TOP, BROWN, { glass });
   for (const z of [Z0 + 0.2, Z1 - 0.2]) for (const [p, q] of [[WEST + 5, WEST + 7], [-2.5, 0.2], [EAST - 4, EAST - 1.4]]) box(b, p, q, FLOOR + 0.84, FLOOR + 0.89, z - 0.025, z + 0.025, STEEL);
   for (const s of joined) { // ホームへの階段との間の踊り場
     const [p, q] = s.dir > 0 ? [s.z, s.face] : [s.face, s.z], n = s.dir, z = s.face + n * 0.22;
@@ -131,6 +155,7 @@ export function* yuen(town, sign, plate, onRoad, bounds, { deck, heads }) {
 
   // ---------- 北口 ----------
   {
+    const marks = mark(town), later = [], { sign, stand } = flipped, rooms = [], put = (face, w, h, x, y, z, facing) => sign(face, w, h, x, y, z, { "x+": [1, 0], "x-": [-1, 0], "z+": [0, 1], "z-": [0, -1] }[facing]);
     const [x0, x1] = [north - LANE / 2, north + LANE / 2], foot = descend(b, north, Z1, 1, LANE - 0.36, FLOOR, LOW), BACK = -20.4, LINE = -27.4, FRONT = -33.4, A = 29, C = 42, H = GROUND + 3.3;
     rooms.push([x0, x1, Z1, A, LOW - 0.1, CEIL + 0.1], [WEST, x0, 14, A, LOW - 0.1, LOW + 2.8], [FRONT, BACK, A, C, LOW - 0.1, H + 0.1]);
     box(b, FRONT - 7.4, BACK, GROUND - 0.1, LOW, Z0, 52, "#a9a7a0"); // 駅の中と駅前の床
@@ -165,14 +190,14 @@ export function* yuen(town, sign, plate, onRoad, bounds, { deck, heads }) {
     for (let x = FRONT + 0.7; x < BACK; x += 0.9) box(b, x - 0.05, x + 0.05, ceil - 0.1, ceil, A + 0.1, C - 0.1, "#38271d"); // 天井の桟
     for (const z of [33.2, 38]) for (let x = FRONT + 0.9; x < LINE; x += 1.9) { b.box(x + 0.9, ceil - 0.2, z, 1.85, 0.1, 0.24, "#dfe2e1"); b.box(x + 0.9, ceil - 0.23, z, 1.75, 0.03, 0.16, "#ffffff", "tube"); }
     lamps(b, LINE + 0.4, BACK - 0.4, A + 0.4, C - 0.4, ceil - 0.1);
-    gates(b, sign, LINE, -1, G, LOW, ceil, 6);
+    later.push(() => gates(b, sign0, LINE, -1, [MIRROR - G[1], MIRROR - G[0]], LOW, ceil, 6)); // 文字や表示のある機械は、裏返さずに置く
     mat(b, LINE + 1.5, north, 33.95, 34.25, LOW + 0.018, "guideX", 0.3);
     mat(b, north - 0.15, north + 0.15, foot + 0.4, 34.1, LOW + 0.019, "guideZ", 0.3);
     box(b, FRONT + 0.6, LINE - 0.5, GROUND, H, A, A + 0.28, PLASTER); // 券売機の並ぶ左の壁
-    ticketing(b, (FRONT + LINE) / 2 - 0.2, A + 0.3, 1, 4, LOW);
+    later.push(() => ticketing(b, (FRONT + LINE) / 2 - 0.2, MIRROR - (A + 0.3), -1, 4, LOW));
     sign(board([[null, "きっぱうりば", "Tickets"]], 1.9, 0.34, "#1d2b52", "#ffffff"), 1.9, 0.34, (FRONT + LINE) / 2 - 0.2, LOW + 2.45, A + 0.32, [0, 1]);
     for (const [x, z] of [[FRONT + 0.2, OPEN[0]], [FRONT + 0.2, 34.1], [FRONT + 0.2, 37.6], [FRONT + 0.2, OPEN[1]]]) box(b, x - 0.15, x + 0.15, LOW, H, z - 0.15, z + 0.15, TIMBER);
-    gambrel(b, BACK + 0.2, FRONT, 35.5, 6.7, H, 5.2);
+    gambrel(b, BACK + 0.2, FRONT, 35.5, 6.7, H, 5.2, { roof: BROWN_ROOF });
     // 横に長いひさしと、その上の小さな投光器
     const far = FRONT - 2.1, eave = LOW + 2.62;
     slope(b, [FRONT, 38.3], [far, 38.3], 21.4, [eave + 0.32, eave + 0.55], [eave + 0.04, eave + 0.24], TIMBER);
@@ -189,11 +214,15 @@ export function* yuen(town, sign, plate, onRoad, bounds, { deck, heads }) {
     for (const k of [0, 1.15]) drinks(b, put, FRONT + 0.5, LOW, 50 + k * 0.95, "x-", k ? "blue" : "red");
     mat(b, FRONT - 7.4, LINE - 6, 33.95, 34.25, LOW + 0.02, "guideX", 0.3);
     for (const [x, z, y] of [[-31, 31, 3], [-29.6, 39.4, -1.2], [-24, 33, -1.6], [-36.8, 37, 0.6]]) stand(x, LOW, z, y);
+    flip(town, marks);
+    outerRooms.push(...flipped.rooms(rooms));
+    later.forEach((run) => run());
   }
   yield;
 
   // ---------- 南口 ----------
   {
+    const marks = mark(town), later = [], { sign, stand } = flipped, rooms = [], put = (face, w, h, x, y, z, facing) => sign(face, w, h, x, y, z, { "x+": [1, 0], "x-": [-1, 0], "z+": [0, 1], "z-": [0, -1] }[facing]);
     const [x0, x1] = [south - LANE / 2, south + LANE / 2], foot = descend(b, south, HEAD, -1, LANE - 0.36, FLOOR, FS), LINE = 21.6, FRONT = 28.6, A = -21.5, C = 7.6, H = FS + 3.05;
     const HALL = [-19.4, -7.2], G = [-16.6, -10.4], MID = (HALL[0] + HALL[1]) / 2;
     rooms.push([x0, x1, foot - 0.4, HEAD, FS - 0.1, CEIL + 0.1], [x0, EAST, HALL[0], HEAD - 2.1, FS - 0.1, H + 0.1], [LINE, FRONT, HALL[0], HALL[1], FS - 0.1, H + 4.6]);
@@ -206,7 +235,7 @@ export function* yuen(town, sign, plate, onRoad, bounds, { deck, heads }) {
     const END = foot - 0.3;
     wall(b, "z", x0 + 0.06, A, HEAD, GROUND, FS + 3, PLASTER, { thick: 0.12 });
     wall(b, "z", x0 + 0.06, END, HEAD, FS + 3, TOP, BROWN, { glass: [FLOOR - 0.2, FLOOR + 1.9], thick: 0.12 });
-    wall(b, "z", x1, END, HEAD, FS, FS + 3, PLASTER, { thick: 0.1 });
+    wall(b, "z", x1, foot + 2.4, HEAD, FS, FS + 3, PLASTER, { thick: 0.1 }); // 下り口の側は、広間へ歩き出せるよう開ける
     wall(b, "z", x1, END, HEAD, FS + 3, TOP, BROWN, { glass: [FLOOR - 0.2, FLOOR + 1.9], thick: 0.1 });
     box(b, x0, x1, FS + 2.7, TOP, END - 0.1, END + 0.1, BROWN);
     box(b, x0 - 0.2, x1 + 0.2, TOP, TOP + 0.16, END - 0.3, HEAD, GREEN);
@@ -227,15 +256,18 @@ export function* yuen(town, sign, plate, onRoad, bounds, { deck, heads }) {
     for (const [z, from] of [[HALL[0], x0], [HALL[1], EAST]]) { wall(b, "x", z, from, FRONT, FS, H, CREAM); box(b, from, FRONT, FS, FS + 0.95, z - 0.1, z + 0.1, "#b79f7d"); }
     box(b, LINE - 0.08, LINE + 0.08, FS + 2.95, H + 0.6, HALL[0], HALL[1], PLASTER); // 改札の上の垂れ壁
     for (const [p, q] of [[HALL[0], G[0]], [G[1], HALL[1]]]) { wall(b, "z", LINE, p, q, FS, H, PLASTER); box(b, LINE + 0.08, LINE + 0.12, FS + 1, FS + 2.1, p + 0.5, q - 0.5, "#86a4ae"); }
-    box(b, x0, LINE, H - 0.1, H, A, HEAD - 2.1, CEILING);
+    box(b, x1, LINE, H - 0.1, H, A, HEAD - 2.1, CEILING);
+    box(b, x0, x1, H - 0.1, H, A, END, CEILING); // 階段の棟の上は、下り口の先だけ。階段が天井を突き抜けないように
     box(b, LINE, EAST, H - 0.1, H, HALL[1], HEAD - 2.1, CEILING);
-    gates(b, sign, LINE, 1, G, FS, H + 0.6, 6);
+    later.push(() => gates(b, sign0, LINE, 1, [MIRROR - G[1], MIRROR - G[0]], FS, H + 0.6, 6));
     mat(b, south, LINE - 1.4, -13.65, -13.35, FS + 0.018, "guideX", 0.3);
-    ticketing(b, (LINE + FRONT) / 2 + 0.3, HALL[0] + 0.12, 1, 4, FS);
+    later.push(() => ticketing(b, (LINE + FRONT) / 2 + 0.3, MIRROR - (HALL[0] + 0.12), -1, 4, FS));
     sign(board([[null, "きっぱうりば", "Tickets"]], 1.9, 0.34, "#1d2b52", "#ffffff"), 1.9, 0.34, (LINE + FRONT) / 2 + 0.3, FS + 2.45, HALL[0] + 0.14, [0, 1]);
     for (const k of [0, 1.15]) drinks(b, put, FRONT - 1.4 - k, FS, HALL[1] - 0.5, "z-", k ? "blue" : "red");
     const half = (HALL[1] - HALL[0]) / 2 + 0.5, RISE = 4.4;
-    gambrel(b, x0 - 0.1, FRONT, MID, half, H, RISE, { arch: false });
+    gambrel(b, x1 + 0.1, FRONT, MID, half, H, RISE, { arch: false, roof: BROWN_ROOF }); // 階段の棟（x0〜x1）には屋根をかけない。階段が突き抜ける
+    box(b, x0 - 0.1, x1 + 0.1, H, H + 0.16, HALL[0] - 0.2, END, BROWN_ROOF); // 階段の下り口の先の、低い屋根
+    box(b, x1, EAST + 0.1, H, H + 0.16, HALL[1] - 0.1, HEAD - 2.0, BROWN_ROOF); // 改札の中の通路の屋根
     for (let x = LINE + 1.2; x < FRONT - 0.5; x += 2) { // 小屋組
       const ring = profile(half - 0.25, RISE - 0.2), at = ([t, h]) => [x, H + h, MID + t];
       box(b, x - 0.1, x + 0.1, H - 0.05, H + 0.2, HALL[0], HALL[1], "#2a211c");
@@ -255,7 +287,7 @@ export function* yuen(town, sign, plate, onRoad, bounds, { deck, heads }) {
     box(b, far - 0.1, far + 0.02, eave + 0.4, eave + 1.5, MID - 2.68, MID + 2.68, TIMBER);
     slope(b, [FRONT, (A + C) / 2], [far, (A + C) / 2], C - A + 0.8, [eave + 0.45, eave + 0.65], [eave + 0.05, eave + 0.25], GREEN);
     box(b, far - 0.08, far + 0.1, eave, eave + 0.34, A - 0.4, C + 0.4, TIMBER);
-    for (const z of [-21.2, -17.2, -13.3, -9.4, -5.4, -1.4, 2.8, 7.2]) box(b, far - 0.5, far - 0.1, GROUND, eave + 0.06, z - 0.2, z + 0.2, TIMBER);
+    for (const z of [-21.2, -17.2, -13.3, -9.4, -5.4, -1.4, 2.8, 7.2].map((v) => v)) box(b, far - 0.5, far - 0.1, GROUND, eave + 0.06, z - 0.2, z + 0.2, TIMBER);
     // 両脇の低い棟。左は事務室、右は店と銀行の ATM
     box(b, x0, FRONT, GROUND, H, A, HALL[0] - 0.08, PLASTER);
     box(b, EAST + 0.06, FRONT - 0.95, GROUND, H, HALL[1] + 0.08, C, PLASTER);
@@ -278,5 +310,8 @@ export function* yuen(town, sign, plate, onRoad, bounds, { deck, heads }) {
     for (const t of [0, 0.33, 0.66, 1]) box(b, FRONT + 2.17, FRONT + 2.23, GROUND, GROUND + 0.02 + (FS - GROUND) * (1 - t) + 0.86, HALL[1] + 7 * t - 0.03, HALL[1] + 7 * t + 0.03, STEEL);
     mat(b, LINE + 6, FRONT + 0.2, -13.65, -13.35, FS + 0.02, "guideX", 0.3);
     for (const [x, z, y] of [[24.6, -17.4, 3], [26.4, -10, -1.4], [18.4, -13, 1.5]]) stand(x, FS, z, y);
+    flip(town, marks);
+    outerRooms.push(...flipped.rooms(rooms));
+    later.forEach((run) => run());
   }
 }

@@ -1,5 +1,5 @@
 // 運転台の計器画面（左）、懐中時計（中央）、運転情報画面（右）を描いて動かす。
-import { NUMERALS } from "./numerals.js?v=76";
+import { NUMERALS } from "./numerals.js?v=77";
 
 const $ = (selector) => document.querySelector(selector);
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));

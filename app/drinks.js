@@ -1,9 +1,9 @@
 // 自動販売機。JR の駅は、白い機械に青緑の曲線の塗り分け。ほかは、よくある赤い機械と青い機械。色と並びは写真に合わせ、会社や商品の標章は入れない。
 import * as THREE from "three";
-import "./blocks.js?v=76"; // 塗装の材質 enamel
-import { MATERIALS } from "./scenery.js?v=76";
-import { baked, contact, MARK, markCorners } from "./shade.js?v=76";
-import { panel as flat } from "./shukugawara.js?v=76";
+import "./blocks.js?v=77"; // 塗装の材質 enamel
+import { MATERIALS } from "./scenery.js?v=77";
+import { baked, contact, MARK, markCorners } from "./shade.js?v=77";
+import { panel as flat } from "./shukugawara.js?v=77";
 
 const TEAL = "#0f7487";
 const SIZE = [1.05, 1.75, 0.75]; // 幅・高さ・奥行き (m)

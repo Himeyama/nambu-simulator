@@ -3,13 +3,13 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { markCars } from "./bake.js?v=76";
-import { BANDS, bandColor, LAYERS, LIVERIES, split, WHEELS } from "./e233.js?v=76";
-import { doorways } from "./gates.js?v=76";
-import { SUN, tuneTrain } from "./light.js?v=76";
-import { E235, GREEN, JR, KEIKYU, N700S, ODAKYU } from "./stock.js?v=76";
-import { Post } from "./post.js?v=76";
-import { destination, endLamps, hidden, shadowBox } from "./trains.js?v=76";
+import { markCars } from "./bake.js?v=77";
+import { BANDS, bandColor, LAYERS, LIVERIES, split, WHEELS } from "./e233.js?v=77";
+import { doorways } from "./gates.js?v=77";
+import { SUN, tuneTrain } from "./light.js?v=77";
+import { E235, GREEN, JR, KEIKYU, N700S, ODAKYU } from "./stock.js?v=77";
+import { Post } from "./post.js?v=77";
+import { destination, endLamps, hidden, shadowBox } from "./trains.js?v=77";
 
 const E233 = "e233-nambu-6cars.glb?v=2";
 /** cars は両数、long は1両の長さ (m)、pans はモデルのパンタグラフ付きの車両を使う位置、greens は2階建てのグリーン車の位置。stock は、E233系でない車両の寸法と、陰影の絵 (stock.js)、doors は、ドアが動くか。inner は、車内だけのファイルで、編成を表示したあとに読む。greenUrl は、グリーン車の外側のファイル。 */
