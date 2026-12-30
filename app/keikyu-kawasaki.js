@@ -2,16 +2,16 @@
 // 中央口は南西の端の1階、西口は北東寄りの中2階。並びは構内図から、見た目は駅の中を歩く動画と写真から。高さと細かい寸法は推定。会社の標章は入れない。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=82";
-import { wickets } from "./wickets.js?v=82";
-import { escalator } from "./escalators.js?v=82";
-import { drinks } from "./drinks.js?v=82";
-import { mat, panel, write } from "./shukugawara.js?v=82";
-import { glazing, underside } from "./plaza.js?v=82";
-import { nameSign } from "./entrances.js?v=82";
-import { keikyuSign, keikyuTrack } from "./keikyu.js?v=82";
-import { CHARTED2, block, board, cells, incline, lamplit, lockers, long, shopfront, stepLine, ticketing } from "./kawasaki.js?v=82";
-import { Charts } from "./roomlight.js?v=82";
+import { MATERIALS } from "./scenery.js?v=83";
+import { wickets } from "./wickets.js?v=83";
+import { escalator } from "./escalators.js?v=83";
+import { drinks } from "./drinks.js?v=83";
+import { mat, panel, write } from "./shukugawara.js?v=83";
+import { glazing, underside } from "./plaza.js?v=83";
+import { nameSign } from "./entrances.js?v=83";
+import { keikyuSign, keikyuTrack } from "./keikyu.js?v=83";
+import { CHARTED2, block, board, cells, incline, lamplit, lockers, long, shopfront, stepLine, ticketing } from "./kawasaki.js?v=83";
+import { Charts } from "./roomlight.js?v=83";
 
 const GROUND = -0.6;
 export const LOW = -0.36, MID = 1.9, LID = 4.72; // 1階の床、中2階の床、天井

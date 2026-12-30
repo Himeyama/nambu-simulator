@@ -1,11 +1,11 @@
 // 地面。標高の格子どおりに起伏をつけ、街は区画ごとに舗装・コンクリート・砂利・土、草地と斜面は緑にし、OpenStreetMap の道路の位置に白線・歩道・横断歩道を描く。
 // 道路などは地面に沿わせ、奥行きを書かずに renderOrder の順で塗り重ねる。
 // 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
-import { pit, PIT } from "./underground.js?v=82";
+import { pit, PIT } from "./underground.js?v=83";
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=82";
-import { SKIN } from "./photos.js?v=82";
-import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=82";
+import { SIGHT } from "./light.js?v=83";
+import { SKIN } from "./photos.js?v=83";
+import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=83";
 
 const GROUND = -0.6;
 const flat = { depthWrite: false, roughness: 0.93 };

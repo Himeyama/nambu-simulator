@@ -2,16 +2,16 @@
 // ルフロン・ラゾーナ・川崎タワーへ続く歩行者デッキ、北口の通路とバス乗り場の屋根。ラゾーナの建物は lazona.js で作る。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は OSM と航空写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { Charts } from "./roomlight.js?v=82";
-import { PLAZA, lazona } from "./lazona.js?v=82";
-import { hollow } from "./entrances.js?v=82";
-import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=82";
-import { WELL } from "./concourse.js?v=82";
-import { FLOOR as INNER, SLAB, CHARTED, interior, lamplit } from "./kawasaki.js?v=82";
-import { MAIN, STAIRS, VOID } from "./underground.js?v=82";
-import { azalea } from "./azalea.js?v=82";
-import { escalator } from "./escalators.js?v=82";
-import shape from "./plaza-data.js?v=82";
+import { Charts } from "./roomlight.js?v=83";
+import { PLAZA, lazona } from "./lazona.js?v=83";
+import { hollow } from "./entrances.js?v=83";
+import { azaleaLetters, azaleaMark, kawasakiName } from "./marks.js?v=83";
+import { WELL } from "./concourse.js?v=83";
+import { FLOOR as INNER, SLAB, CHARTED, interior, lamplit } from "./kawasaki.js?v=83";
+import { MAIN, STAIRS, VOID } from "./underground.js?v=83";
+import { azalea } from "./azalea.js?v=83";
+import { escalator } from "./escalators.js?v=83";
+import shape from "./plaza-data.js?v=83";
 
 const GROUND = -0.6, DECK = 6.4, ROOF = 3.4; // ROOF はバス乗り場の上屋の高さ
 export const STEEL = "#e3e7e7", STONE = "#c3c4bf", FRAME = "#d9dedd";

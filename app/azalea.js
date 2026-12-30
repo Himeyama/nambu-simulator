@@ -2,13 +2,13 @@
 // 通路と店の並びは公式の館内図 (https://www.azalea.co.jp/floorguide/) を OpenStreetMap の出口の位置に合わせたもの、床・天井・柱の見た目は中を歩く動画から。深さと高さは推定。
 // 店の名前は館内図のとおりだが、店の中は、業種ごとの共通の作り。閉じた所は、シャッターで塞いである。
 // 座標は [m, z]。m は横位置だが、通路がまっすぐになるように曲がりを戻してある（shift）。z は駅の中心からの距離。
-import { cellUV, shopSheet } from "./shops.js?v=82";
+import { cellUV, shopSheet } from "./shops.js?v=83";
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=82";
-import { bar, flight, gap, lerp } from "./plaza.js?v=82";
-import { panel, write } from "./shukugawara.js?v=82";
-import { escalator } from "./escalators.js?v=82";
-import { HEAD, LOW, MAIN, STAIRS, VOID } from "./underground.js?v=82";
+import { Builder, MATERIALS } from "./scenery.js?v=83";
+import { bar, flight, gap, lerp } from "./plaza.js?v=83";
+import { panel, write } from "./shukugawara.js?v=83";
+import { escalator } from "./escalators.js?v=83";
+import { HEAD, LOW, MAIN, STAIRS, VOID } from "./underground.js?v=83";
 
 const GROUND = -0.6, CEIL = LOW + HEAD, OPEN = 2.45; // OPEN は、店の口の高さ
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif';

@@ -1,8 +1,8 @@
 // 南武線のほかの列車。すれ違う向きは時刻表どおりに走り、自分と同じ向きは、前を1本走る。
 import * as THREE from "three";
-import { parts } from "./e233.js?v=82";
-import { doorways } from "./gates.js?v=82";
-import { Journey } from "./motion.js?v=82";
+import { parts } from "./e233.js?v=83";
+import { doorways } from "./gates.js?v=83";
+import { Journey } from "./motion.js?v=83";
 
 const HALF = 60;
 const SHOWN = 950;
