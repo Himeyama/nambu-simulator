@@ -55,13 +55,15 @@ export const PHOTO = `
   uniform float metres_[${COUNT}];
   vec3 shot_(vec2 place, float skin) { vec3 c = texture(photo_, vec3(place / metres_[int(skin)], skin)).rgb; return 4.0 * c * c; }
   vec2 slope_(vec2 place, float skin) { return texture(relief_, vec3(place / metres_[int(skin)], skin)).rg * 2.0 - 1.0; }
-  vec2 tilt_ = vec2(0.0); // 塗るときに決めた傾きを、面の向きの計算へ渡す`;
+  vec2 tilt_ = vec2(0.0); // 塗るときに決めた傾きを、面の向きの計算へ渡す
+  float coarse_ = 0.75; // 塗るときに決めた写真の粗さ。0.75 は、材質の粗さをそのまま使う印
+  float rough_(vec2 place, float skin) { return texture(photo_, vec3(place / metres_[int(skin)], skin)).a; }`;
 
 const url = (name, map) => `${FROM}/Textures/jpg/1k/${name}/${name}_${map}_1k.jpg`;
 /** すべての表面が届いたら終わる。1枚でも届かなければ、その面だけ模様なしになる。 */
 export const surfaces = Promise.all(names.map(async (name, i) => {
   try {
-    const { color, tilt } = await fetchPhoto("layer", url(SKINS[name][0], "diff"), url(SKINS[name][0], "nor_gl"));
+    const { color, tilt } = await fetchPhoto("layer", url(SKINS[name][0], "diff"), url(SKINS[name][0], "nor_gl"), url(SKINS[name][0], "arm"));
     for (const [map, list] of [[colors, color], [tilts, tilt]]) {
       map.image.data.set(list, i * list.length);
       map.addLayerUpdate(i);

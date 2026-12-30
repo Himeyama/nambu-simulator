@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>書き出しています</title>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+} }
+</script>
+<p id="m">路地の形を組み立てています</p>
+<script type="module">
+// 路地の形を、Blender でレンダリングするために書き出す。scripts/export_street.py が受け取る。
+// 材質は three.js のノードなので書き出せない。材質名（asphalt・stucco…）だけを glb に残し、Blender 側で写真から組み直す。
+import * as THREE from "three/webgpu";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { loadMaterials, loadModels, loadSky } from "./assets.js";
+import { END, START, buildTown, place, roadPaint } from "./town.js";
+
+const say = t => { document.getElementById("m").textContent = t; document.title = t; };
+const post = (name, body) => fetch(`/out/${name}`, { method: "POST", body }).then(r => { if (!r.ok) throw new Error(`${name}: ${r.status}`); });
+try {
+  const paint = roadPaint();
+  const SKY = { day: ["kloofendal_48d_partly_cloudy_puresky", 2.45], evening: ["qwantani_late_afternoon_puresky", 2.2] };
+  const sky = await loadSky(...SKY.day);
+  const [materials, models] = await Promise.all([loadMaterials(paint, END - START), loadModels()]);
+  const town = buildTown(materials, models);
+  town.updateMatrixWorld(true);
+
+  // 実体化: 同じ形のまとめ描き（InstancedMesh）を、1つずつの Mesh に開く
+  const names = new Map(Object.entries(materials).map(([k, m]) => [m, k]));
+  const plain = new Map();
+  const swap = m => {
+    const key = names.get(m) ?? (m.isNodeMaterial ? "leaf" : null);
+    if (!key) return m; // 写真素材のモデル（エアコン・車・鉢）は、材質も画像もそのまま
+    if (!plain.has(key)) plain.set(key, new THREE.MeshStandardMaterial({ name: key, color: key === "leaf" ? "#4a6a2a" : "#ffffff", vertexColors: true, side: key === "leaf" ? THREE.DoubleSide : THREE.FrontSide }));
+    return plain.get(key);
+  };
+  const out = new THREE.Group();
+  town.traverse(o => {
+    if (!o.isMesh) return;
+    const geometry = o.geometry, material = swap(o.material);
+    if (o.isInstancedMesh) {
+      const m = new THREE.Matrix4();
+      for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); const c = new THREE.Mesh(geometry, material); c.applyMatrix4(m); out.add(c); }
+    } else { const c = new THREE.Mesh(geometry, material); c.applyMatrix4(o.matrixWorld); out.add(c); }
+  });
+  say(`書き出しています（${out.children.length} 個）`);
+
+  const glb = await new GLTFExporter().parseAsync(out, { binary: true, onlyVisible: false });
+  await post("street.glb", glb);
+
+  // 道の白線・継ぎはぎ・ひびの絵（R・G・B）
+  await post("paint.png", await new Promise(r => (paint.image ?? paint).toBlob(r, "image/png")));
+
+  // 太陽の向きと、道に沿ったカメラの通り道
+  const path = [];
+  for (let s = START; s <= END; s += 1) { const p = place(s, 0); path.push([s, p.x, p.z, p.h]); }
+  await post("meta.json", JSON.stringify({ sun: sky.sun.toArray(), irradiance: sky.irradiance, haze: sky.haze.toArray(), start: START, end: END, path }));
+  say("書き出しました");
+} catch (e) { console.error(e); say(`失敗: ${e.message}`); }
+</script>

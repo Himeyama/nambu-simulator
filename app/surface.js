@@ -42,6 +42,7 @@ export const TERRAIN = `${SOIL}${PHOTO}
     float swap = smoothstep(0.42, 0.58, noise(place * 0.31));
     vec2 a = slope_(place, skin), b = slope_(other, skin);
     tilt_ = mix(a, vec2(b.x * 0.8 + b.y * 0.6, b.y * 0.8 - b.x * 0.6), swap) * strength;
+    coarse_ = mix(rough_(place, skin), rough_(other, skin), swap) * 0.95; // 路面は、骨材の出っぱりでつやが違う
     return mix(shot_(place, skin), shot_(other, skin), swap);
   }
   /** 細かい粒。noise の乱数は、細かく使うと格子が見えるので、整数で混ぜる。 */
@@ -64,20 +65,29 @@ export const TERRAIN = `${SOIL}${PHOTO}
     }
     // 古びた所にだけ入る、細いひび
     if (depth < 90.0) {
-      vec2 bend = place * 0.55 + (vec2(noise(place * 2.3), noise(place * 2.3 + 19.0)) - 0.5) * 0.5;
-      float wide = 0.006 + 0.0012 * depth, crack = min(abs(noise(bend) - 0.5), abs(noise(bend * 1.9 + 31.0) - 0.5) * 1.6);
-      c *= 1.0 - 0.62 * smoothstep(wide, 0.0, crack) * smoothstep(0.5, 0.72, noise(place * 0.09 + 5.0)) * smoothstep(90.0, 30.0, depth);
+      // 等高線のような丸い輪にならないように、細かく折れ曲がらせ、所々の古びた帯にだけ、細く入れる
+      vec2 jag = vec2(noise(place * 7.0), noise(place * 7.0 + 19.0)) - 0.5, bend = place * 0.55 + (vec2(noise(place * 2.3), noise(place * 2.3 + 19.0)) - 0.5) * 0.5 + jag * 0.16;
+      float wide = 0.0025 + 0.0005 * depth, crack = min(abs(noise(bend) - 0.5), abs(noise(bend * 1.9 + 31.0) - 0.5) * 1.6);
+      c *= 1.0 - 0.42 * smoothstep(wide, 0.0, crack) * smoothstep(0.64, 0.84, noise(place * 0.09 + 5.0)) * smoothstep(60.0, 20.0, depth);
     }
     return vec3(0.079, 0.081, 0.084) * c * (0.6 + 0.76 * broad);
+  }
+  /** コンクリートの細かい粒・気孔・骨材。近くだけ、大きさの違う3つの粒を重ねる。 */
+  float fleck_(vec2 place, float depth) {
+    float near = smoothstep(45.0, 5.0, depth);
+    if (near <= 0.0) return 1.0;
+    vec2 q = fold(place);
+    float s = 0.45 * grit_(q * 41.0) + 0.35 * grit_(mat2(0.82, 0.57, -0.57, 0.82) * q * 97.0) + 0.2 * grit_(mat2(0.36, -0.93, 0.93, 0.36) * q * 223.0);
+    return 1.0 + near * ((s - 0.5) * 0.7 - 0.22 * smoothstep(0.2, 0.05, s)); // 暗い気孔
   }
   /** 敷地。look は tone の値で、ざらつき a から、写真を選ぶ。 */
   vec3 plot(vec4 look, vec2 place, float depth) {
     float skin = look.a < 0.4 ? ${SKIN.slab}.0 : look.a < 0.6 ? ${SKIN.asphalt}.0 : look.a < 0.9 ? ${SKIN.earth}.0 : ${SKIN.gravel}.0;
     vec3 c = mix(vec3(1.0), blend_(place, skin, 0.9), (look.a < 0.4 ? 0.95 : 0.8) * mix(0.15, 1.0, smoothstep(240.0, 50.0, depth))); // 遠くでは、写真の繰り返しを見せない
-    return look.rgb * c * (0.66 + 0.68 * stains(place));
+    return look.rgb * c * (0.66 + 0.68 * stains(place)) * (look.a < 0.6 ? fleck_(place, depth) : 1.0);
   }
   vec3 turf(vec2 place) { return meadow(place) * mix(vec3(1.0), blend_(place, ${SKIN.turf}.0, 1.1), 0.8); }`;
-export const ROUGH = "normal = normalize(normal + normalMatrix * vec3(tilt_.x, 0.0, tilt_.y));";
+export const ROUGH = "normal = normalize(normal + normalMatrix * vec3(tilt_.x, 0.0, tilt_.y)); roughnessFactor = clamp(roughnessFactor * coarse_ / 0.75, 0.2, 1.0);";
 export { PHOTOS };
 /** 地面には、周りの壁や空から回り込む光を足し、日陰が黒くつぶれないようにする。 */
 export const BOUNCE = "reflectedLight.indirectDiffuse *= 1.7;";
@@ -207,6 +217,7 @@ export const FACADE = `
   dirt = max(dirt, smoothstep(0.95, 0.0, at.y + 0.5 * noise(vec2(at.x * 1.7, 2.0))) * 0.5);
   face *= mix(0.72, 0.92, patch_) * mix(vec3(1.0), vec3(0.43, 0.39, 0.34), dirt * (0.55 + 0.7 * other));
   glassy_ = glass;
+  coarse_ = mix(0.9, mix(0.9, rough_(at, skin), 0.75) * (1.0 - 0.25 * dirt), info.b * (1.0 - glass)); // 汚れた所ほど、つやが落ちる
   tilt_ = mix(slope_(at, skin) * 0.8 * info.b, (vec2(hash(room + 5.1), hash(room + 9.7)) - 0.5) * 0.045 + (vec2(noise(at * 0.9), noise(at * 0.9 + 31.0)) - 0.5) * 0.03, glass); // ガラスは、わずかに傾いて波打つ
   if (inner && side_ > 0) tilt_ = side_ == 2 || (side_ == 4 && turned_ == 0.0) ? vec2(0.0, 30.0) : side_ == 3 ? vec2(0.0, -30.0) : vec2(30.0 * turned_, 0.0); // 床・天井・仕切りの向き
   else if (close_ > 0.0 && !flat_) { // 絵の段差の、面取りした縁
@@ -247,7 +258,7 @@ export const wall = (map, info, name, cells = 1, caves = [CAVES[name]]) => detai
     vec4 hole = holes_[cell];
     vec3 cave = caves_[cell];
     ${FACADE}`,
-  bump: "normal = normalize(normal + lean_(aside_() * tilt_.x + vec3(0.0, tilt_.y, 0.0))); roughnessFactor = mix(0.9, 0.06, glassy_);",
+  bump: "normal = normalize(normal + lean_(aside_() * tilt_.x + vec3(0.0, tilt_.y, 0.0))); roughnessFactor = mix(coarse_, 0.06, glassy_);",
   shade: `${MIRROR}${RECESS}`,
 });
 /** 屋根・コンクリートなど、絵の無い面。傾いた屋根は瓦、上を向いた面は床や屋上、立った面はコンクリートの壁になる。 */
@@ -274,8 +285,9 @@ export const plain = () => detail(new THREE.MeshStandardMaterial({ vertexColors:
     float run = (1.0 - abs(n.y)) * (1.0 - leafy) * runs_(at.x, fract(local.y / 6.0) * 6.0, 0.37) * 0.45;
     float foot = (1.0 - abs(n.y)) * smoothstep(0.7, 0.0, local.y) * 0.3;
     diffuseColor.rgb = tint * mix(vec3(1.0), vec3(0.46, 0.42, 0.37), max(pond, max(run, foot)));
-    tilt_ = slope_(at, skin) * mix(0.8, 0.0, leafy);`,
-  bump: "normal = normalize(normal + normalMatrix * (along_ * tilt_.x + rise_ * tilt_.y));",
+    tilt_ = slope_(at, skin) * mix(0.8, 0.0, leafy);
+    coarse_ = mix(0.93, rough_(at, skin), 0.75 * (1.0 - leafy));`,
+  bump: "normal = normalize(normal + normalMatrix * (along_ * tilt_.x + rise_ * tilt_.y)); roughnessFactor = clamp(coarse_, 0.2, 1.0);",
 });
 /** 砕石。同じ絵の繰り返しが目立たないように、大きさと向きの違う2枚を、むらに合わせて混ぜる。 */
 export const ballast = () => detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), "ballast", {

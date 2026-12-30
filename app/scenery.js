@@ -8,6 +8,7 @@ import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=76";
 import { SIGHT, SUN } from "./light.js?v=76";
 import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=76";
 import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=76";
+import { smalls } from "./smalls.js?v=76";
 import { Turnouts } from "./turnouts.js?v=76";
 import { Skyline } from "./skyline.js?v=76";
 import { DEEP } from "./water.js?v=76";
@@ -411,10 +412,12 @@ const onTrack = (clear, ring, x, z, low, top) => ring.some((p, i) => {
 
 const NEAR = 60; // 1階を作り込むのは、線路からこの距離までの建物 (m)
 const DOWNTOWN = 350; // 駅からこの距離までの事務所は、1階を店にする (m)
+const SMALLS = 150; // 宿河原の駅からこの距離までの建物に、小物（smalls.js）を足す (m)
 
 function realBuildings(b, rng, list, { clear, terrain, land, route, stations }, origin, tops, start) {
   const track = [0, 25, 50].map((d) => route.at(start + d)).map((p) => [p.x - origin.x, p.z - origin.z]), downtown = stations.some((s) => Math.abs(s.middle - start) < DOWNTOWN);
   const road = (x, z) => land.hasRoad(origin.x + x, origin.z + z);
+  const shuku = stations.some((s) => s.name === "宿河原" && Math.abs(s.middle - start) < SMALLS); // 小物を足す、宿河原の駅からの距離 (m)
   const cleared = stations.flatMap((s) => (s.clearing ?? []).map(([z, d]) => { const p = route.at(s.middle + z), angle = route.angle(s.middle + z); return [p.x + Math.cos(angle) * d - origin.x, p.z - Math.sin(angle) * d - origin.z]; }));
   const wells = stations.flatMap((s) => (s.decks ?? []).filter((d) => d.stairs && Math.abs(s.middle - start) < 200).map(({ stairs: [head, dir], d }) => ({ at: (px, pz) => { const p = route.at(s.middle + pz), n = route.angle(s.middle + pz); return [p.x + Math.cos(n) * px - origin.x, p.z - Math.sin(n) * px - origin.z]; }, z0: Math.min(head + dir * 0.35, head + dir * 15), z1: Math.max(head + dir * 0.35, head + dir * 15), x0: d[1] - 3.5 })));
   const inWell = (x, z) => wells.some(({ at, z0, z1, x0 }) => { const [a, c, e] = [at(x0, z0), at(x0, z1), at(x0 + 3.2, z0)], side = (m, n) => { const dx = n[0] - m[0], dz = n[1] - m[1], l = Math.hypot(dx, dz), t = ((x - m[0]) * dx + (z - m[1]) * dz) / l; return t > -0.5 && t < l + 0.5; }; return side(a, c) && side(a, e); });
@@ -449,6 +452,7 @@ function realBuildings(b, rng, list, { clear, terrain, land, route, stations }, 
     const front = set && frontage(set, ring, look.bay[0], road, rng);
     if (ring.some((p) => land.razed(origin.x + p[0], origin.z + p[1]))) continue; // 駅舎 (yuen.js など) を建てる所。隣の建物の色が変わらないように、乱数を引いた後で除く
     const simple = b.building(ring, Math.max(2.4, height - peak), { ...look, wall, roof, peak, low, faces: facing(ring, look.kind), front });
+    if (shuku && !front) smalls(b, ring, height, road); // 宿河原の駅の周りだけ、家ごとの細かい小物を足す
     if (simple && !peak && !low && height > 12) {
       const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length, cz = ring.reduce((n, p) => n + p[1], 0) / ring.length;
       b.box(cx, GROUND + height - 0.55, cz, 3, 2.8, 3, "#c9cac6"); // 屋上の設備

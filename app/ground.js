@@ -76,7 +76,7 @@ const PAINT = {
   walk: `
     vec2 tile = abs(fract(along * 1.7) - 0.5);
     float joint = smoothstep(0.44, 0.5, max(tile.x, tile.y)) * smoothstep(45.0, 10.0, vViewPosition.z);
-    vec3 slab = vec3(0.20, 0.205, 0.21) * (0.82 + 0.3 * noise(place * 0.8)) * (1.0 - 0.3 * joint);
+    vec3 slab = vec3(0.20, 0.205, 0.21) * (0.82 + 0.3 * noise(place * 0.8)) * (1.0 - 0.3 * joint) * fleck_(place, vViewPosition.z);
     float curb = 1.0 - smoothstep(0.16, 0.2, abs(along.x) - road.x);
     slab *= mix(vec3(1.0), blend_(place, ${SKIN.rough}.0, 0.6), 0.7) * (0.8 + 0.4 * stains(place));
     diffuseColor.rgb = mix(slab, vec3(0.33) * (0.75 + 0.4 * noise(along * vec2(9.0, 1.7))), road.x > 0.0 ? curb : 0.0);`,
@@ -101,6 +101,32 @@ const paint = (name) => detail(new THREE.MeshStandardMaterial(name === "road" ||
   shade: BOUNCE,
 });
 
+/**
+ * 折れ線の角を丸める。道の中心線は、地図の頂点を直線でつないだだけで、曲がり角が角張る。
+ * 頂点の両側 reach (m) まで（隣の頂点までの 45% を超えない）から、頂点を制御点とする曲線を引く。両端は動かさない。
+ */
+const CORNER = 7;
+function round(points, reach = CORNER) {
+  if (points.length < 3) return points;
+  const out = [points[0]];
+  for (let i = 1; i < points.length - 1; i++) {
+    const [a, v, c] = [points[i - 1], points[i], points[i + 1]];
+    const l1 = Math.hypot(a[0] - v[0], a[1] - v[1]), l2 = Math.hypot(c[0] - v[0], c[1] - v[1]);
+    if (l1 < 1e-6 || l2 < 1e-6) { out.push(v); continue; }
+    const u1 = [(a[0] - v[0]) / l1, (a[1] - v[1]) / l1], u2 = [(c[0] - v[0]) / l2, (c[1] - v[1]) / l2];
+    const turn = Math.PI - Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1])));
+    const d = Math.min(reach, l1 * 0.45, l2 * 0.45);
+    if (turn < 0.1 || d < 0.3) { out.push(v); continue; } // ほぼ直線
+    const from = [v[0] + u1[0] * d, v[1] + u1[1] * d], to = [v[0] + u2[0] * d, v[1] + u2[1] * d], n = Math.max(2, Math.ceil(turn / 0.2));
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, s = 1 - t;
+      out.push([s * s * from[0] + 2 * s * t * v[0] + t * t * to[0], s * s * from[1] + 2 * s * t * v[1] + t * t * to[1]]);
+    }
+  }
+  out.push(points[points.length - 1]);
+  return out;
+}
+
 const BLOCK = 1200; // 道路をまとめて描く区画の大きさ (m)。見えない区画は描かずに済む
 /** 帯状の面を集めて、区画ごとに1つのメッシュにする。 */
 export class Ribbons {
@@ -109,6 +135,7 @@ export class Ribbons {
 
   /** heights は、橋のように地面から離れる道の、点ごとの標高。 */
   add(corners, width, road, trim = [0, 0], heights = null) {
+    if (!heights) corners = round(corners);
     const points = [[...corners[0], heights?.[0]]]; // 地形に沿うように、格子と同じ間隔に区切る
     for (let i = 1; i < corners.length; i++) {
       const [p, q] = [corners[i - 1], corners[i]], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / this.terrain.cell));

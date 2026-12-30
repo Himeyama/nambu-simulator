@@ -39,7 +39,7 @@ export class Post {
         vec3 l = p - at(vUv - vec2(px.x, 0.0)), r = at(vUv + vec2(px.x, 0.0)) - p;
         vec3 d = p - at(vUv - vec2(0.0, px.y)), u = at(vUv + vec2(0.0, px.y)) - p;
         vec3 n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(d.z) < abs(u.z) ? d : u));
-        float reach = clamp(-p.z * 0.09, 0.7, 5.0);          // 陰の届く距離 (m)。遠くほど大きな陰だけを見る
+        float reach = clamp(-p.z * 0.09, 0.7, 7.0);          // 陰の届く距離 (m)。遠くほど大きな陰だけを見る
         float disk = min(reach * zoom / -p.z, 0.16);          // 画面の高さに対する半径
         float turn = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
         float sum = 0.0;
@@ -55,7 +55,7 @@ export class Post {
         }
         float open_ = pow(clamp(1.0 - sum / 18.0 * 2.1, 0.0, 1.0), 1.4);
         float fade = smoothstep(250.0, 420.0, -p.z);
-        gl_FragColor = vec4(bounce / 18.0 * 1.6 * (1.0 - fade), mix(open_, 1.0, fade));
+        gl_FragColor = vec4(bounce / 18.0 * 2.4 * (1.0 - fade), mix(open_, 1.0, fade));
       }`);
 
     // 光のにじみ。明るい所だけを抜き出して、半分ずつ縮め、広げながら足し戻す

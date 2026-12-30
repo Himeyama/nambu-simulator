@@ -59,14 +59,15 @@ async function pixels(url, size) {
 }
 
 /** 色は、平均で割った倍率にする（塗り色は、街の側で決める）。面の傾きは、横と縦の2つだけを残す。 */
-async function layer(diffuse, normal, size) {
-  const [color, slant] = await Promise.all([pixels(diffuse, size), pixels(normal, size)]), count = size * size;
+async function layer(diffuse, normal, arm, size) {
+  const [color, slant, orm] = await Promise.all([pixels(diffuse, size), pixels(normal, size), pixels(arm, size)]), count = size * size;
   const linear = Float32Array.from({ length: 256 }, (_, v) => (v / 255) ** 2.2), mean = [0, 0, 0];
   for (let i = 0; i < color.length; i += 4) for (let k = 0; k < 3; k++) mean[k] += linear[color[i + k]];
   const tables = mean.map((sum) => Uint8Array.from(linear, (v) => Math.min(255, Math.round(255 * Math.sqrt((v * count) / sum / 4))))); // 4 倍までを、暗い所を細かく
   const tilt = new Uint8Array(count * 2);
   for (let i = 0; i < count; i++) {
     for (let k = 0; k < 3; k++) color[i * 4 + k] = tables[k][color[i * 4 + k]];
+    color[i * 4 + 3] = orm[i * 4 + 1]; // 色の alpha に、写真の粗さ（arm の G）を入れる
     tilt[i * 2] = slant[i * 4];
     tilt[i * 2 + 1] = slant[i * 4 + 1];
   }
