@@ -1,12 +1,12 @@
 // 向ヶ丘遊園駅の跨線橋と、北口・南口の駅舎。並びは駅の構内図、形と色は駅の中と外を歩く動画と写真、置く場所は航空写真から決め、寸法は推定。
 // 座標は x = 線路からの横位置（南が正）、z = 駅の中心からの距離（小田原の側が正）、高さは足元の地面から。会社の標章は入れない。
-import { STEEL, bar, flight, slope } from "./plaza.js?v=78";
-import { mat, panel, write } from "./shukugawara.js?v=78";
-import { board, cells, shopfront, ticketing } from "./kawasaki.js?v=78";
-import { sleek } from "./scenery.js?v=78";
-import { wickets } from "./wickets.js?v=78";
-import { drinks } from "./drinks.js?v=78";
-import { EXIT, GATES, box, descend, hung, lamps, notices, parapet, platformSign, wall } from "./ways.js?v=78";
+import { STEEL, bar, flight, slope } from "./plaza.js?v=79";
+import { mat, panel, write } from "./shukugawara.js?v=79";
+import { board, cells, shopfront, ticketing } from "./kawasaki.js?v=79";
+import { sleek } from "./scenery.js?v=79";
+import { wickets } from "./wickets.js?v=79";
+import { drinks } from "./drinks.js?v=79";
+import { EXIT, box, descend, hung, lamps, notices, parapet, platformSign, wall } from "./ways.js?v=79";
 
 const GROUND = -0.6, LOW = GROUND + 0.08; // 北口の床
 const PLASTER = "#f3efe3", TIMBER = "#4a3427", CREAM = "#efe6cf", BROWN = "#a8937c", GREEN = "#8fae9c", CEILING = "#e9e4d6", BASE = "#8b8a84";
@@ -67,7 +67,7 @@ function gambrel(b, back, front, z, half, y, high, { arch = true, roof = GREEN }
 function gates(b, sign, line, out, [g0, g1], y, ceil, lanes) {
   const m = (g0 + g1) / 2;
   wickets(b, { along: "x", from: line - out * 0.8, dir: -out, across: [g0, g1], y: y + 0.008, guide: m, lanes });
-  hung(b, sign, [GATES(), EXIT()], 1.9, 0.4, line + out * 0.4, y + 2.75, m, [out, 0], ceil);
+  hung(b, sign, [null, EXIT()], 1.9, 0.4, line + out * 0.4, y + 2.75, m, [out, 0], ceil);
   mat(b, Math.min(line, line + out * 6), Math.max(line, line + out * 6), m - 0.15, m + 0.15, y + 0.02, "guideX", 0.3);
 }
 /** エレベーター。doors は [階の床, 扉の向き (z)] の並び。 */
@@ -194,9 +194,7 @@ export function* yuen(town, sign0, plate, onRoad, bounds, { deck, heads }) {
     mat(b, LINE + 1.5, north, 33.95, 34.25, LOW + 0.018, "guideX", 0.3);
     mat(b, north - 0.15, north + 0.15, foot + 0.4, 34.1, LOW + 0.019, "guideZ", 0.3);
     box(b, FRONT + 0.6, LINE - 0.5, GROUND, H, A, A + 0.28, PLASTER); // 券売機の並ぶ左の壁
-    later.push(() => ticketing(b, (FRONT + LINE) / 2 - 0.2, MIRROR - (A + 0.3), -1, 4, LOW));
-    sign(board([[null, "きっぱうりば", "Tickets"]], 1.9, 0.34, "#1d2b52", "#ffffff"), 1.9, 0.34, (FRONT + LINE) / 2 - 0.2, LOW + 2.45, A + 0.32, [0, 1]);
-    for (const [x, z] of [[FRONT + 0.2, OPEN[0]], [FRONT + 0.2, 34.1], [FRONT + 0.2, 37.6], [FRONT + 0.2, OPEN[1]]]) box(b, x - 0.15, x + 0.15, LOW, H, z - 0.15, z + 0.15, TIMBER);
+    later.push(() => ticketing(b, (FRONT + LINE) / 2 - 0.2, MIRROR - (A + 0.3), -1, 4, LOW));    for (const [x, z] of [[FRONT + 0.2, OPEN[0]], [FRONT + 0.2, 34.1], [FRONT + 0.2, 37.6], [FRONT + 0.2, OPEN[1]]]) box(b, x - 0.15, x + 0.15, LOW, H, z - 0.15, z + 0.15, TIMBER);
     gambrel(b, BACK + 0.2, FRONT, 35.5, 6.7, H, 5.2, { roof: BROWN_ROOF });
     // 横に長いひさしと、その上の小さな投光器
     const far = FRONT - 2.1, eave = LOW + 2.62;
@@ -261,9 +259,7 @@ export function* yuen(town, sign0, plate, onRoad, bounds, { deck, heads }) {
     box(b, LINE, EAST, H - 0.1, H, HALL[1], HEAD - 2.1, CEILING);
     later.push(() => gates(b, sign0, LINE, 1, [MIRROR - G[1], MIRROR - G[0]], FS, H + 0.6, 6));
     mat(b, south, LINE - 1.4, -13.65, -13.35, FS + 0.018, "guideX", 0.3);
-    later.push(() => ticketing(b, (LINE + FRONT) / 2 + 0.3, MIRROR - (HALL[0] + 0.12), -1, 4, FS));
-    sign(board([[null, "きっぱうりば", "Tickets"]], 1.9, 0.34, "#1d2b52", "#ffffff"), 1.9, 0.34, (LINE + FRONT) / 2 + 0.3, FS + 2.45, HALL[0] + 0.14, [0, 1]);
-    for (const k of [0, 1.15]) drinks(b, put, FRONT - 1.4 - k, FS, HALL[1] - 0.5, "z-", k ? "blue" : "red");
+    later.push(() => ticketing(b, (LINE + FRONT) / 2 + 0.3, MIRROR - (HALL[0] + 0.12), -1, 4, FS));    for (const k of [0, 1.15]) drinks(b, put, FRONT - 1.4 - k, FS, HALL[1] - 0.5, "z-", k ? "blue" : "red");
     const half = (HALL[1] - HALL[0]) / 2 + 0.5, RISE = 4.4;
     gambrel(b, x1 + 0.1, FRONT, MID, half, H, RISE, { arch: false, roof: BROWN_ROOF }); // 階段の棟（x0〜x1）には屋根をかけない。階段が突き抜ける
     box(b, x0 - 0.1, x1 + 0.1, H, H + 0.16, HALL[0] - 0.2, END, BROWN_ROOF); // 階段の下り口の先の、低い屋根

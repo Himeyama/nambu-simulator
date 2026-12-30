@@ -2,16 +2,16 @@
 // 中央口は南西の端の1階、西口は北東寄りの中2階。並びは構内図から、見た目は駅の中を歩く動画と写真から。高さと細かい寸法は推定。会社の標章は入れない。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=78";
-import { wickets } from "./wickets.js?v=78";
-import { escalator } from "./escalators.js?v=78";
-import { drinks } from "./drinks.js?v=78";
-import { mat, panel, write } from "./shukugawara.js?v=78";
-import { glazing, underside } from "./plaza.js?v=78";
-import { nameSign } from "./entrances.js?v=78";
-import { keikyuSign, keikyuTrack } from "./keikyu.js?v=78";
-import { CHARTED2, block, board, cells, incline, lamplit, lockers, long, shopfront, stepLine, ticketing } from "./kawasaki.js?v=78";
-import { Charts } from "./roomlight.js?v=78";
+import { MATERIALS } from "./scenery.js?v=79";
+import { wickets } from "./wickets.js?v=79";
+import { escalator } from "./escalators.js?v=79";
+import { drinks } from "./drinks.js?v=79";
+import { mat, panel, write } from "./shukugawara.js?v=79";
+import { glazing, underside } from "./plaza.js?v=79";
+import { nameSign } from "./entrances.js?v=79";
+import { keikyuSign, keikyuTrack } from "./keikyu.js?v=79";
+import { CHARTED2, block, board, cells, incline, lamplit, lockers, long, shopfront, stepLine, ticketing } from "./kawasaki.js?v=79";
+import { Charts } from "./roomlight.js?v=79";
 
 const GROUND = -0.6;
 export const LOW = -0.36, MID = 1.9, LID = 4.72; // 1階の床、中2階の床、天井
@@ -121,8 +121,7 @@ export function* keikyuKawasaki(town, hang, plate, onRoad, bounds, { center, dec
     block(b, x1 - 1.1, x1 - 0.3, LOW, LOW + 0.74, 81, 84.6, "#c9cbc7"); block(b, x0, x0 + 0.5, LOW, LOW + 1.9, 80.6, 85, "#b9beba");
     ticketing(b, (x0 + x1) / 2, GATE + 0.01, 1, 3, LOW);
     b.box((x0 + x1) / 2, LOW + 2.32, GATE + 0.05, 4.2, 0.62, 0.1, NAVY);
-    hang(board([[null, "きっぷうりば", "Tickets"], [null, "チャージ", "IC Card Charge", 0.7]], 4, 0.54, NAVY, "#ffffff"), 4, 0.54, (x0 + x1) / 2, LOW + 2.63, GATE + 0.12, [0, 1]);
-    navy([[null, "駅事務室　きっぷ・精算", "Station Office", 1]], 4.4, 0.5, x1 + 0.06, LOW + 2.98, 82.6, [1, 0]); }
+  }
   hang(chart(), 1.5, 1.03, 7.95, LOW + 1.6, g1 + 0.02, [0, 1]);
   yield;
 

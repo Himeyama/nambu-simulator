@@ -1,11 +1,11 @@
 // 宿河原駅の駅舎と、駅の周り。改札口の上屋、線路をまたぐ自由通路、駅前の店。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と駅正面の写真から、奥行きと高さは推定。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=78";
-import { sellers } from "./sellers.js?v=78";
-import { wickets } from "./wickets.js?v=78";
-import { FARES_ASPECT, FARES_HEIGHT, FARES_WIDTH, drawFares } from "./fares.js?v=78";
-import { STEEL, bar, flight, prism, rectangle, signboard, upright } from "./plaza.js?v=78";
+import { MATERIALS } from "./scenery.js?v=79";
+import { sellers } from "./sellers.js?v=79";
+import { wickets } from "./wickets.js?v=79";
+import { FARES_ASPECT, FARES_HEIGHT, FARES_WIDTH, drawFares } from "./fares.js?v=79";
+import { STEEL, bar, flight, prism, rectangle, signboard, upright } from "./plaza.js?v=79";
 
 const GROUND = -0.6, TOP = 1.1, DECK = 6.4;
 const CREAM = "#e9e0c8", BROWN = "#6b4a4a", BRICK = "#80574f", SLATE = "#7f8c97";
@@ -165,7 +165,6 @@ export function* shukugawara(b, sign, plate, onRoad) {
 
   // ---- 改札口 ----
   wickets(b, { along: "x", from: -17.8, dir: 1, across: [1.8, 10.65], y: FLOOR, guide: 5.5, lanes: 4 });
-  sign(plate("改札口　Ticket gates", { back: "#f4f5f3", ink: "#26302c", size: 46 }), 3.6, 0.5, -17.6, CEIL - 0.45, 6.3, [-1, 0]);
   for (const z of [4.7, 7.9]) b.box(-17.57, CEIL - 0.25, z, 0.05, 0.25, 0.05, "#54595b");
   sign(clock(), 0.62, 0.62, -17.6, CEIL - 0.5, 9.2, [-1, 0]);
   b.box(-17.55, CEIL - 0.6, 9.2, 0.06, 0.6, 0.08, "#54595b");
@@ -187,7 +186,6 @@ export function* shukugawara(b, sign, plate, onRoad) {
   b.box(-20.6, GROUND, (ZM + Z1) / 2, 0.2, CEIL - GROUND, Z1 - ZM, CREAM);
   b.box(-20.76, FLOOR + 0.55, 14.4, 0.12, 1.75, 5.1, "#2f8a57");
   sellers(b, { x: -20.82, out: -1, y: FLOOR, z: 14.4, count: 3, pitch: 1.65, back: null });
-  sign(plate("きっぷ　Tickets", { back: "#2f8a57", size: 60, height: 100 }), 2.2, 0.3, -20.85, FLOOR + 2.4, 14.4, [-1, 0]);
   sign(routeMap("宿河原"), 3.6, 3.6 / FARES_ASPECT, -20.72, FLOOR + 2.6 + 1.8 / FARES_ASPECT, 14.4, [-1, 0]);
   // 置き看板・案内図・屋根の上の物
   b.box(-25.8, FLOOR, 11.1, 0.36, 1.25, 0.8, "#2a62a8");

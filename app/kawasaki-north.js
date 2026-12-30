@@ -1,8 +1,8 @@
 // 川崎駅の北改札のまわり。改札の手前の天井の低い前室、駅員のいる窓口、改札の外の北口の通路、改札内の西側の店。
 // 並びと見た目は駅の中を歩く動画から。細かい寸法は推定。会社の標章は入れない。座標は kawasaki.js と同じ。
 import * as THREE from "three";
-import { mat, panel, write } from "./shukugawara.js?v=78";
-import { FLOOR, block, board, cells, ribbed, shopfront, ticketing } from "./kawasaki.js?v=78";
+import { mat, panel, write } from "./shukugawara.js?v=79";
+import { FLOOR, block, board, cells, ribbed, shopfront, ticketing } from "./kawasaki.js?v=79";
 
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif';
 const WHITE = "#f1f2f0", NAVY = "#1b2750", STONE = "#b7b3aa", METAL = "#7a766f", STEEL = "#aeb4b7", DARK = "#2a2d31", PAPER = "#f4f5f3";
@@ -123,7 +123,6 @@ export function* northPassage(b, hang, stand) {
   // 改札の横のきっぷうりば
   ticketing(b, -4.3, 87.0, 1, 4);
   b.box(-4.3, FLOOR + 2.34, 87.05, 6.6, 0.6, 0.1, "#1f8a4c");
-  hang(board([[null, "きっぷうりば", "Tickets"], [null, "指定席券売機", "Reserved Seat Tickets", 1.2]], 6.4, 0.54, "#1f8a4c", "#ffffff"), 6.4, 0.54, -4.3, FLOOR + 2.64, 87.12, [0, 1]);
   for (const [p, q] of [[-19.3, -18.5], [2.6, 3.6]]) block(b, p, q, FLOOR, 10.35, 86.99, 87.35, STONE); // 石の柱
   // 向かいの店。木の色の間口に、暖かい灯り
   const S = 95.95;

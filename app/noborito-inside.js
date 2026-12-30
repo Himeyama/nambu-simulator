@@ -1,13 +1,13 @@
 // 登戸駅の中。南武線の橋上の改札階とホームへの階段、小田急の中央口・改札・ホームへの階段。広場のデッキ・地上への階段と、歩いてつながる。
 // 並びと見た目は駅の中を歩く動画から。高さと細かい寸法は推定。会社の標章と、店の名前は入れない。
 // noboritoGates は南武線、noboritoOdakyu は小田原線の駅の座標で、どちらも x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。
-import { wickets } from "./wickets.js?v=78";
-import { escalator } from "./escalators.js?v=78";
-import { drinks } from "./drinks.js?v=78";
-import { mat, panel, write } from "./shukugawara.js?v=78";
-import { bar, glazing, inside, lerp, prism, underside } from "./plaza.js?v=78";
-import { CHARTED4, block, board, cells, incline, lamplit, lockers, long, shopfront, stepLine, ticketing } from "./kawasaki.js?v=78";
-import { Charts } from "./roomlight.js?v=78";
+import { wickets } from "./wickets.js?v=79";
+import { escalator } from "./escalators.js?v=79";
+import { drinks } from "./drinks.js?v=79";
+import { mat, panel, write } from "./shukugawara.js?v=79";
+import { bar, glazing, inside, lerp, prism, underside } from "./plaza.js?v=79";
+import { CHARTED4, block, board, cells, incline, lamplit, lockers, long, shopfront, stepLine, ticketing } from "./kawasaki.js?v=79";
+import { Charts } from "./roomlight.js?v=79";
 
 const GROUND = -0.6, GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif';
 const WHITE = "#f2f3f1", STEEL = "#b9bec1", RAIL = "#d9dcdd", DARK = "#2a2d31", YELLOW = "#ffd21c", GREEN = "#1f7d4d", BLUE = "#1c4f9f", SKY = "#a9d6e8";
@@ -156,14 +156,12 @@ export function* noboritoGates(town, b, hang, onRoad, center) {
     block(b, x0, x1, FLOOR, FLOOR + 0.98, g0, g1, "#e3e4e1"); block(b, x0, x1, FLOOR + 0.98, FLOOR + 1.03, g0 - 0.12, g1 + 0.12, DARK); block(b, x0, x1, FLOOR + 1.03, FLOOR + 2.55, (g0 + g1) / 2 - 0.015, (g0 + g1) / 2 + 0.015, "#ffffff", "pane");
     for (let i = 0; i <= 5; i++) b.box(x0 + 0.03 + ((x1 - x0 - 0.06) * i) / 5, FLOOR + 1.03, (g0 + g1) / 2, 0.06, 1.52, 0.08, STEEL);
     block(b, x0, x1, FLOOR + 2.55, FLOOR + 3.2, g0 - 0.03, g1, GREEN); block(b, x0, x1, FLOOR + 3.2, LID, g0, g1, WHITE);
-    hang(board([[null, "登戸駅　きっぷ・ご案内", "Tickets & Information"]], 6.4, 0.52, GREEN, "#ffffff"), 6.4, 0.52, (x0 + x1) / 2, FLOOR + 2.88, g0 - 0.045, [0, -1]);
     block(b, x0 + 0.4, x1 - 0.4, FLOOR, FLOOR + 0.74, g1 + 1.1, g1 + 1.75, "#a9adae"); for (const x of [-15, -12.4, -10.2]) b.box(x, FLOOR + 0.76, g1 + 1.4, 0.55, 0.4, 0.06, "#23282b");
     block(b, x0, x1, FLOOR, LID, g1 + 3, g1 + 3.16, WHITE); block(b, x1 - 0.16, x1, FLOOR, LID, g1, g1 + 3.16, WHITE);
     hang(lineart(8.2, 2.3), 8.2, 2.3, (x0 + x1) / 2, FLOOR + 1.45, g1 + 3.18, [0, 1]); }
   // 券売機
   { const [x0, x1] = [span[1] + 0.32, EAST], m = (x0 + x1) / 2;
     block(b, x0, x1, FLOOR, LID, g0 + 0.12, g1, WHITE); b.box(m, FLOOR + 2.34, g0 + 0.06, x1 - x0, 0.66, 0.12, GREEN);
-    hang(board([[null, "きっぷ・チャージ", "Tickets & IC Card Charge", 1.2], [null, "定期券", "Commuter Pass", 0.7]], 7.4, 0.52, GREEN, "#ffffff"), 7.4, 0.52, m, FLOOR + 2.67, g0 - 0.015, [0, -1]);
     ticketing(b, m, g0 + 0.1, -1, 6, FLOOR);
     for (let k = 0; k < 5; k++) { const x = x0 + 1 + k * 1.25; for (const h of [0.5, 0.95, 1.4]) for (let i = 0; i < 3; i++) b.box(x + i * 0.3 - 0.3, FLOOR + h, g1 + 0.12, 0.23, 0.32, 0.05, [GREEN, "#d9b36a", "#6d9fc4", "#c96a5a"][(k + i + Math.round(h * 2)) % 4]); b.box(x, FLOOR, g1 + 0.07, 1.02, 1.8, 0.08, "#2f7d55"); } // 緑の冊子棚
     hang(chart(GREEN), 2.3, 1.64, x1 - 2, FLOOR + 1.6, g1 + 0.03, [0, 1]); }
@@ -377,8 +375,7 @@ export function* noboritoOdakyu(town, hang, _, onRoad, __, { center, deck }) {
   { const z = F1 - 0.12, title = (parts, w, x) => { b.box(x, LOW + 2.3, z - 0.04, w + 0.2, 0.6, 0.1, BLUE); hang(board(parts, w, 0.52, BLUE, "#ffffff"), w, 0.52, x, LOW + 2.6, z - 0.1, [0, -1]); };
     block(b, -17.2, -14.2, LOW + 1, LOW + 2.25, z - 0.04, z + 0.02, "#4d6470"); b.box(-15.7, LOW + 0.94, z - 0.2, 3, 0.07, 0.4, STEEL, "brushed"); title([[null, "駅事務室", "Station Office"]], 2.8, -15.7);
     b.box(-13.1, LOW, z - 0.3, 0.9, 0.95, 0.5, STEEL, "brushed"); { const top = LOW + 0.96; b.box(-13.1, top, z - 0.3, 0.84, 0.02, 0.46, "#e9e4d2"); for (let i = 0; i < 5; i++) b.box(-13.4 + i * 0.15, top + 0.02, z - 0.3, 0.03, 0.006, 0.36, ["#1f77c4", "#e0b21c", "#8d9391"][i % 3]); } // 触知図
-    ticketing(b, -8.8, z, -1, 4, LOW); title([[null, "きっぷ・チャージ", "Tickets & Charge"]], 4.8, -8.8);
-    ticketing(b, -3.6, z, -1, 2, LOW); title([[null, "特急券・定期券", "Limited Express / Commuter Passes"]], 3.2, -3.6);
+    ticketing(b, -8.8, z, -1, 4, LOW);    ticketing(b, -3.6, z, -1, 2, LOW); title([[null, "特急券・定期券", "Limited Express / Commuter Passes"]], 3.2, -3.6);
     hang(chart(BLUE), 2.4, 1.71, 1.2, LOW + 1.62, z - 0.02, [0, -1]);
     ticketing(b, -19.4, z, -1, 1, LOW); title([[null, "チャージ", "Charge"]], 1.8, -19.4); // 改札の中のチャージ機
   }

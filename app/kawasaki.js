@@ -2,15 +2,15 @@
 // 部屋と階段の並びは JR 東日本の構内図、壁・天井・案内の見た目は駅の中を歩く動画と写真から。高さと細かい寸法は推定。
 // 座標は plaza.js と同じで、x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離（＋が東京寄り）。
 import * as THREE from "three";
-import { Builder, MATERIALS } from "./scenery.js?v=78";
-import { wickets } from "./wickets.js?v=78";
-import { escalator } from "./escalators.js?v=78";
-import { sellers } from "./sellers.js?v=78";
-import { mat, panel, write } from "./shukugawara.js?v=78";
-import { underside } from "./plaza.js?v=78";
-import { MAIN } from "./underground.js?v=78";
-import { ekinaka, northHall, northPassage, platformNumber } from "./kawasaki-north.js?v=78";
-import { clockTower, fingerpost, gateBand, stationBand, westHall } from "./concourse.js?v=78";
+import { Builder, MATERIALS } from "./scenery.js?v=79";
+import { wickets } from "./wickets.js?v=79";
+import { escalator } from "./escalators.js?v=79";
+import { sellers } from "./sellers.js?v=79";
+import { mat, panel, write } from "./shukugawara.js?v=79";
+import { underside } from "./plaza.js?v=79";
+import { MAIN } from "./underground.js?v=79";
+import { ekinaka, northHall, northPassage, platformNumber } from "./kawasaki-north.js?v=79";
+import { clockTower, fingerpost, gateBand, stationBand, westHall } from "./concourse.js?v=79";
 
 const GROUND = -0.6;
 export const FLOOR = 6.42, SLAB = 5.5; // 改札階の床と、その下の面
@@ -417,13 +417,11 @@ export function* interior(town, hang, onRoad) {
   // 南側のきっぷうりば
   block(b, -41.8, -18.4, FLOOR, 9.1, -24, -23.6, "#dfe0dd");
   for (const x of [-36.6, -29.8, -23]) ticketing(b, x, -23.55, 1, 3);
-  hang(board([[null, "きっぷうりば", "Tickets"], [null, "指定席券売機", "Reserved Seat Tickets", 1.4]], 10, 0.62, "#1f8a4c", "#ffffff"), 10, 0.62, -30, 8.72, -23.02 + 0.06, [0, 1]);
   b.box(-30, 8.38, -23.1, 10.1, 0.68, 0.1, "#1f8a4c");
   for (const x of [-34, -26]) stand(x, -21.6, Math.PI);
   // 北側の、券売機
   block(b, -8.9, 4.8, FLOOR, 9.1, 2.6, 3, "#dfe0dd");
   for (const x of [-5.6, 1.2]) ticketing(b, x, 2.55, -1, 3);
-  hang(board([[null, "きっぷうりば", "Tickets"]], 6, 0.6, "#1f8a4c", "#ffffff"), 6, 0.6, -2.2, 8.7, 0.98, [0, -1]);
   block(b, -23.9, -18.4, FLOOR, 9.1, 2, 3, "#dfe0dd");
   yield;
   clockTower(b, hang, 12, -11, FLOOR);

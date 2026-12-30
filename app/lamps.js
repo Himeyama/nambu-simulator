@@ -4,7 +4,7 @@
 // 座標は、柱の根元が原点で、灯は走ってくる車（-z）へ向く。x は、車から見て左が正。メーカーの標章や銘板は入れない。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { dim, shadePoints, shadeShapes } from "./shade.js?v=78";
+import { dim, shadePoints, shadeShapes } from "./shade.js?v=79";
 
 const X = -2.7, Y = 5.35; // 灯器の中心
 const TYPES = [
