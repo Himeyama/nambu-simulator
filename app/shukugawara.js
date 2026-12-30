@@ -1,10 +1,11 @@
 // 宿河原駅の駅舎と、駅の周り。改札口の上屋、線路をまたぐ自由通路、駅前の店。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と駅正面の写真から、奥行きと高さは推定。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=77";
-import { sellers } from "./sellers.js?v=77";
-import { wickets } from "./wickets.js?v=77";
-import { STEEL, bar, flight, prism, rectangle, signboard, upright } from "./plaza.js?v=77";
+import { MATERIALS } from "./scenery.js?v=78";
+import { sellers } from "./sellers.js?v=78";
+import { wickets } from "./wickets.js?v=78";
+import { FARES_ASPECT, FARES_HEIGHT, FARES_WIDTH, drawFares } from "./fares.js?v=78";
+import { STEEL, bar, flight, prism, rectangle, signboard, upright } from "./plaza.js?v=78";
 
 const GROUND = -0.6, TOP = 1.1, DECK = 6.4;
 const CREAM = "#e9e0c8", BROWN = "#6b4a4a", BRICK = "#80574f", SLATE = "#7f8c97";
@@ -75,20 +76,23 @@ const nameBoard = () => panel(1360, 440, (g, w, h) => {
   write(g, "宿河原駅", w / 2, 252, `bold 104px ${GOTHIC}`, "#1f2524");
   write(g, "Shukugawara Station", w / 2, 344, "bold 42px Arial, sans-serif", "#1f2524");
 }, { transparent: true, alphaTest: 0.5 });
-const STOPS = ["川崎", "尻手", "矢向", "鹿島田", "平間", "向河原", "武蔵小杉", "武蔵中原", "武蔵新城", "武蔵溝ノ口", "津田山", "久地", "宿河原", "登戸", "中野島", "稲田堤", "矢野口", "稲城長沼", "南多摩", "府中本町", "分倍河原", "西府", "谷保", "矢川", "西国立", "立川"];
-/** 券売機の上の路線図。 */
-export const routeMap = (station) => panel(1400, 300, (g, w, h) => {
-  g.fillStyle = "#f7f8f5"; g.fillRect(0, 0, w, h);
-  g.fillStyle = "#2f8a57"; g.fillRect(0, 0, w, 44);
-  write(g, "きっぷ運賃表　南武線", w / 2, 23, `bold 30px ${GOTHIC}`, "#fff");
-  g.fillStyle = "#e0b21c"; g.fillRect(40, 104, w - 80, 12);
-  STOPS.forEach((name, i) => {
-    const x = 56 + (i * (w - 112)) / 25, here = name === station;
-    g.fillStyle = here ? "#d0342c" : "#fff"; g.strokeStyle = "#444"; g.lineWidth = 3;
-    g.beginPath(); g.arc(x, 110, here ? 14 : 10, 0, 7); g.fill(); g.stroke();
-    [...name].forEach((c, k) => write(g, c, x, 146 + k * 25, `bold 23px ${GOTHIC}`, here ? "#d0342c" : "#222"));
-  });
-});
+/**
+ * 券売機の上の運賃表。駅ごとに、その駅から見た運賃で Canvas に描く（当駅の矢印は付けない）。縦横の比は FARES_ASPECT。
+ * 南武線の駅でなければ、写真のとおりの運賃。フォント（Noto Sans JP）が届いたら、描き直す。
+ */
+const fares = new Map(), FARE_SCALE = 1.25;
+export const routeMap = (station = null) => {
+  if (fares.has(station)) return fares.get(station);
+  let chars = "";
+  const draw = (g) => { g.setTransform(FARE_SCALE, 0, 0, FARE_SCALE, 0, 0); chars = drawFares(g, station); };
+  const material = panel(Math.round(FARES_WIDTH * FARE_SCALE), Math.round(FARES_HEIGHT * FARE_SCALE), draw, { color: new THREE.Color(1, 1, 1) });
+  fares.set(station, material);
+  const fonts = globalThis.document?.fonts;
+  if (fonts) Promise.all(["400", "700"].map((w) => fonts.load(`${w} 9px "Noto Sans JP"`, chars))).then(() => {
+    draw(material.map.image.getContext("2d")); material.map.needsUpdate = true;
+  }).catch(() => {});
+  return material;
+};
 /** 小田原線の駅の券売機。JR の駅のものは sellers.js。 */
 export const machine = () => panel(256, 384, (g, w, h) => {
   g.fillStyle = "#c9cdcb"; g.fillRect(0, 0, w, h);
@@ -184,7 +188,7 @@ export function* shukugawara(b, sign, plate, onRoad) {
   b.box(-20.76, FLOOR + 0.55, 14.4, 0.12, 1.75, 5.1, "#2f8a57");
   sellers(b, { x: -20.82, out: -1, y: FLOOR, z: 14.4, count: 3, pitch: 1.65, back: null });
   sign(plate("きっぷ　Tickets", { back: "#2f8a57", size: 60, height: 100 }), 2.2, 0.3, -20.85, FLOOR + 2.4, 14.4, [-1, 0]);
-  sign(routeMap("宿河原"), 4.6, 0.72, -20.72, FLOOR + 2.98 - 0.02, 14.4, [-1, 0]);
+  sign(routeMap("宿河原"), 3.6, 3.6 / FARES_ASPECT, -20.72, FLOOR + 2.6 + 1.8 / FARES_ASPECT, 14.4, [-1, 0]);
   // 置き看板・案内図・屋根の上の物
   b.box(-25.8, FLOOR, 11.1, 0.36, 1.25, 0.8, "#2a62a8");
   sign(panel(256, 320, (g, w, h) => { g.fillStyle = "#2a62a8"; g.fillRect(0, 0, w, h); ["北口・自由通路", "エレベーター", "→"].forEach((t, i) => write(g, t, w / 2, 70 + i * 85, `bold ${i < 2 ? 36 : 80}px ${GOTHIC}`, "#fff")); }), 0.72, 0.9, -25.99, FLOOR + 0.74, 11.1, [-1, 0]);

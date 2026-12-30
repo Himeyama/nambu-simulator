@@ -1,13 +1,14 @@
 // 改札の中から道まで、歩いて出られる駅の造り。橋上駅舎（overHall）と、高架下の改札（lowHall）。並びと寸法は推定。
 // 座標は x = 線路からの横位置（左が正）、z = 駅の中心からの距離。高さは、橋上駅舎がレール面から、高架下が足元の地面から。
-import { STEEL, bar, flight, gap, glazing, lerp, slope } from "./plaza.js?v=77";
-import { canopy, nameSign, nameplate } from "./entrances.js?v=77";
-import { board, cells, ticketing } from "./kawasaki.js?v=77";
-import { WIDTH, sellers } from "./sellers.js?v=77";
-import { mat, routeMap } from "./shukugawara.js?v=77";
-import { sleek } from "./scenery.js?v=77";
-import { wickets } from "./wickets.js?v=77";
-import { drinks } from "./drinks.js?v=77";
+import { STEEL, bar, flight, gap, glazing, lerp, slope } from "./plaza.js?v=78";
+import { canopy, nameSign, nameplate } from "./entrances.js?v=78";
+import { board, cells, ticketing } from "./kawasaki.js?v=78";
+import { WIDTH, sellers } from "./sellers.js?v=78";
+import { mat, routeMap } from "./shukugawara.js?v=78";
+import { fareBoard } from "./fares.js?v=78";
+import { sleek } from "./scenery.js?v=78";
+import { wickets } from "./wickets.js?v=78";
+import { drinks } from "./drinks.js?v=78";
 
 const GROUND = -0.6, TOP = 1.1, LIGHT = "#f3f1ea", BASE = "#8b8a84";
 export const SLAB = 6.35, FLOOR = 6.75; // 橋上駅舎の床の、下の面と上の面。ホームから上がる階段の、最後の1段になる
@@ -207,7 +208,7 @@ export function overHall(b, hang, put, station, h, { lines, middle, heads, route
     const count = Math.min(3, Math.floor((z1 - z0 - 1) / (WIDTH + 0.2))), back = x(h.grounded ? outer + 5.2 : far - 0.17);
     if (h.grounded) wall(b, "z", back + s * 0.08, z0, z1, FLOOR, CEIL, "#ece9e0");
     sellers(b, { x: back, out: -s, y: FLOOR, z: m, count });
-    if (!look) sign(routeMap(station.name), count * 1.15, count * 0.24, back - s * 0.03, FLOOR + 2.42, m, [-s, 0]);
+    if (!look) { const [w, h, y] = fareBoard(count * 1.15); sign(routeMap(station.name), w, h, back - s * 0.03, FLOOR + y, m, [-s, 0]); }
     // 線状ブロック
     const near = [...joined, ...opened].sort((p, q) => Math.abs(p.x - line) - Math.abs(q.x - line))[0], end = near ? near.x : 0, t0 = Math.min(end, x(inner - 1.9)), t1 = Math.max(end, x(inner - 1.9));
     mat(b, t0, t1, m - 0.15, m + 0.15, FLOOR + 0.018, "guideX", 0.3);
@@ -317,7 +318,7 @@ export function lowHall(b, hang, station, { lines, middle, route, land }) {
     if (!inner.length) { bar(b, [x0, line], [x1, line], 0.16, Y, C, "#ece9e0"); continue; }
     const wide = Math.min(6.4, x1 - x0 - 0.6), m = Math.max(x0 + wide / 2 + 0.3, Math.min(x1 - wide / 2 - 0.3, inner.reduce((n, w) => n + w.at(line), 0) / inner.length)), [g0, g1] = [m - wide / 2, m + wide / 2];
     wickets(b, { along: "z", from: line, dir, across: [g0, g1], y: Y + 0.008, guide: m, lanes: 6 });
-    for (const [p, q] of [[x0, g0], [g1, x1]]) if (q - p > 0.05) { bar(b, [p, line + dir * 0.8], [q, line + dir * 0.8], 0.16, Y, C, "#ece9e0"); if (q - p > 2.6) { const count = Math.min(3, Math.floor((q - p - 0.4) / 0.95)); ticketing(b, (p + q) / 2, line + dir * 0.7, -dir, count, Y); if (!look) hang(routeMap(station.name), count * 1.1, count * 0.23, (p + q) / 2, Y + 2.42, line + dir * 0.67, [0, -dir]); } }
+    for (const [p, q] of [[x0, g0], [g1, x1]]) if (q - p > 0.05) { bar(b, [p, line + dir * 0.8], [q, line + dir * 0.8], 0.16, Y, C, "#ece9e0"); if (q - p > 2.6) { const count = Math.min(3, Math.floor((q - p - 0.4) / 0.95)); ticketing(b, (p + q) / 2, line + dir * 0.7, -dir, count, Y); if (!look) { const [w, h, y] = fareBoard(count * 1.1); hang(routeMap(station.name), w, h, (p + q) / 2, Y + y, line + dir * 0.67, [0, -dir]); } } }
     b.box(m, C - 0.42, line + dir * 0.8, wide, 0.42, 0.14, "#e9ebe8");
     for (const s of [-1, 1]) hang(s > 0 ? GATES() : EXIT(), 1.9, 0.4, m, C - 0.21, line + dir * 0.8 - s * dir * 0.08, [0, -dir * s]);
     const mid = (pass[0] + pass[1]) / 2, near = inner.sort((p, q) => Math.abs(p.head - line) - Math.abs(q.head - line))[0], x = near.at(near.head), end = near.head + near.dir * 0.4, from = line + dir * 1.9;

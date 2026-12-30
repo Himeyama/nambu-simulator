@@ -1,11 +1,12 @@
 // 駅の入口。地上の駅舎の開口と改札、橋上駅舎や高架駅の出入口、駅名の看板。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。形は駅前から見た姿をもとにし、寸法は推定。
 import * as THREE from "three";
-import { STEEL, flight } from "./plaza.js?v=77";
-import { wickets } from "./wickets.js?v=77";
-import { WIDTH, sellers } from "./sellers.js?v=77";
-import { keikyuFront } from "./keikyu.js?v=77";
-import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=77";
+import { STEEL, flight } from "./plaza.js?v=78";
+import { wickets } from "./wickets.js?v=78";
+import { WIDTH, sellers } from "./sellers.js?v=78";
+import { keikyuFront } from "./keikyu.js?v=78";
+import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=78";
+import { fareBoard } from "./fares.js?v=78";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08, CEIL = GROUND + 3.1;
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', GLASS = "#4c5d67", LIGHT = "#f3f1ea";
@@ -122,12 +123,12 @@ export function groundHouse(b, hang, name, h) {
   if (count > 0 && jr) {
     const m = (z0 + z1) / 2, wide = Math.min(z1 - z0, count * 1.3);
     sellers(b, { x: at(t), out, y: FLOOR, z: m, count, pitch: Math.min(pitch, (z1 - z0 - 0.1) / count) });
-    if (count > 1) hang(routeMap(name), wide, wide * 0.17, at(t - 0.04), FLOOR + 2.4, m, [out, 0]);
+    if (count > 1) { const [w, h, y] = fareBoard(wide); hang(routeMap(name), w, h, at(t - 0.04), FLOOR + y, m, [out, 0]); }
   } else if (count > 0) {
     const face = machine(), m = (z0 + z1) / 2;
     box(t - 0.1, t, FLOOR + 0.5, FLOOR + 2.25, m - count * 0.75, m + count * 0.75, "#2f8a57");
     for (let i = 0; i < count; i++) hang(face, 1.25, 1.55, at(t - 0.13), FLOOR + 1.38, m + (i - (count - 1) / 2) * 1.45, [out, 0]);
-    if (count > 1) hang(routeMap(name), count * 1.4, count * 0.24, at(t - 0.12), FLOOR + 2.62, m, [out, 0]);
+    if (count > 1) { const [w, h, y] = fareBoard(count * 1.4); hang(routeMap(name), w, h, at(t - 0.12), FLOOR + y, m, [out, 0]); }
   }
 }
 

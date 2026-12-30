@@ -2,8 +2,8 @@
 // 形・色・部品の割合は、正面から撮った写真で測った値。大きさは、幅を 0.72 と見積もって決めた。会社や IC カードの標章は入れない。
 // 正面の絵は写真と同じ並びの1枚で、面ごとに、写真での位置（px）に当たる所を貼る。
 import * as THREE from "three";
-import { extrude } from "./blocks.js?v=77";
-import { MATERIALS } from "./scenery.js?v=77";
+import { extrude } from "./blocks.js?v=78";
+import { MATERIALS } from "./scenery.js?v=78";
 
 const LEFT = 85, RIGHT = 665, TOP = 28, BOTTOM = 1070; // 写真の中の、機械の範囲 (px)
 export const WIDTH = 0.72;

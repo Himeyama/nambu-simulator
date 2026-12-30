@@ -2,7 +2,7 @@
 // 形は、真横から撮った写真の輪郭を画素で測り、断面をつないで作る。縮尺は前後の車輪の間隔 1.18 m で決めた。
 // 座標は x = 左、y = 上、z = 前（メートル）。原点は、足元の地面の、乗る人の真下。
 import * as THREE from "three";
-import { contact, MARK, markShape, SCOOTER, shadePoints, shadeShapes } from "./shade.js?v=77";
+import { contact, MARK, markShape, SCOOTER, shadePoints, shadeShapes } from "./shade.js?v=78";
 
 export const BASE = 1.18; // 前後の車輪の間隔
 const PX = BASE / 878; // 写真1画素の長さ。車輪の中心は (253, 767) と (1131, 767)
