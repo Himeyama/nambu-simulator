@@ -1,7 +1,7 @@
 // ホームドアと駅名標の、すき間・足元・枠の際の暗さ。値は scripts/bake_vehicles.py で焼いた2枚の絵で、長さが駅ごとに違う物にも合うように、端からの距離で引く。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=83";
-import { baked, darken, dim } from "./shade.js?v=83";
+import { MATERIALS } from "./scenery.js?v=84";
+import { baked, darken, dim } from "./shade.js?v=84";
 
 /**
  * 絵の大きさと、升 [左, 上, 幅, 高さ]（画素）。scripts/bake_vehicles.py は、書き出した値を使う。

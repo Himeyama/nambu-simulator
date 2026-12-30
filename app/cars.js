@@ -2,9 +2,9 @@
 // 左側通行で、前の車との間を空け、赤信号と閉まった踏切の手前で止まる。自分の電車の近くだけを動かす。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { Rows, pickCar } from "./fleet.js?v=83";
-import { PLATE, SignalLamps } from "./lamps.js?v=83";
-import { NamePlates } from "./plates.js?v=83";
+import { Rows, pickCar } from "./fleet.js?v=84";
+import { PLATE, SignalLamps } from "./lamps.js?v=84";
+import { NamePlates } from "./plates.js?v=84";
 
 const GROUND = -0.6;
 const NEAR = 430, FAR = 520; // この距離に入った道に車を置き、離れたら片づける (m)

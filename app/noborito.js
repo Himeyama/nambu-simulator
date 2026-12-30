@@ -1,12 +1,12 @@
 // 登戸駅の橋上駅舎と駅前広場、上をまたぐ小田原線のホームの大屋根。ホームそのものは rides.js の駅として作る。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と写真から、高さは見た目からの推定。
 import * as THREE from "three";
-import { bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=83";
-import { odakyuName } from "./marks.js?v=83";
-import { CHARTED3, board, lamplit } from "./kawasaki.js?v=83";
-import { Charts } from "./roomlight.js?v=83";
-import { escalator } from "./escalators.js?v=83";
-import { LOW, noboritoDeck, noboritoGates } from "./noborito-inside.js?v=83";
+import { bar, flight, gap, glazing, inside, lerp, prism, rectangle, upright } from "./plaza.js?v=84";
+import { odakyuName } from "./marks.js?v=84";
+import { CHARTED3, board, lamplit } from "./kawasaki.js?v=84";
+import { Charts } from "./roomlight.js?v=84";
+import { escalator } from "./escalators.js?v=84";
+import { LOW, noboritoDeck, noboritoGates } from "./noborito-inside.js?v=84";
 
 const GROUND = -0.6, FLOOR = 6.4, FACE = -17.6; // FACE は広場に面した壁
 const CONCRETE = "#74736f", PANEL = "#dfe2e2", FIN = "#d3d8d8", WHITE = "#e9eceb", BRONZE = "#4b4441";
