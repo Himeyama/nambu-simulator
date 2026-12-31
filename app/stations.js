@@ -1,22 +1,22 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=85";
-import { fujitsu, nakahara } from "./nakahara.js?v=85";
-import { drinks } from "./drinks.js?v=85";
-import { noborito } from "./noborito.js?v=85";
-import { noboritoOdakyu } from "./noborito-inside.js?v=85";
-import { shukugawara } from "./shukugawara.js?v=85";
-import { picture as signPicture } from "./signpics.js?v=85";
-import { yuen } from "./yuen.js?v=85";
-import { kawasaki, underside } from "./plaza.js?v=85";
-import { kashimada, shitte, yako } from "./houses.js?v=85";
-import { frontage, groundHouse } from "./entrances.js?v=85";
-import { SLAB, lowHall, overHall, walkway } from "./ways.js?v=85";
-import { nameBoard } from "./fixtures.js?v=85";
-import { BLOCK, EDGE } from "./blocks.js?v=85";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=85";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=85";
-import { keikyuKawasaki } from "./keikyu-kawasaki.js?v=85";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=86";
+import { fujitsu, nakahara } from "./nakahara.js?v=86";
+import { drinks } from "./drinks.js?v=86";
+import { noborito } from "./noborito.js?v=86";
+import { noboritoOdakyu } from "./noborito-inside.js?v=86";
+import { shukugawara } from "./shukugawara.js?v=86";
+import { picture as signPicture } from "./signpics.js?v=86";
+import { yuen } from "./yuen.js?v=86";
+import { kawasaki, underside } from "./plaza.js?v=86";
+import { kashimada, shitte, yako } from "./houses.js?v=86";
+import { frontage, groundHouse } from "./entrances.js?v=86";
+import { SLAB, lowHall, overHall, walkway } from "./ways.js?v=86";
+import { nameBoard } from "./fixtures.js?v=86";
+import { BLOCK, EDGE } from "./blocks.js?v=86";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=86";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=86";
+import { keikyuKawasaki } from "./keikyu-kawasaki.js?v=86";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;

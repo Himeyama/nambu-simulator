@@ -1,8 +1,8 @@
 // 川崎駅の北改札のまわり。改札の手前の天井の低い前室、駅員のいる窓口、改札の外の北口の通路、改札内の西側の店。
 // 並びと見た目は駅の中を歩く動画から。細かい寸法は推定。会社の標章は入れない。座標は kawasaki.js と同じ。
 import * as THREE from "three";
-import { mat, panel, write } from "./shukugawara.js?v=85";
-import { FLOOR, block, board, cells, ribbed, shopfront, ticketing } from "./kawasaki.js?v=85";
+import { mat, panel, write } from "./shukugawara.js?v=86";
+import { FLOOR, block, board, cells, ribbed, shopfront, ticketing } from "./kawasaki.js?v=86";
 
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif';
 const WHITE = "#f1f2f0", NAVY = "#1b2750", STONE = "#b7b3aa", METAL = "#7a766f", STEEL = "#aeb4b7", DARK = "#2a2d31", PAPER = "#f4f5f3";
