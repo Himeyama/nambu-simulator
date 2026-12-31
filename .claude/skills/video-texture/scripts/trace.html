@@ -17,6 +17,15 @@ target.drawImage(photo, 0, 0);
 const pixels = target.getImageData(0, 0, W, H).data;
 const els = spec.elements;
 let blur = spec.blur ?? 3;
+// image は実物のロゴの画像。色は変えず、位置も動かさない
+const logos = new Map();
+for (const [i, e] of els.entries()) {
+  if (e.type !== "image") continue;
+  const img = new Image();
+  img.src = `/img/${i}`;
+  await img.decode();
+  logos.set(e, img);
+}
 
 // 文字の実際の墨の範囲。指定した箱に、墨の端がぴったり合うように伸縮して描く
 const inkCache = new Map();
@@ -48,6 +57,13 @@ function draw(c, e, color) {
     return;
   }
   const [x0, y0, x1, y1] = e.box;
+  if (e.type === "image") {
+    const img = logos.get(e);
+    const s = Math.min((x1 - x0) / img.width, (y1 - y0) / img.height);
+    const w = img.width * s, h = img.height * s;
+    c.drawImage(img, (x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h);
+    return;
+  }
   if (e.type === "ellipse") {
     c.beginPath();
     c.ellipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, 0, 0, 2 * Math.PI);
@@ -113,6 +129,7 @@ function fitColors() {
   // 同じ ink の図形は1色。まとめて解くと、ぼけた小さい字が薄くならない
   const groups = new Map();
   for (const e of els) {
+    if (e.type === "image") continue;
     const [x, y, w, h] = regionOf(e);
     const shot = (color) => {
       e.color = color;
@@ -195,7 +212,7 @@ els.forEach((e) => { if (e.type === "text") e.weight ??= 700; });
 const fit = spec.fit !== false;
 if (fit) fitColors();
 for (let round = 0; fit && round < 3; round++) {
-  for (const e of els) if (!e.fixed && e.type !== "path") fitShape(e);
+  for (const e of els) if (!e.fixed && e.type !== "path" && e.type !== "image") fitShape(e);
   fitColors();
   // 写真のぼけ具合も合わせる(spec に blur があれば固定する。ぼけが大きすぎると細い字が太字に化ける)
   if (spec.blur !== undefined) continue;

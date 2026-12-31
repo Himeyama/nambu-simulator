@@ -46,6 +46,15 @@ def main() -> None:
     check_edges(a.spec, a.target)
     files = {"/": HERE / "trace.html", "/spec.json": a.spec, "/target.png": a.target, "/font/jp": FONT}
     types = {"/": "text/html; charset=utf-8", "/spec.json": "application/json", "/target.png": "image/png", "/font/jp": "font/ttf"}
+    # image 要素の src は、spec のあるフォルダーか、今のフォルダーからの相対パス
+    kinds = {".svg": "image/svg+xml", ".png": "image/png", ".gif": "image/gif", ".jpg": "image/jpeg"}
+    for i, e in enumerate(json.loads(a.spec.read_text("utf-8"))["elements"]):
+        if e["type"] == "image":
+            src = a.spec.parent / e["src"]
+            src = src if src.is_file() else Path(e["src"])
+            if not src.is_file() or src.suffix.lower() not in kinds:
+                raise SystemExit(f"elements[{i}] の画像がありません: {e['src']}")
+            files[f"/img/{i}"], types[f"/img/{i}"] = src, kinds[src.suffix.lower()]
     saved = {"traced.png", "compare.png", "overlay.png", "texture.png", "result.json"}
     done = threading.Event()
 
