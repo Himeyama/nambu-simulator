@@ -1,21 +1,22 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=84";
-import { fujitsu, nakahara } from "./nakahara.js?v=84";
-import { drinks } from "./drinks.js?v=84";
-import { noborito } from "./noborito.js?v=84";
-import { noboritoOdakyu } from "./noborito-inside.js?v=84";
-import { shukugawara } from "./shukugawara.js?v=84";
-import { yuen } from "./yuen.js?v=84";
-import { kawasaki, underside } from "./plaza.js?v=84";
-import { kashimada, shitte, yako } from "./houses.js?v=84";
-import { frontage, groundHouse } from "./entrances.js?v=84";
-import { SLAB, lowHall, overHall, walkway } from "./ways.js?v=84";
-import { nameBoard } from "./fixtures.js?v=84";
-import { BLOCK, EDGE } from "./blocks.js?v=84";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=84";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=84";
-import { keikyuKawasaki } from "./keikyu-kawasaki.js?v=84";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=85";
+import { fujitsu, nakahara } from "./nakahara.js?v=85";
+import { drinks } from "./drinks.js?v=85";
+import { noborito } from "./noborito.js?v=85";
+import { noboritoOdakyu } from "./noborito-inside.js?v=85";
+import { shukugawara } from "./shukugawara.js?v=85";
+import { picture as signPicture } from "./signpics.js?v=85";
+import { yuen } from "./yuen.js?v=85";
+import { kawasaki, underside } from "./plaza.js?v=85";
+import { kashimada, shitte, yako } from "./houses.js?v=85";
+import { frontage, groundHouse } from "./entrances.js?v=85";
+import { SLAB, lowHall, overHall, walkway } from "./ways.js?v=85";
+import { nameBoard } from "./fixtures.js?v=85";
+import { BLOCK, EDGE } from "./blocks.js?v=85";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=85";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=85";
+import { keikyuKawasaki } from "./keikyu-kawasaki.js?v=85";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -167,6 +168,8 @@ function slab(b, a, c, d, e, tint, kind = "plain", thick = 0.12, uv = null) {
   });
 }
 
+// 宿河原駅のホームの外側の壁に貼る掲示
+const PLATFORM_ADS = [["station_clinic_board", 1.36, 0.87], ["lost_item_sign", 0.55, 0.91], ["funai_dental_sign", 1.36, 0.42], ["elevator_priority_poster", 0.51, 0.91]];
 const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara, 宿河原: shukugawara, 登戸: noborito, 矢向: yako, 鹿島田: kashimada, 尻手: shitte, 京急川崎: keikyuKawasaki, "登戸 小田急": noboritoOdakyu, 向ヶ丘遊園: yuen }; // 駅前まで作り込んだ駅
 
 export function buildStation(route, lines, minutes, station, before, next, land) {
@@ -249,8 +252,10 @@ export function buildStation(route, lines, minutes, station, before, next, land)
           if (solid && (z - p.from) % 24 === 8) { // 広告と時刻表
             const x = edge(z) + inward * 0.12, tint = POSTERS[Math.abs(Math.round(z)) % 5];
             b.box(x, TOP + 0.75, z + 1.2, 0.04, 1.05, 1.5, "#4e5456");
-            b.box(x + inward * 0.02, TOP + 0.8, z + 1.2, 0.04, 0.95, 1.4, tint);
-            b.box(x + inward * 0.03, TOP + 1.35, z + 1.2, 0.04, 0.2, 1.2, "#48667c");
+            const real = station.name === "宿河原" && PLATFORM_ADS[Math.abs(Math.round(z / 24)) % PLATFORM_ADS.length]; // 撮った掲示 [絵, 幅, 高さ]
+            b.box(x + inward * 0.02, TOP + 0.8, z + 1.2, 0.04, 0.95, 1.4, real ? "#e9eae6" : tint);
+            if (real) put(signPicture(real[0]), real[1], real[2], x + inward * 0.045, TOP + 1.275, z + 1.2, inward > 0 ? "x+" : "x-");
+            else b.box(x + inward * 0.03, TOP + 1.35, z + 1.2, 0.04, 0.2, 1.2, "#48667c");
           }
         }
       }
@@ -468,6 +473,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       b.box(pole, TOP + 1.15, z + 5, 0.3, 0.42, 0.3, "#e0261c"); // 非常停止ボタン
       b.box(pole, TOP + 2.35, z + 5, 0.7, 0.24, 0.3, "#f2f3f1");
       b.box(pole, TOP, z + 5, 0.12, 2.36, 0.12, "#6f7678"); // 支柱
+      if (station.name === "宿河原") for (const face of [-1, 1]) put(signPicture("emergency_stop_sign"), 0.27, 0.7, pole, TOP + 1.92, z + 5 + face * 0.17, face > 0 ? "z+" : "z-");
     }
     const drink = (p.from + p.to) / 2 + 17;
     if (!onStairs(drink, 2)) for (const k of [0, 1.15]) {

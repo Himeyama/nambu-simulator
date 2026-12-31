@@ -3,7 +3,7 @@
 // N700S は、車体と同じ太さの幌が全体をおおうので、scripts/build_n700s.py の ends で作る。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { JR } from "./stock.js?v=84";
+import { JR } from "./stock.js?v=85";
 
 const GAP = 0.25; // 車体の端から、連結面のまんなかまで (m)
 const SWAP = new Set(["roof", "underfloor", "equipment"]); // 前に付いていた簡単な形を取り除く材質

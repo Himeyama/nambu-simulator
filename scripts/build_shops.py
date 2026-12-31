@@ -391,4 +391,5 @@ def main():
     print("帯", len(belts), "社殿に替える建物", len(gone), "置かなかった物", dict(left), f"{len(text) / 1e3:.0f} kB")
 
 
-main()
+if __name__ == "__main__":
+    main()

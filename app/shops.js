@@ -4,8 +4,8 @@
 // すき間の暗さは scripts/bake_vehicles.py が頂点ごとに焼き、data/shops-shade.bin に入れる。形を変えたら焼き直す。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { darken, shadeShapes } from "./shade.js?v=84";
-import { markMaterial, Rooms } from "./rooms.js?v=84";
+import { darken, shadeShapes } from "./shade.js?v=85";
+import { markMaterial, Rooms } from "./rooms.js?v=85";
 
 const GROUND = -0.6, S = 2048;
 const DEEP = 1.1, SINK = 1.05; // 店の構えの奥行きと、そのうち壁の奥へ沈める分。形は壁の面を z = 0 として作り、最後に sink で沈める

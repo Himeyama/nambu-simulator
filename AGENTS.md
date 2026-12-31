@@ -92,6 +92,15 @@ N700S `n700s.glb` は、公表値と写真で測った値から形を作る。�
 blender -b --factory-startup -P scripts/build_n700s.py -- e233-nambu-6cars.glb n700s.glb
 ```
 
+## 宿河原駅の看板と掲示
+
+駅の中・ホーム・駅前の看板、案内図、駅前の舗装、マンホールのふたは、撮った動画から `video-texture` スキルで作った画像 `app/signs/` を貼る（`app/signpics.js`）。素材を作り直したら `pack_signs.py` で書き出し、`app/signpics.js` の `VERSION` を上げる。駅前の店の看板の位置は、`find_sign_walls.py` が OpenStreetMap の店の座標から壁を選んで出し、`app/shukugawara.js` の `SHOPS` に写す。座標の分からない店の看板は付けていない。
+
+```powershell
+uv run --no-project --with pillow --with numpy python -I -X utf8 scripts/pack_signs.py 素材のフォルダー app/signs
+uv run --no-project --with numpy --with scipy --with shapely --with pillow python -I -X utf8 scripts/find_sign_walls.py app/data
+```
+
 ## 高架の柱
 
 柱の列は `app/piers.js` の `Rows` が決める。線路は 20 m、道路は 30 m の一定の間隔で、並んで走るものは同じ列にそろえる。南武線の高架だけは `app/scenery.js` で、10 m おき、横は 5.3 m おきに立てる。下を車道や線路や別の高架道が通る列は、両側に立ててまたぐか、並びをずらさずに飛ばす。地上へ下りる高架道の端は、`app/overpasses.js` の `#settle` が地面の高さまで下ろす。

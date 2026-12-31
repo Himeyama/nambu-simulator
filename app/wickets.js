@@ -2,7 +2,7 @@
 // 長さ 1.6・幅 0.175・本体の高さ 0.87・上の枠の高さ 1.0・台座 0.05 は、メーカーが公表している寸法（日本信号 GX-7）。通路の幅は 0.55、車いすなどが通る広い通路は 0.9。
 // 形・色・表示・扉は、JR東日本の改札機の写真（Wikimedia Commons の JR-East-ticket-gate-machine 01〜10）から、公表寸法を基準に測った値。会社の標章は入れない。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=84";
+import { MATERIALS } from "./scenery.js?v=85";
 
 const LENGTH = 1.6, WIDTH = 0.175, SHELL = 0.13, LANE = 0.55, BROAD = 0.9, TALL = 1; // SHELL は本体の幅。残りが、上へ回り込む枠
 export const LEAVES = new Set(), LEAF = 87; // できたばかりの扉の形と、扉1枚の頂点の数。動かすのは passage.js

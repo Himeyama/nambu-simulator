@@ -1,11 +1,12 @@
 // 宿河原駅の駅舎と、駅の周り。改札口の上屋、線路をまたぐ自由通路、駅前の店。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と駅正面の写真から、奥行きと高さは推定。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=84";
-import { sellers } from "./sellers.js?v=84";
-import { wickets } from "./wickets.js?v=84";
-import { FARES_ASPECT, FARES_HEIGHT, FARES_WIDTH, drawFares } from "./fares.js?v=84";
-import { STEEL, bar, flight, prism, rectangle, signboard, upright } from "./plaza.js?v=84";
+import { MATERIALS } from "./scenery.js?v=85";
+import { sellers } from "./sellers.js?v=85";
+import { wickets } from "./wickets.js?v=85";
+import { FARES_ASPECT, FARES_HEIGHT, FARES_WIDTH, drawFares } from "./fares.js?v=85";
+import { STEEL, bar, flight, prism, rectangle, signboard, upright } from "./plaza.js?v=85";
+import { picture as pic, texture } from "./signpics.js?v=85";
 
 const GROUND = -0.6, TOP = 1.1, DECK = 6.4;
 const CREAM = "#e9e0c8", BROWN = "#6b4a4a", BRICK = "#80574f", SLATE = "#7f8c97";
@@ -33,6 +34,32 @@ const tiles = picture(256, 256, (g) => {
 });
 tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
 MATERIALS.pavers = new THREE.MeshStandardMaterial({ map: tiles, vertexColors: true, roughness: 0.75 });
+
+// 駅の周りの舗装は、撮った写真のタイル
+const stone = texture("station_front_tile");
+stone.wrapS = stone.wrapT = THREE.RepeatWrapping;
+MATERIALS.shukuPavers = new THREE.MeshStandardMaterial({ map: stone, vertexColors: true, roughness: 0.75 });
+for (const name of ["manhole_covers", "manhole_grid_round"]) MATERIALS[name] = new THREE.MeshStandardMaterial({ map: texture(name), vertexColors: true, alphaTest: 0.5, roughness: 0.6, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+/** 路面に置く、直径 0.65 m のマンホールのふた。 */
+function manhole(b, name, x, z, y) {
+  const r = 0.325, at = [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]];
+  b.face(name, at.map(([u, v]) => [x - r + u * r * 2, y, z - r + v * r * 2]), [0, 1, 0], at, "#ffffff");
+}
+
+/** 駅の周りの店の看板 [絵, 幅, 高さ, x, 地面からの下の高さ, z, 向き]。壁は scripts/find_sign_walls.py が OpenStreetMap の店の場所から選んだ。下の高さは、駅と店との地面の高さの差を足してある。 */
+const SHOPS = [
+  ["kawasaki_shinkin_sign", 4.8, 0.79, -21.36, 3.0, -9.0, [-0.325, -0.946]],
+  ["funai_dental_sign", 4.4, 1.34, -39.05, 4.55, 11.5, [0.948, -0.319]],
+  ["shoya_sign", 0.8, 1.96, -40.51, 2.6, 7.0, [0.948, -0.318]],
+  ["shoya_entrance_board", 1.5, 1.04, -41.92, 1.6, 4.5, [0.952, -0.307]],
+  ["kawashin_atm_front", 3.6, 0.73, -28.36, 3.0, -6.5, [-0.325, -0.946]],
+  ["yucho_hanging_sign", 1.4, 1.35, -62.91, 2.14, -11.0, [0.026, 1]],
+  ["create_sign", 4.2, 1.42, -76.25, 2.33, -6.26, [0.299, 0.954]],
+  ["shukugawara_pharmacy_sign_wall", 0.7, 1.6, -97.47, 1.96, -4.5, [0.994, -0.111]],
+  ["shukugawara_pharmacy_sign", 1.3, 1.67, -97.46, 0.26, -4.0, [0.994, -0.111]],
+  ["kitchen_origin_sign", 4.6, 0.77, -108.51, 2.31, 1.5, [0.073, 0.997]],
+  ["koban_wall", 1.2, 1.92, -164.37, 0.91, 20.0, [0.985, -0.174]],
+];
 
 /** 下の4点と上の4点（同じ順）で囲んだ立体。斜めの屋根や筋かいに使う。 */
 function block(b, low, high, tint, kind = "plain") {
@@ -103,19 +130,6 @@ export const machine = () => panel(256, 384, (g, w, h) => {
   g.fillStyle = "#e9ecea"; g.fillRect(60, 206, 120, 16);
   g.fillStyle = "#aab0ae"; g.fillRect(0, 280, w, 8);
 });
-/** 駅の周りの地図。 */
-const areaMap = () => panel(640, 460, (g, w, h) => {
-  g.fillStyle = "#2f8a57"; g.fillRect(0, 0, w, h);
-  write(g, "宿河原駅周辺案内図", w / 2, 36, `bold 42px ${GOTHIC}`, "#fff");
-  g.fillStyle = "#f4f1e4"; g.fillRect(20, 70, w - 40, h - 90);
-  g.fillStyle = "#cfe3bd"; for (const r of [[60, 100, 110, 60], [450, 330, 130, 80]]) g.fillRect(...r);
-  g.strokeStyle = "#fff"; g.lineWidth = 16;
-  for (const p of [[20, 330, 620, 270], [200, 70, 260, 440], [430, 70, 400, 440], [20, 180, 620, 130]]) { g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[2], p[3]); g.stroke(); }
-  g.strokeStyle = "#8ec7e0"; g.lineWidth = 12; g.beginPath(); g.moveTo(20, 400); g.quadraticCurveTo(320, 350, 620, 410); g.stroke();
-  g.strokeStyle = "#444"; g.lineWidth = 8; g.beginPath(); g.moveTo(20, 235); g.lineTo(620, 215); g.stroke();
-  g.fillStyle = "#d0342c"; g.fillRect(280, 206, 90, 40);
-  write(g, "宿河原駅", 325, 227, `bold 20px ${GOTHIC}`, "#fff");
-});
 const clock = () => panel(256, 256, (g) => {
   g.fillStyle = "#e8822a"; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill();
   g.fillStyle = "#fdfdfa"; g.beginPath(); g.arc(128, 128, 104, 0, 7); g.fill();
@@ -130,7 +144,7 @@ export function* shukugawara(b, sign, plate, onRoad) {
 
   // ---- 駅舎：床・壁・陸屋根 ----
   b.box((FRONT + BACK) / 2, GROUND - 0.6, (Z0 + Z1) / 2, BACK - FRONT, 0.69, Z1 - Z0, "#a9a9a4");
-  mat(b, FRONT, -12.4, Z0, Z1, FLOOR, "pavers", 2.4);
+  mat(b, FRONT, -12.4, Z0, Z1, FLOOR, "shukuPavers", 1.2);
   for (const z of [Z0 + 0.1, Z1 - 0.1]) b.box((FRONT + BACK) / 2, GROUND, z, BACK - FRONT, CEIL - GROUND, 0.2, CREAM);
   b.box(BACK, GROUND, (Z0 + 3.2) / 2, 0.16, CEIL - GROUND, 3.2 - Z0, CREAM);
   b.box(BACK, GROUND, (9.7 + Z1) / 2, 0.16, CEIL - GROUND, Z1 - 9.7, CREAM);
@@ -191,8 +205,33 @@ export function* shukugawara(b, sign, plate, onRoad) {
   b.box(-25.8, FLOOR, 11.1, 0.36, 1.25, 0.8, "#2a62a8");
   sign(panel(256, 320, (g, w, h) => { g.fillStyle = "#2a62a8"; g.fillRect(0, 0, w, h); ["北口・自由通路", "エレベーター", "→"].forEach((t, i) => write(g, t, w / 2, 70 + i * 85, `bold ${i < 2 ? 36 : 80}px ${GOTHIC}`, "#fff")); }), 0.72, 0.9, -25.99, FLOOR + 0.74, 11.1, [-1, 0]);
   for (const z of [17.1, 19.1]) b.box(-26.4, GROUND, z, 0.1, 2.5, 0.1, "#2f7a4d");
-  b.box(-26.4, 0.35, 18.1, 0.08, 1.5, 2.1, "#2f7a4d");
-  sign(areaMap(), 2, 1.44, -26.45, 1.1, 18.1, [-1, 0]);
+  b.box(-26.4, 0.05, 18.1, 0.08, 2.15, 1.8, "#2f7a4d");
+  sign(pic("shukugawara_map_header"), 1.6, 0.31, -26.45, 1.95, 18.1, [-1, 0]);
+  sign(pic("shukugawara_map_panel"), 1.6, 1.61, -26.45, 0.95, 18.1, [-1, 0]);
+  // 多摩区の周辺案内図と、施設の一覧
+  for (const [name, w, h, z] of [["tama_area_guide_map", 1.4, 1.58, 20.7], ["tama_area_guide_directory", 0.46, 1.71, 21.85]]) {
+    b.box(-26.4, GROUND, z, 0.08, h + 0.55, w + 0.08, "#2c2f3a");
+    sign(pic(name), w, h, -26.45, GROUND + 0.5 + h / 2, z, [-1, 0]);
+  }
+  // ---- 駅の中の案内と掲示 ----
+  sign(pic("station_braille_map"), 0.8, 0.83, -19.3, FLOOR + 1.2, ZM - 0.09, [0, -1]);
+  sign(pic("fare_adjust_sign"), 1.4, 0.2, -15, FLOOR + 2.45, ZM - 0.09, [0, -1]);
+  const inner = Z0 + 0.21; // 南の壁の内側
+  sign(pic("ticket_notice_posters"), 1.6, 0.72, -22, FLOOR + 1.5, inner, [0, 1]);
+  sign(pic("no_smoking_paper"), 0.4, 0.64, -20.4, FLOOR + 1.6, inner, [0, 1]);
+  sign(pic("station_clinic_board"), 1.8, 1.15, -15.4, FLOOR + 1.6, inner, [0, 1]);
+  sign(pic("elevator_to_platform_sign"), 0.6, 0.66, -13.7, FLOOR + 1.7, inner, [0, 1]);
+  sign(pic("pigeon_caution_poster"), 0.42, 0.68, -12.9, FLOOR + 1.6, inner, [0, 1]);
+  b.box(-17.4, CEIL - 0.45, 6.4, 0.05, 0.42, 1.5, "#d9a400"); // 出口の案内。ホームから来る人に向ける
+  sign(pic("exit_sign_traced"), 1.45, 0.39, -17.37, CEIL - 0.24, 6.4, [1, 0]);
+  // 自由通路の案内
+  for (const face of [-1, 1]) sign(pic("elevator_sign_footbridge"), 1.2, 0.5, 4 + face * 0.01, DECK + 2.42, 36, [face, 0]);
+  sign(pic("no_smoking_footbridge"), 0.36, 0.41, -5, DECK + 1.7, 37.85, [0, -1]);
+  sign(pic("elevator_priority_poster"), 0.45, 0.64, -23.5, GROUND + 1.6, 30.17, [0, -1]);
+  // マンホール
+  for (const [name, x, z] of [["manhole_covers", -29.2, 8.5], ["manhole_grid_round", -28.3, 24.5]]) manhole(b, name, x, z, GROUND + 0.062);
+  // 駅の周りの店の看板
+  for (const [name, w, h, x, bottom, z, face] of SHOPS) sign(pic(name), w, h, x, GROUND + bottom + h / 2, z, face);
   for (const z of [11.6, 17.4]) { b.box(FRONT + 0.2, ROOF, z, 0.07, 0.8, 0.07, "#7d8482"); b.box(FRONT, ROOF + 0.75, z, 0.4, 0.34, 0.5, "#4b5254"); }
   b.box(-14, ROOF, 15, 0.06, 3.4, 0.06, "#8d9391"); // アンテナ
   for (let i = 0; i < 6; i++) b.box(-14 + i * 0.28 - 0.7, ROOF + 3.1, 15, 0.03, 0.03, 0.9 - i * 0.08, "#8d9391");
@@ -202,7 +241,7 @@ export function* shukugawara(b, sign, plate, onRoad) {
 
   // ---- 駅前と北口の舗装。edge は道に沿う縁で、縁石を付ける。残りの角は rest ----
   const pave = (edge, rest, size, tint) => {
-    prism(b, [...edge, ...rest], GROUND, GROUND + 0.05, tint, { kind: "pavers", size, walls: false, under: false });
+    prism(b, [...edge, ...rest], GROUND, GROUND + 0.05, tint, { kind: "shukuPavers", size: size / 2, walls: false, under: false });
     edge.slice(1).forEach((q, i) => bar(b, edge[i], q, 0.18, GROUND, GROUND + 0.1, "#c9cac5", { under: false }));
   };
   pave([[-37.5, 1.2], [-33.2, 14.3], [-30.4, 23], [-30, 25.1], [-28.6, 32.6], [-27.9, 36.4], [-26.7, 38.9]], [[-23.5, 38.9], [-23.5, 33], [-25, 33], [-25, 1.2]], 2.4, "#ffffff");
