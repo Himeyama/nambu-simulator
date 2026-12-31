@@ -1,7 +1,7 @@
 // 歩く人の姿。VRM 1.0 のモデルを読み込み、骨を動かして、立つ・歩く・走る・跳ぶの動きを付ける。
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { Gait } from "./gait.js?v=89";
+import { Gait } from "./gait.js?v=90";
 
 const FILE = "models/ningen-web.vrm?v=1";
 const BONES = ["hips", "spine", "chest", "neck", "head", "leftUpperLeg", "leftLowerLeg", "leftFoot", "rightUpperLeg", "rightLowerLeg", "rightFoot", "leftToes", "rightToes", "leftUpperArm", "leftLowerArm", "leftHand", "rightUpperArm", "rightLowerArm", "rightHand"];

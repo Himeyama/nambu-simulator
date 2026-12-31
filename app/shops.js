@@ -2,11 +2,12 @@
 // 店は、いまある建物の、通りに面した壁に埋め込む構え。表は壁とほぼ同じ面で、店の中は壁の奥へ 1.05 m 入る。壁は、下の Shops の hole で開けて見せる。形と色は Wikimedia Commons の店の写真に合わせ、寸法は写真の扉（高さ約 2.1 m）と人から見積もった。
 // 座標は、x = 壁に沿った横、y = 地面からの高さ、z = 壁から通りの向き。神社は、社殿の中心が原点で、z が表の向き。
 // すき間の暗さは scripts/bake_vehicles.py が頂点ごとに焼き、data/shops-shade.bin に入れる。形を変えたら焼き直す。
-import { kept } from "./cut.js?v=89";
+import { add, kept } from "./cut.js?v=90";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { darken, shadeShapes } from "./shade.js?v=89";
-import { markMaterial, Rooms } from "./rooms.js?v=89";
+import { darken, shadeShapes } from "./shade.js?v=90";
+import { markMaterial, Rooms } from "./rooms.js?v=90";
+import { SHOPS } from "./storefronts.js?v=90";
 
 const GROUND = -0.6, S = 2048;
 const DEEP = 1.1, SINK = 1.05; // 店の構えの奥行きと、そのうち壁の奥へ沈める分。形は壁の面を z = 0 として作り、最後に sink で沈める
@@ -584,13 +585,13 @@ class Fronts {
   }
 }
 export const shopData = async () => {
-  try { const response = await fetch(new URL("data/shops.json?v=3", import.meta.url)); if (!response.ok) throw new Error(`shops.json: ${response.status}`); const data = await response.json(); const items = data.items.filter(kept); return { ...data, items, gone: new Gone(data.gone), fronts: new Fronts(items) }; }
+  try { const response = await fetch(new URL("data/shops.json?v=3", import.meta.url)); if (!response.ok) throw new Error(`shops.json: ${response.status}`); const data = await response.json(); const items = [...data.items.filter(kept), ...add]; return { ...data, items, gone: new Gone(data.gone), fronts: new Fronts(items) }; }
   catch (error) { console.error(error); return { names: [""], items: [], belts: [], gone: new Gone([]), fronts: new Fronts([]) }; } // 読めなくても、店が無いだけで走れる
 };
 
 export class Shops {
   constructor(world, terrain, data) {
-    Object.assign(this, { world, kinds: new Map(), hulls: null, sign: "", at: null, told: 0, glassy: [] });
+    Object.assign(this, { world, kinds: new Map(), hulls: null, sign: "", at: null, told: 0, glassy: [], inlaid: [] });
     const map = shopSheet();
     this.material = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.62, side: THREE.DoubleSide });
     this.material.onBeforeCompile = (shader) => {
@@ -618,6 +619,11 @@ export class Shops {
       this.kinds.set(name, { reach, most, meshes: [add(geometry, flat ? this.set : this.material, casts, flat ? -0.99 : 0), ...(open ? [add(glass.build(), this.glass, false, -0.98), add(open.build(), this.open, false, -0.97)] : [])], hulls: solid.hulls });
       if (dim) { const kind = this.kinds.get(name); kind.mark = add(kind.meshes[2].geometry, this.mark, false, -0.998); kind.dim = add(dim.build(), this.set, false, -0.99); kind.move = new THREE.Matrix4().makeTranslation(shift, 0, 0); }
     }
+    for (const [name, { room, open }] of Object.entries(SHOPS)) if (room) { // 宿河原の専用の店。形は storefronts.js が描き、ここでは、ガラスの所にだけ部屋を見せる
+      const pane = (out) => { const b = new Gear(); for (const [s0, s1, y0, y1, d] of open) b.quad([s0, y0, d + out], [s1, y0, d + out], [s1, y1, d + out], [s0, y1, d + out], "#ffffff", { step: 99 }); return b.build(); };
+      const make = (geometry, material, order) => { const mesh = new THREE.Mesh(geometry, material); Object.assign(mesh, { visible: false, matrixAutoUpdate: false, frustumCulled: false, receiveShadow: true, renderOrder: order }); world.add(mesh); return mesh; };
+      this.inlaid.push({ name, brand: room[0], at: null, inner: new THREE.Matrix4().makeTranslation(room[1], -0.04, open[0][4] + 0.12), meshes: [make(pane(0.004), this.mark, -0.998), make(pane(0.002), this.glass, -0.98), make(pane(0.004), this.open, -0.97)] });
+    }
     for (const { dim } of this.kinds.values()) if (dim) dim.geometry.setAttribute("shade", new THREE.BufferAttribute(new Uint8Array(dim.geometry.attributes.position.count).fill(200), 1, true));
     shadeShapes(shapes, "data/shops-shade.bin");
     this.settle(terrain, data);
@@ -639,7 +645,7 @@ export class Shops {
         put(`${base}:${wide}`, x, z, top, angle, [1, 1, deep], base === "post" && name && wide > 6 ? { tag: ["post", name, wide] } : {});
         (near.get(base) ?? near.set(base, []).get(base)).push([x, z, top]);
       } else if (base === "atm") { put(`atm:${wide}`, x, z, y, angle, [1, 1, deep], bank ? {} : { tag: ["atm", name, wide] }); if (bank) put(`atm:${bank}:${wide}`, x, z, y, angle, [1, 1, deep]); }
-      else if (base === "box") put(`box:${name === "lamp" ? 2 : hash(x10 + z10) < 0.72 ? 0 : 1}`, x, z, y, angle, [1, 1, 1]);
+      else if (base === "box") put(`box:${bank ?? (name === "lamp" ? 2 : hash(x10 + z10) < 0.72 ? 0 : 1)}`, x, z, y, angle, [1, 1, 1]);
       else if (base === "path") { // 敷石は、坂に沿って傾ける
         const [low, high] = [-5, 5].map((t) => terrain.at(x + Math.sin(angle) * t * deep, z + Math.cos(angle) * t * deep) + GROUND);
         put("path", x, z, (low + high) / 2, angle, [1, 1, deep]);
@@ -666,6 +672,15 @@ export class Shops {
     return sum > 0 ? -1 : 1;
   }
 
+  /** 宿河原の専用の店の場所を決める。at(x, z) は、駅の座標の点を地図の [x, y, z] にする (y は地面)。 */
+  inlay(at) {
+    for (const shop of this.inlaid) {
+      const { at: [x, z], n: [nx, nz], wide } = SHOPS[shop.name], h = wide / 2, spot = (s, d) => at(x + nz * s + nx * d, z - nx * s + nz * d), [l, r, o, f] = [spot(-h, 0), spot(h, 0), spot(0, 0), spot(0, 1)];
+      const y = spot(0, 0.5)[1];
+      shop.at = { x: o[0], z: o[2] };
+      shop.matrix = new THREE.Matrix4().set((r[0] - l[0]) / wide, 0, f[0] - o[0], o[0], 0, 1, 0, y, (r[2] - l[2]) / wide, 0, f[2] - o[2], o[2], 0, 0, 0, 1);
+    }
+  }
   /** 近い物から、決めた数までを描く。here は街の描く中心、walk は歩いている人の位置（歩いていなければ null）。 */
   update(here, walk, now) {
     if (this.at && Math.hypot(here.x - this.at.x, here.z - this.at.z) < 6 && now - this.told < 1500) return;
@@ -689,6 +704,13 @@ export class Shops {
       const brand = name.split(":")[0], seen = list.slice(0, most), close = seen.some(([d]) => d < ROOM) && this.rooms.ready(brand) ? seen.filter(([d]) => d < ROOM) : [], rest = seen.filter((v) => !close.includes(v));
       for (const [mesh, own] of [[mark, close], [dim, rest]]) { mesh.count = own.length; mesh.visible = own.length > 0; own.forEach(([, item], i) => mesh.setMatrixAt(i, item.matrix)); mesh.instanceMatrix.needsUpdate = true; }
       (inside.get(brand) ?? inside.set(brand, []).get(brand)).push(...close.map(([d, item]) => [d, item.matrix.clone().multiply(move)]));
+    }
+    for (const { brand, at, matrix, inner, meshes } of this.inlaid) {
+      if (!at) continue;
+      const d = Math.hypot(at.x - here.x, at.z - here.z), shown = d < ROOM && this.rooms.ready(brand);
+      for (const mesh of meshes) { mesh.visible = shown; mesh.matrix.copy(matrix); mesh.matrixWorldNeedsUpdate = true; }
+      if (shown) (inside.get(brand) ?? inside.set(brand, []).get(brand)).push([d, matrix.clone().multiply(inner)]);
+      else if (!inside.has(brand)) inside.set(brand, []);
     }
     for (const [brand, list] of inside) this.rooms.show(brand, list.sort((a, b) => a[0] - b[0]).map(([, m]) => m));
     this.#label(tags.sort((a, b) => a[0] - b[0]).slice(0, this.tags.length));

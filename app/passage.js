@@ -1,7 +1,7 @@
 // 改札機の扉と、IC カードのタッチ。扉はどれも閉じていて、歩く人がカードを当てると開き、通り終えると閉じる。
 // 扉の形は wickets.js の leaf が、描く形の中へ積む。ここでは、できあがった形から扉を探して回す。
 import * as THREE from "three";
-import { LEAVES, LEAF } from "./wickets.js?v=89";
+import { LEAVES, LEAF } from "./wickets.js?v=90";
 
 const SWING = 0.16; // 扉が開ききるまでの時間 (秒)
 const REACH = 0.85, TOUCH = 0.28; // 手を伸ばし始める所と、カードが当たる所。改札機の端までの距離 (m)

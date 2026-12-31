@@ -1,23 +1,23 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=89";
-import { fujitsu, nakahara } from "./nakahara.js?v=89";
-import { drinks } from "./drinks.js?v=89";
-import { emergencyButton } from "./emergency-button.js?v=89";
-import { noborito } from "./noborito.js?v=89";
-import { noboritoOdakyu } from "./noborito-inside.js?v=89";
-import { shukugawara } from "./shukugawara.js?v=89";
-import { picture as signPicture } from "./signpics.js?v=89";
-import { yuen } from "./yuen.js?v=89";
-import { kawasaki, underside } from "./plaza.js?v=89";
-import { kashimada, shitte, yako } from "./houses.js?v=89";
-import { frontage, groundHouse } from "./entrances.js?v=89";
-import { SLAB, lowHall, overHall, walkway } from "./ways.js?v=89";
-import { nameBoard } from "./fixtures.js?v=89";
-import { BLOCK, EDGE } from "./blocks.js?v=89";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=89";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=89";
-import { keikyuKawasaki } from "./keikyu-kawasaki.js?v=89";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=90";
+import { fujitsu, nakahara } from "./nakahara.js?v=90";
+import { drinks } from "./drinks.js?v=90";
+import { emergencyButton } from "./emergency-button.js?v=90";
+import { noborito } from "./noborito.js?v=90";
+import { noboritoOdakyu } from "./noborito-inside.js?v=90";
+import { shukugawara } from "./shukugawara.js?v=90";
+import { picture as signPicture } from "./signpics.js?v=90";
+import { yuen } from "./yuen.js?v=90";
+import { kawasaki, underside } from "./plaza.js?v=90";
+import { kashimada, shitte, yako } from "./houses.js?v=90";
+import { frontage, groundHouse } from "./entrances.js?v=90";
+import { SLAB, lowHall, overHall, walkway } from "./ways.js?v=90";
+import { nameBoard } from "./fixtures.js?v=90";
+import { BLOCK, EDGE } from "./blocks.js?v=90";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=90";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=90";
+import { keikyuKawasaki } from "./keikyu-kawasaki.js?v=90";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;

@@ -6,7 +6,7 @@ const FROM = "https://dl.polyhaven.org/file/ph-assets";
 const SMALL = Math.min(screen.width, screen.height) < 700 || (navigator.maxTouchPoints > 1 && /Mac|iPad|iPhone/.test(navigator.userAgent)); // スマートフォンと iPad は GPU のメモリが少ないので、細かさを抑える
 const SIZE = SMALL ? 512 : 1024;
 
-const worker = new Worker(new URL("photo-worker.js?v=89", import.meta.url));
+const worker = new Worker(new URL("photo-worker.js?v=90", import.meta.url));
 const waiting = new Map();
 let last = 0;
 const fetchPhoto = (kind, ...urls) => new Promise((resolve, reject) => {
@@ -36,6 +36,8 @@ const SKINS = {
   rough: ["granular_concrete", 2.4],
   turf: ["leafy_grass", 2],
   earth: ["brown_mud_leaves_01", 2],
+  brick: ["red_brick_03", 1],
+  wood: ["oak_veneer_01", 1.83],
 };
 const names = Object.keys(SKINS), COUNT = names.length;
 /** 素材の番号。GLSL へ小数で渡す。 */

@@ -15,6 +15,16 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 CELL, REACH, RAYS = 0.25, 2.5, 64
+# 資材の近似。[金属か, 粗さ, 目地 (横, 縦, 幅, ずれ), 目地の暗さ, 1枚ごとの色の違い]。画面での見え方は app/storefronts.js の clad
+LOOKS = {
+    None: (0, 0.42, None, 1, 0),
+    "alumi": (0.85, 0.36, None, 1, 0),
+    "panel": (0.8, 0.4, (0.62, 0.62, 0.012, 0), 0.3, 0.03),
+    "slate": (0, 0.5, (0.6, 0.75, 0.014, 0), 0.4, 0.05),
+    "mosaic": (0, 0.42, (0.1, 0.05, 0.005, 0), 0.62, 0.1),
+    "brick": (0, 0.8, (0.215, 0.075, 0.01, 0.5), 1.5, 0.15),
+    "stone": (0, 0.55, (0.9, 0.6, 0.006, 0), 0.6, 0.025),
+}
 APP, OUT, *ONLY = sys.argv[sys.argv.index("--") + 1 :]
 APP, OUT = Path(APP).resolve(), Path(OUT).resolve()
 (APP / "data/storefronts").mkdir(exist_ok=True)
@@ -40,7 +50,30 @@ def cells(box):
         for i in range(nu):
             for k in range(nv):
                 u0, u1, v0, v1 = a + (b - a) * i / nu, a + (b - a) * (i + 1) / nu, c + (e - c) * k / nv, c + (e - c) * (k + 1) / nv
-                yield [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], n
+                yield [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], n, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+
+
+def patches(corners, uv):
+    """4隅を渡した面を升に分ける。app/storefronts.js の patches と同じ。"""
+    p0, p1, p2, p3 = (Vector(p) for p in corners)
+    nu = max(1, math.ceil(max((p1 - p0).length, (p2 - p3).length) / CELL - 1e-6))
+    nv = max(1, math.ceil(max((p3 - p0).length, (p2 - p1).length) / CELL - 1e-6))
+    at = lambda u, v: (p0 * (1 - u) + p1 * u) * (1 - v) + (p3 * (1 - u) + p2 * u) * v
+    n = (p2 - p0).cross(p3 - p1).normalized()
+    for i in range(nu):
+        for k in range(nv):
+            four = [(i / nu, k / nv), ((i + 1) / nu, k / nv), ((i + 1) / nu, (k + 1) / nv), (i / nu, (k + 1) / nv)]
+            yield [at(*c) for c in four], n, [(uv[0] + (uv[2] - uv[0]) * u, uv[1] + (uv[3] - uv[1]) * v) for u, v in four]
+
+
+def surfaces(shop):
+    """店の升を、焼く順に返す。(4隅, 面の向き, 色, 資材, uv)"""
+    for box in shop["boxes"]:
+        for q, n, uv in cells(box):
+            yield q, n, box[6], box[7] if len(box) > 7 else None, uv
+    for corners, tint, kind, size, _ in shop["faces"]:
+        for q, n, uv in patches(corners, size):
+            yield q, n, tint, kind, uv
 
 
 def place(p):
@@ -55,17 +88,15 @@ def bake(shop):
         polys.append([len(verts) + i for i in range(len(q))])
         verts.extend(place(p) for p in q)
 
-    for box in shop["boxes"]:
-        for q, _ in cells(box):
-            add(q)
+    for q, *_ in surfaces(shop):
+        add(q)
     add([(-30, 0, 0), (30, 0, 0), (30, 0, 30), (-30, 0, 30)])  # 地面
     add([(-shop["wide"] / 2, 0, 0), (shop["wide"] / 2, 0, 0), (shop["wide"] / 2, 9, 0), (-shop["wide"] / 2, 9, 0)])  # 後ろの壁
     tree = BVHTree.FromPolygons(verts, polys)
     random.seed(1)
     around = [(math.sqrt(random.random()), random.random() * math.tau) for _ in range(RAYS)]
     values = bytearray()
-    for box in shop["boxes"]:
-        for q, n in cells(box):
+    for q, n, *_ in surfaces(shop):
             normal = place(n)
             side = normal.orthogonal().normalized()
             other = normal.cross(side)
@@ -82,7 +113,7 @@ def linear(c):
     return tuple((int(c[i : i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5))
 
 
-def material(name, image=None, color=None):
+def material(name, image=None, color=None, kind=None):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     tree = m.node_tree
@@ -91,6 +122,7 @@ def material(name, image=None, color=None):
     if image:
         tex = tree.nodes.new("ShaderNodeTexImage")
         tex.image = bpy.data.images.load(str(image))
+        tex.image.alpha_mode = "CHANNEL_PACKED"  # 抜いた所の色が、縁ににじまないように
         tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
         tree.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
     elif color:
@@ -98,7 +130,23 @@ def material(name, image=None, color=None):
     else:
         tint = tree.nodes.new("ShaderNodeVertexColor")
         tint.layer_name = "c"
-        tree.links.new(tint.outputs["Color"], bsdf.inputs["Base Color"])
+        metal, rough, joint, grout, vary = LOOKS.get(kind, (0, 0.85, None, 1, 0))
+        bsdf.inputs["Metallic"].default_value, bsdf.inputs["Roughness"].default_value = metal, rough
+        if joint:
+            tiles, times = tree.nodes.new("ShaderNodeTexBrick"), tree.nodes.new("ShaderNodeVectorMath")
+            wide, high, gap, shift = joint
+            tiles.offset, tiles.squash = shift, 1
+            tiles.inputs["Scale"].default_value = 1
+            tiles.inputs["Brick Width"].default_value, tiles.inputs["Row Height"].default_value = wide, high
+            tiles.inputs["Mortar Size"].default_value, tiles.inputs["Mortar Smooth"].default_value = gap / 2, 0.1
+            tiles.inputs["Color1"].default_value, tiles.inputs["Color2"].default_value, tiles.inputs["Mortar"].default_value = ((c, c, c, 1) for c in (1 - vary, 1 + vary, grout))
+            times.operation = "MULTIPLY"
+            tree.links.new(tree.nodes.new("ShaderNodeTexCoord").outputs["UV"], tiles.inputs["Vector"])
+            tree.links.new(tint.outputs["Color"], times.inputs[0])
+            tree.links.new(tiles.outputs["Color"], times.inputs[1])
+            tree.links.new(times.outputs[0], bsdf.inputs["Base Color"])
+        else:
+            tree.links.new(tint.outputs["Color"], bsdf.inputs["Base Color"])
     return m
 
 
@@ -119,25 +167,26 @@ def mesh(name, verts, polys, mat, colors=None, uvs=None):
 
 def render(name, shop, values):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    verts, polys, colors, at = [], [], [], 0
-    for box in shop["boxes"]:
-        tint = linear(box[6])
-        for q, n in cells(box):
-            order = [place(p) for p in q]
-            if (order[1] - order[0]).cross(order[2] - order[0]).dot(place(n)) < 0:
-                order.reverse()
-            polys.append([len(verts) + i for i in range(4)])
-            verts.extend(order)
-            colors.extend([tuple(c * values[at] / 255 for c in tint)] * 4)
-            at += 1
-    mesh("shop", verts, polys, material("paint"), colors)
+    parts = {}
+    for at, (q, n, color, kind, uv) in enumerate(surfaces(shop)):
+        verts, polys, colors, uvs = parts.setdefault(kind, ([], [], [], []))
+        tint, order, flat = linear(color), [place(p) for p in q], list(uv)
+        if (order[2] - order[0]).cross(order[3] - order[1]).dot(place(n)) < 0:
+            order.reverse()
+            flat.reverse()
+        polys.append([len(verts) + i for i in range(4)])
+        verts.extend(order)
+        colors.extend([tuple(c * values[at] / 255 for c in tint)] * 4)
+        uvs.extend(flat)
+    for kind, (verts, polys, colors, uvs) in parts.items():
+        mesh(f"shop_{kind}", verts, polys, material(f"paint_{kind}", kind=kind), colors, uvs)
     for i, (img, w, h, s, y, d) in enumerate(shop["boards"]):
         corners = [(s - w / 2, y, d), (s + w / 2, y, d), (s + w / 2, y + h, d), (s - w / 2, y + h, d)]
         mesh(f"board{i}", [place(p) for p in corners], [[0, 1, 2, 3]], material(img, APP / "signs" / f"{img}.webp"), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
-    for i, (s0, s1, y0, y1, d) in enumerate(shop["panes"]):
+    for i, (s0, d0, s1, d1, y0, y1, *_) in enumerate(shop["panes"]):
         glass = material(f"glass{i}", color=(0.12, 0.17, 0.2))
         next(n for n in glass.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Roughness"].default_value = 0.08
-        mesh(f"pane{i}", [place(p) for p in [(s0, y0, d), (s1, y0, d), (s1, y1, d), (s0, y1, d)]], [[0, 1, 2, 3]], glass)
+        mesh(f"pane{i}", [place(p) for p in [(s0, y0, d0), (s1, y0, d1), (s1, y1, d1), (s0, y1, d0)]], [[0, 1, 2, 3]], glass)
     mesh("ground", [place(p) for p in [(-30, 0, -1), (30, 0, -1), (30, 0, 30), (-30, 0, 30)]], [[0, 3, 2, 1]], material("road", color=(0.09, 0.09, 0.09)))
     scene = bpy.context.scene
     sun = bpy.data.lights.new("sun", "SUN")

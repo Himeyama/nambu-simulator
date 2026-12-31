@@ -3,7 +3,7 @@
 // 公表値ではない。絵は video-texture でトレースして app/signs/ に書き出したもの（scripts/pack_signs.py）。
 // 銘板の会社名と標章は入れない。
 import * as THREE from "three";
-import { picture } from "./signpics.js?v=89";
+import { picture } from "./signpics.js?v=90";
 
 const WIDE = 0.176, HIGH = 0.3; // 正面の幅と高さ
 const BACK = 0.06, SEAM = 0.145, FRONT = 0.17; // 柱の中心から、本体の背・本体と前蓋の合わせ目・前蓋の表まで

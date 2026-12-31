@@ -1,7 +1,7 @@
 // 材質の質感。のっぺりした面に、汚れ・むら・窓ごとの違い・谷間の暗さを足す。
 import * as THREE from "three";
-import { CARVE, CAVES, holes, RECESS } from "./facades.js?v=89";
-import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=89";
+import { CARVE, CAVES, holes, RECESS } from "./facades.js?v=90";
+import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=90";
 
 /** 午後の、西南西からの日差しの向き（x = 東、z = 南）。街の陰影も、この向きで焼いてある。 */
 export const SUN_AT = [-0.74, 0.56, 0.44].map((v) => v / Math.hypot(-0.74, 0.56, 0.44));
@@ -288,6 +288,69 @@ export const plain = () => detail(new THREE.MeshStandardMaterial({ vertexColors:
     tilt_ = slope_(at, skin) * mix(0.8, 0.0, leafy);
     coarse_ = mix(0.93, rough_(at, skin), 0.75 * (1.0 - leafy));`,
   bump: "normal = normalize(normal + normalMatrix * (along_ * tilt_.x + rise_ * tilt_.y)); roughnessFactor = clamp(coarse_, 0.2, 1.0);",
+});
+/**
+ * 店構えや舗装の資材。uv は面に沿った m。写真 (skin) の粒と凹凸に、目地 joint [横, 縦, 目地の幅 (m), 1段ごとのずれ] を重ねる。
+ * strength は写真の濃さ、relief は凹凸、grout は目地の暗さ、vary は1枚ごとの色の違い、dirt は雨だれと足元の汚れ、metal は金属か、hair はヘアラインの強さ。
+ */
+export const clad = ({ skin = "concrete", strength = 0, relief = 0, joint = [0, 0, 0, 0], grout = 0.45, vary = 0, dirt = 0, metal = 0, rough = 0.6, hair = 0 }) => detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal }), "clad", {
+  uniforms: { ...PHOTOS, skin_: { value: SKIN[skin] }, joint_: { value: new THREE.Vector4(...joint) }, look_: { value: new THREE.Vector4(strength, relief, grout, vary) }, wear_: { value: new THREE.Vector3(dirt, metal, hair) } },
+  head: "varying vec2 metre_;",
+  vertex: "metre_ = uv;",
+  pars: `${FACE}
+    varying vec2 metre_;
+    uniform float skin_;
+    uniform vec4 joint_, look_;
+    uniform vec3 wear_;
+    float line_ = 0.0, hair_ = 0.5;`,
+  paint: `
+    vec2 at = metre_, wide = fwidth(at) + 1e-5;
+    float close = smoothstep(60.0, 15.0, vViewPosition.z);
+    diffuseColor.rgb *= mix(vec3(1.0), shot_(at, skin_), look_.x);
+    coarse_ = mix(0.75, rough_(at, skin_), look_.x);
+    tilt_ = slope_(at, skin_) * look_.y;
+    if (joint_.x > 0.0) {
+      float row = floor(at.y / joint_.y);
+      vec2 q = vec2(at.x / joint_.x + mod(row, 2.0) * joint_.w, at.y / joint_.y), f = fract(q), edge = min(f, 1.0 - f) * joint_.xy;
+      vec2 blur = max(wide, vec2(0.0008)), c = clamp((min(edge + blur * 0.5, vec2(joint_.z * 0.5)) - max(edge - blur * 0.5, vec2(-joint_.z * 0.5))) / blur, 0.0, 1.0); // 1画素に目地が入る割合
+      c = mix(c, vec2(joint_.z) / joint_.xy, smoothstep(0.18, 0.4, wide / joint_.xy)); // 遠くでは、目地の割合だけ暗くして、ちらつかせない
+      line_ = max(c.x, c.y);
+      float luck = hash(floor(q) + 3.1);
+      diffuseColor.rgb *= 1.0 + look_.w * (luck - 0.5) * 2.0 * smoothstep(0.4, 0.15, max(wide.x / joint_.x, wide.y / joint_.y));
+      diffuseColor.rgb *= mix(1.0, look_.z, line_);
+      vec2 bevel = smoothstep(joint_.z * 0.5 + 0.005, joint_.z * 0.5, edge) * (1.0 - line_) * smoothstep(0.012, 0.004, max(wide.x, wide.y));
+      tilt_ += sign(f - 0.5) * bevel * 0.5 + (vec2(luck, hash(floor(q) + 9.7)) - 0.5) * 0.02; // 面取りした縁と、1枚ごとのわずかな傾き
+    }
+    hair_ = mix(0.5, noise(vec2(at.x * 1.3, at.y * 260.0)), wear_.z * close);
+    tilt_ += vec2(0.0, (hair_ - 0.5) * 0.05) + (vec2(noise(at * 0.8), noise(at * 0.8 + 31.0)) - 0.5) * 0.05 * wear_.y;
+    float stand = 1.0 - abs(normalize(facing_).y);
+    float grime = max(runs_(at.x, fract(local.y / 6.0) * 6.0, 0.61) * 0.6, smoothstep(0.5, 0.0, local.y + 0.25 * noise(vec2(at.x * 1.7, 2.0)))) * stand;
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.55, 0.5, 0.44), grime * wear_.x) * (1.0 + wear_.x * 0.3 * (noise(local.xz * 0.6 + local.y * 0.4) - 0.5));`,
+  bump: `
+    vec3 n_ = normalize(facing_), along = aside_(), rise = cross(n_, along);
+    normal = normalize(normal + normalMatrix * (along * tilt_.x + rise * tilt_.y));
+    roughnessFactor = clamp(mix(roughnessFactor * coarse_ / 0.75 + (hair_ - 0.5) * 0.16, 0.95, line_), 0.05, 1.0);
+    metalnessFactor *= 1.0 - line_;`,
+  shade: "reflectedLight.indirectSpecular *= 1.0 + wear_.y;",
+});
+/** 店や家の窓ガラス。奥の部屋とカーテンが、見る向きに合わせてずれて見え、空と向かいの街が映る。uv は m。 */
+export const glaze = () => detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.05 }), "glaze", {
+  uniforms: PHOTOS,
+  head: "varying vec2 metre_;",
+  vertex: "metre_ = uv;",
+  pars: `${FACE}${ROOM}
+    varying vec2 metre_;
+    float glassy_ = 1.0;`,
+  paint: `
+    vec3 n = normalize(facing_), t = aside_(), ray = normalize(normalize(-vViewPosition) * normalMatrix);
+    vec2 q = metre_ / vec2(3.2, 2.7), inside = fract(q), room = floor(q);
+    float luck = hash(room + floor(dot(n.xz, vec2(57.0, 91.0)) * 8.0)), other = hash(room * 1.7 + 11.3);
+    vec3 dark = room_(inside, vec3(dot(ray, t), ray.y, max(0.14, -dot(ray, n))), luck) * 1.5 + 0.004;
+    vec3 cloth = vec3(0.3, 0.3, 0.285) * (0.86 + 0.14 * sin(metre_.x * 46.0 + 9.0 * noise(vec2(metre_.x * 1.3, luck * 9.0))));
+    diffuseColor.rgb = mix(dark, cloth * 0.6, step(0.62, luck) * 0.85);
+    tilt_ = (vec2(hash(room + 5.1), hash(room + 9.7)) - 0.5) * 0.03 + (vec2(noise(metre_ * 0.9), noise(metre_ * 0.9 + 31.0)) - 0.5) * 0.03;`,
+  bump: "normal = normalize(normal + normalMatrix * (aside_() * tilt_.x + vec3(0.0, tilt_.y, 0.0)));",
+  shade: MIRROR,
 });
 /** 砕石。同じ絵の繰り返しが目立たないように、大きさと向きの違う2枚を、むらに合わせて混ぜる。 */
 export const ballast = () => detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), "ballast", {

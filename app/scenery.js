@@ -2,17 +2,17 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=89";
-import { WALLS, wallTexture } from "./facades.js?v=89";
-import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=89";
-import { SIGHT, SUN } from "./light.js?v=89";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=89";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=89";
-import { smalls } from "./smalls.js?v=89";
-import { Turnouts } from "./turnouts.js?v=89";
-import { Skyline } from "./skyline.js?v=89";
-import { DEEP } from "./water.js?v=89";
-import { carve } from "./cut.js?v=89";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=90";
+import { WALLS, wallTexture } from "./facades.js?v=90";
+import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=90";
+import { SIGHT, SUN } from "./light.js?v=90";
+import { ballast, clad, plain, sleepers, steel, wall } from "./surface.js?v=90";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=90";
+import { smalls } from "./smalls.js?v=90";
+import { Turnouts } from "./turnouts.js?v=90";
+import { Skyline } from "./skyline.js?v=90";
+import { DEEP } from "./water.js?v=90";
+import { carve } from "./cut.js?v=90";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -37,7 +37,7 @@ const range = (rng, lo, hi) => lo + rng() * (hi - lo);
 
 const rect = (g, color, ...r) => { g.fillStyle = color; g.fillRect(...r); };
 
-export const MATERIALS = { plain: plain(), ballast: ballast(), steel: steel(), sleepers: sleepers(), inox: new THREE.MeshStandardMaterial({ color: "#dfe3e4", vertexColors: true, metalness: 1, roughness: 0.2 }) };
+export const MATERIALS = { plain: plain(), ballast: ballast(), steel: steel(), sleepers: sleepers(), inox: clad({ skin: "tin", metal: 1, rough: 0.24 }) };
 for (const [name, draw] of Object.entries(WALLS)) MATERIALS[name] = wall(...wallTexture(draw, 1, name), name);
 MATERIALS.front = wall(...wallTexture(FRONTS, 4), "front", 4, FRONT_CAVES); // 1階だけの絵。fronts.js で作る
 
@@ -453,7 +453,7 @@ function realBuildings(b, rng, list, { clear, terrain, land, route, stations }, 
     const front = set && frontage(set, ring, look.bay[0], road, rng);
     if (ring.some((p) => land.razed(origin.x + p[0], origin.z + p[1]))) continue; // 駅舎 (yuen.js など) を建てる所。隣の建物の色が変わらないように、乱数を引いた後で除く
     const simple = b.building(ring, Math.max(2.4, height - peak), { ...look, wall, roof, peak, low, faces: facing(ring, look.kind), front });
-    if (shuku && !front) smalls(b, ring, height, road); // 宿河原の駅の周りだけ、家ごとの細かい小物を足す
+    if (shuku && !front && !land.chains.fronts.on(ring, origin.x, origin.z)) smalls(b, ring, height, road); // 宿河原の駅の周りだけ、家ごとの細かい小物を足す
     if (simple && !peak && !low && height > 12) {
       const cx = ring.reduce((n, p) => n + p[0], 0) / ring.length, cz = ring.reduce((n, p) => n + p[1], 0) / ring.length;
       b.box(cx, GROUND + height - 0.55, cz, 3, 2.8, 3, "#c9cac6"); // 屋上の設備

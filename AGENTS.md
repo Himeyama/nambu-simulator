@@ -113,6 +113,17 @@ uv run --no-project --with numpy --with scipy --with shapely --with pillow pytho
 - 看板の文字は、白飛びした動画の形をなぞらず、フォントで描く（タイシンの「ン」の点が抜けた）。
 - 車止めは、丸い管と円柱で作り、金属の材質 (`MATERIALS.inox`) にする。並びと舗装の境目は、写真のとおりにする。
 
+- 曲面・斜面・円柱を、段差の箱を並べて近似しない。`build_storefronts.py` の `arc`・`rounded`・`band`・`tube`・`rod`（なめらかな法線が付く）で作り、近くから撮って滑らかなことを確かめる。
+- 店のロゴは公式のものを、看板は撮った素材 (`app/signs/`) を使い、似た字で描き直さない。まいばすけっとは公式サイトの `app/logos/mybasket.png`。
+- ガラスの店は、中も立体で作る。店構えの `glass(inside=True)` と `room` に部屋の名前を書くと、`app/rooms.js` の部屋がガラスの奥に見える。部屋の天井は 2.5 m なので、それより上は幕板でふさがれる。
+- 資材（タイル・れんが・コンクリート・木・金属・ガラス・舗装）は、色を塗るだけにせず、`kind` で `app/storefronts.js` の材質を選ぶ。写真は CC0 (Poly Haven) を `app/photos.js` の `SKINS` に足し、色・法線・粗さを使う。ガラスは反射と奥の見え方、金属は金属の反射を付ける。色は実物の写真に合わせ、近くで見て縮尺と、遠くで目地がちらつかないことを確かめる。レンダリングの近似は `bake_storefronts.py` の `LOOKS` でそろえる。
+- 駅前の舗装は、車止めの列のすぐ外で終わらせ、車道へはみ出させない。境目と車止めと案内板の位置は `app/shukugawara.js` の `plaza` にあり、昼の写真の画素から測った。
+
+```powershell
+uv run --no-project --with pillow --with numpy --with shapely --with resvg-py --with scikit-image python -I -X utf8 scripts/build_storefronts.py app
+blender -b --factory-startup -P scripts/bake_storefronts.py -- app レンダリングのフォルダー  # 末尾に店の名前を付けると、その店だけを焼く
+```
+
 ## 高架の柱
 
 柱の列は `app/piers.js` の `Rows` が決める。線路は 20 m、道路は 30 m の一定の間隔で、並んで走るものは同じ列にそろえる。南武線の高架だけは `app/scenery.js` で、10 m おき、横は 5.3 m おきに立てる。下を車道や線路や別の高架道が通る列は、両側に立ててまたぐか、並びをずらさずに飛ばす。地上へ下りる高架道の端は、`app/overpasses.js` の `#settle` が地面の高さまで下ろす。

@@ -1,13 +1,14 @@
 // 宿河原駅の駅舎と、駅の周り。改札口の上屋、線路をまたぐ自由通路、駅前の店。
 // 座標は x = 線路からの横位置（左が正）、y = 高さ、z = 駅の中心からの距離。形は航空写真と駅正面の写真から、奥行きと高さは推定。
 import * as THREE from "three";
-import { MATERIALS } from "./scenery.js?v=89";
-import { sellers } from "./sellers.js?v=89";
-import { wickets } from "./wickets.js?v=89";
-import { FARES_ASPECT, FARES_HEIGHT, FARES_WIDTH, drawFares } from "./fares.js?v=89";
-import { STEEL, bar, flight, prism, rectangle, signboard, upright } from "./plaza.js?v=89";
-import { picture as pic, texture } from "./signpics.js?v=89";
-import { storefronts } from "./storefronts.js?v=89";
+import { MATERIALS } from "./scenery.js?v=90";
+import { sellers } from "./sellers.js?v=90";
+import { wickets } from "./wickets.js?v=90";
+import { FARES_ASPECT, FARES_HEIGHT, FARES_WIDTH, drawFares } from "./fares.js?v=90";
+import { STEEL, bar, flight, prism, rectangle, signboard, upright } from "./plaza.js?v=90";
+import { picture as pic, texture } from "./signpics.js?v=90";
+import { storefronts } from "./storefronts.js?v=90";
+import { clad } from "./surface.js?v=90";
 
 const GROUND = -0.6, TOP = 1.1, DECK = 6.4;
 const CREAM = "#e9e0c8", BROWN = "#6b4a4a", BRICK = "#80574f", SLATE = "#7f8c97";
@@ -60,62 +61,109 @@ const edgeAt = (line, z) => {
   const i = Math.max(1, line.findIndex(([v]) => v >= z)), [z0, x0] = line[i - 1], [z1, x1] = line[i];
   return x0 + ((x1 - x0) * (Math.min(z1, Math.max(z0, z)) - z0)) / (z1 - z0);
 };
-/** 広場の、道との境と、建物の側の縁。 */
-const WEST = [[-16, -39], [1.2, -37.5], [14.3, -33.2], [23, -30.4], [25.1, -30], [32.6, -28.6], [36.4, -27.9], [38.9, -26.7]];
-const EAST = [[-16, -33.3], [-7, -30.4], [-5.8, -30.3], [0.4, -28.4], [1.2, -27], [18.5, -27], [18.6, -25], [38.9, -23.5]];
+/** 滑らかにつないだ折れ線 [[z, x], ...] の、z の所の x。行き過ぎない3次式でつなぐ。 */
+const curveAt = (line, z) => {
+  const i = Math.min(line.length - 1, Math.max(1, line.findIndex(([v]) => v >= z))), slope = (k) => (line[k + 1][1] - line[k][1]) / (line[k + 1][0] - line[k][0]);
+  const lean = (k) => { if (k === 0) return slope(0); if (k === line.length - 1) return slope(k - 1); const [a, c] = [slope(k - 1), slope(k)]; return a * c <= 0 ? 0 : (2 * a * c) / (a + c); };
+  const [[z0, x0], [z1, x1]] = [line[i - 1], line[i]], h = z1 - z0, u = Math.min(1, Math.max(0, (z - z0) / h));
+  return x0 * (1 + 2 * u) * (1 - u) ** 2 + lean(i - 1) * h * u * (1 - u) ** 2 + x1 * u * u * (3 - 2 * u) + lean(i) * h * u * u * (u - 1);
+};
+/** 広場の、道との境 (WEST) と、建物の側の縁 (EAST)。舗装は、車止めの列のすぐ外で終わる。前の縁は、斜めの商店街に平行。昼の写真の画素から、カメラの位置と向きを合わせて測った。 */
+const WEST = [[-15.75, -33.2], [-13.1, -39.5], [-11.8, -39.75], [-10.2, -40.5], [-9.6, -40.4], [-6.3, -39.4], [1.2, -37.1], [14.3, -33.1], [23, -30.4], [25.1, -30], [32.6, -28.6], [36.4, -27.9], [38.9, -26.7]];
+const EAST = [[-15.75, -33.19], [-7, -30.4], [-5.8, -30.3], [0.4, -28.4], [1.2, -27], [18.5, -27], [18.6, -25], [38.9, -23.5]];
+/** 黄土色の塗り分け。角から駅へ向かって曲がりながら細くなる形の、駅の側の縁 (SWEEP) と、道の側のまっすぐな縁 (CUT)。 */
+const SWEEP = [[-14.0, -37.4], [-12.9, -36.5], [-11.5, -35.2], [-9.4, -34.2], [-6, -33.25], [-3.2, -33.1]], CUT = [[-8.4, -39.9], [-7, -38], [-3.2, -33.1]];
+MATERIALS["shop:paving"] = clad({ skin: "asphalt", strength: 1, relief: 1.2, rough: 0.92, dirt: 0.25 }); // 骨材の粒が見える、色付きの舗装
+MATERIALS["shop:rust"] = clad({ skin: "concrete", strength: 0.5, relief: 0.4, rough: 0.8 });
 /**
- * 駅前の広場。えんじと黄土色の舗装が大きく曲がって塗り分けられ、道との境に逆 U 字の車止めが並ぶ（ストリートビューの昼の写真）。
- * 駅舎の軒先の 2 m はタイルのまま。
+ * 駅前の広場。えんじと黄土色の舗装が大きく曲がって塗り分けられ、道との境に逆 U 字の車止めと円柱が並ぶ（ストリートビューの昼の写真）。
+ * 塗り分けの境目は、行ごとに境目の上の点を結んで面を切り分けるので、段にならない。
  */
 function plaza(b, street, sign) {
-  const RED = "#8d4a48", OCHRE = "#bd9450", ACROSS = 28, ALONG = 0.5;
-  // 下地はえんじ。黄土色は、まっすぐな辺で囲んだ形を上に重ねる
-  const tile = (p, color) => { b.face("plain", [p[0], p[1], p[2]], [0, 1, 0], null, color); b.face("plain", [p[0], p[2], p[3]], [0, 1, 0], null, color); };
-  const lift = (lift) => ([x, z]) => [x, street(x, z) + lift, z];
-  for (let z = -16; z < 38.9; z += ALONG) {
-    const z1 = Math.min(38.9, z + ALONG);
-    for (let i = 0; i < ACROSS; i++) {
-      const at = (t, z) => { const x0 = edgeAt(WEST, z); return [x0 + (edgeAt(EAST, z) - x0) * t, z]; };
-      tile([at(i / ACROSS, z), at(i / ACROSS, z1), at((i + 1) / ACROSS, z1), at((i + 1) / ACROSS, z)].map(lift(0.06)), RED);
-    }
-  }
-  // 4つの角は [x, z]。道の角から駅へ向かって細くなる楔形と、その先の2枚
-  for (const [a, c, d, e] of [
-    [[-38.7, -16], [-33.3, -16], [-35.0, 4.2], [-35.4, 4.2]],
-    [[-31.6, -9], [-30.4, -9], [-28.2, 2], [-29.4, 2]],
-    [[-35.5, 9], [-29.5, 17], [-28.5, 33], [-30.5, 33]],
-  ]) {
-    const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-    for (let i = 0; i < 40; i++) for (let k = 0; k < 16; k++) {
-      const at = (u, v) => mix(mix(a, c, u), mix(e, d, u), v);
-      tile([at(k / 16, i / 40), at(k / 16, (i + 1) / 40), at((k + 1) / 16, (i + 1) / 40), at((k + 1) / 16, i / 40)].map(lift(0.066)), OCHRE);
-    }
-  }
+  const RED = "#7a514c", OCHRE = "#9d7c58", STONE = "#b5b3ac", FROM = -15.75, TO = 38.9, kind = "shop:paving";
+  const pot = [-36.6, -3.1], round = 1.75;
+  /** 黄土色の所 [始まりの z, 終わりの z, 左の縁, 右の縁]。 */
+  const ochre = [
+    [-14.0, -8.4, (z) => edgeAt(WEST, z), (z) => curveAt(SWEEP, z)],
+    [-8.4, -3.2, (z) => edgeAt(CUT, z), (z) => curveAt(SWEEP, z)],
+    [-14.6, 1.2, (z) => edgeAt(EAST, z) - 0.9 * Math.min(1, (z + 14.6) / 2), (z) => edgeAt(EAST, z)],
+    [pot[1] - round, pot[1] + round, (z) => Math.max(edgeAt(WEST, z), pot[0] - Math.sqrt(Math.max(0, round ** 2 - (z - pot[1]) ** 2))), (z) => pot[0] + Math.sqrt(Math.max(0, round ** 2 - (z - pot[1]) ** 2))],
+    [9, 33, (z) => Math.max(edgeAt(WEST, z), -35.5 + (z - 9) * 0.2083), (z) => (z < 17 ? -35.5 + (z - 9) * 0.75 : -29.5 + (z - 17) * 0.0625)],
+  ];
+  const cuts = new Set([FROM, TO, ...[WEST, EAST, SWEEP, CUT].flat().map(([z]) => z), ...ochre.flatMap(([a, c]) => [a, c])]);
+  for (let z = FROM; z < TO; z += 0.25) cuts.add(z);
+  for (let k = 0; k <= 48; k++) cuts.add(pot[1] - round * Math.cos((k / 48) * Math.PI));
+  const rows = [...cuts].filter((z) => z >= FROM && z <= TO).sort((p, q) => p - q).filter((z, i, all) => !i || z - all[i - 1] > 1e-4);
+  const spot = (x, z) => [x, street(x, z) + 0.06, z];
+  rows.slice(1).forEach((z1, i) => {
+    const z0 = rows[i], mid = (z0 + z1) / 2, on = ochre.filter(([a, c]) => a < mid && c > mid).sort((p, q) => p[2](mid) - q[2](mid));
+    let last = (z) => edgeAt(WEST, z);
+    const strip = (l, r, tint) => {
+      const wide = Math.max(r(z0) - l(z0), r(z1) - l(z1)), n = Math.max(1, Math.ceil(wide / 0.9));
+      if (wide < 1e-4) return;
+      const at = (t, z) => { const a = l(z); return [a + Math.max(0, r(z) - a) * t, z]; };
+      for (let k = 0; k < n; k++) { const four = [at(k / n, z0), at(k / n, z1), at((k + 1) / n, z1), at((k + 1) / n, z0)], order = [0, 1, 2, 0, 2, 3]; b.face(kind, order.map((m) => spot(...four[m])), [0, 1, 0], order.map((m) => four[m]), tint); }
+    };
+    for (const [, , l, r] of on) { strip(last, l, RED); const from = last, start = (z) => Math.max(from(z), l(z)); strip(start, r, OCHRE); last = (z) => Math.max(from(z), r(z)); }
+    strip(last, (z) => edgeAt(EAST, z), RED);
+  });
+  // 前の縁の縁石と、ほかの縁の見切り
+  const rim = [[-33.2, -15.75], [-39.5, -13.1], [-39.75, -11.8], [-40.5, -10.2], [-40.4, -9.6], [-39.4, -6.3], [-37.1, 1.2], [-33.1, 14.3], [-30.4, 23]];
+  const way = [-0.922, 0.388], out = [-0.388, -0.922]; // 前の縁に沿う向きと、商店街の側
+  for (let k = 0; k < 11; k++) { const at = (s) => [rim[0][0] + (rim[1][0] - rim[0][0]) * s + out[0] * 0.09, rim[0][1] + (rim[1][1] - rim[0][1]) * s + out[1] * 0.09], p = at(k / 11 + 0.001), q = at((k + 1) / 11 - 0.001), y = street((p[0] + q[0]) / 2, (p[1] + q[1]) / 2); bar(b, p, q, 0.18, y - 0.1, y + 0.1, STONE, { kind: "shop:concrete", size: 1, under: false }); }
 
-  // ---- 車止め。逆 U 字の柵の切れ目の手前に、円柱を立てる ----
-  const row = (from, to, out, skip = () => false) => {
-    const long = Math.hypot(to[0] - from[0], to[1] - from[1]), count = Math.floor(long / 1.55), step = long / count;
-    const at = (s, off = 0) => [from[0] + ((to[0] - from[0]) * s) / long + out[0] * off, from[1] + ((to[1] - from[1]) * s) / long + out[1] * off];
-    for (let n = 0; n <= count; n++) {
-      const s = n * step, [px, pz] = at(s, 0.32);
-      if (!skip(pz)) post(b, px, pz, street(px, pz));
-      if (n === count) break;
-      const p = at(s + 0.22), q = at(s + step - 0.22);
-      if (!skip((p[1] + q[1]) / 2)) bollard(b, p, q, street(...p));
-    }
-  };
-  row([-31.6, -15.6], [-38.4, -15.6], [0, -1]);
+  // ---- 車止め。円柱の列の少し内側に、逆 U 字の柵が並ぶ。足元は四角いコンクリート ----
+  const foot = (x, z, size = 0.34) => { const [u, v] = [way[0] * size / 2, way[1] * size / 2], [m, n] = [out[0] * size / 2, out[1] * size / 2], four = [[x - u - m, z - v - n], [x + u - m, z + v - n], [x + u + m, z + v + n], [x - u + m, z - v + n]], order = [0, 2, 1, 0, 3, 2]; b.face("shop:concrete", order.map((i) => [four[i][0], street(...four[i]) + 0.066, four[i][1]]), [0, 1, 0], order.map((i) => four[i]), "#a9a7a0"); };
+  const posts = [[-33.1, -15.5], [-34.4, -15.0], [-35.9, -14.4], [-37.4, -13.75], [-38.9, -13.06], [-39.7, -11.55], [-40.05, -9.97], [-39.77, -8.44], [-39.2, -7.02], [-38.75, -5.6]];
+  const loops = [[[-32.85, -15.0], [-33.75, -14.6]], [[-34.3, -14.34], [-35.2, -13.95]], [[-35.8, -13.7], [-36.75, -13.3]], [[-37.3, -13.0], [-38.2, -12.62]], [[-38.5, -12.4], [-38.8, -11.4]], [[-39.07, -11.0], [-39.5, -10.06]], [[-39.6, -9.86], [-39.3, -8.84]], [[-39.1, -8.3], [-38.8, -7.4]], [[-38.6, -6.8], [-38.3, -5.8]]];
   const gate = (z) => z > 3.6 && z < 8; // 改札へまっすぐ入る所は空ける
-  const side = [[-14.8, -38.4], [1.2, -37.0], [14.3, -32.7], [23, -29.9]];
-  side.slice(1).forEach(([z1, x1], n) => { const [z0, x0] = side[n]; row([x0, z0], [x1, z1], [-1, 0], gate); });
-  { const [x, z] = [-38.4, -15.92]; sign(pic("parking_ban"), 0.08, 0.35, x + 0.0, street(x, z) + 0.36, z - 0.06, [0, -1]); }
+  { // その先は、道の縁に沿って同じ間隔で続ける
+    const line = rim.slice(5), at = (s, off) => { let i = 0; const long = (k) => Math.hypot(line[k + 1][0] - line[k][0], line[k + 1][1] - line[k][1]); while (i < line.length - 2 && s > long(i)) s -= long(i++); const l = long(i), [u, v] = [(line[i + 1][0] - line[i][0]) / l, (line[i + 1][1] - line[i][1]) / l]; return [line[i][0] + u * s + v * off, line[i][1] + v * s - u * off]; };
+    for (let s = 2.45; ; s += 1.75) {
+      const p = at(s, 0.36), [q, r] = [at(s - 1.32, 0.78), at(s - 0.34, 0.78)];
+      if (p[1] > 23) break;
+      if (!gate(p[1])) posts.push(p);
+      if (!gate(q[1]) && !gate(r[1])) loops.push([q, r]);
+    }
+  }
+  for (const [x, z] of posts) { foot(x, z, 0.3); post(b, x, z, street(x, z)); }
+  for (const [p, q] of loops) { foot(...p, 0.26); foot(...q, 0.26); bollard(b, p, q, (street(...p) + street(...q)) / 2); }
+  for (const [x, z] of [posts[4], posts[1]]) sign(pic("parking_ban"), 0.075, 0.33, x + out[0] * 0.058, street(x, z) + 0.62, z + out[1] * 0.058, out);
 
-  // ---- 緑の柱の案内板 ----
-  const [gx, gz] = [-35.6, -13.6], y = street(gx, gz);
-  b.box(gx, y, gz, 0.14, 3.45, 0.14, "#5f7a66");
-  for (const [name, dx, high] of [["guide_tama", 0.74, 2.86], ["guide_green", -0.74, 3.06], ["guide_fujiko", -0.74, 2.66]]) {
-    b.box(gx + dx, y + high, gz, 1.34, 0.37, 0.05, "#3f4d3c");
-    sign(pic(name), 1.32, 0.36, gx + dx, y + high + 0.185, gz - 0.031, [0, -1]);
+  // ---- 緑の柱の案内板。柱は手前の列のすぐ奥。板は柱の上の細い棒に付き、商店街に平行 ----
+  const [gx, gz] = [-37.7, -12.1], y = street(gx, gz), square = (half) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, k]) => [gx + (way[0] * i + out[0] * k) * half, gz + (way[1] * i + out[1] * k) * half]);
+  foot(gx, gz, 0.6);
+  prism(b, square(0.1), y, y + 3.0, "#93aa9b", { kind: "shop:mortar", size: 1, under: false });
+  prism(b, square(0.112), y + 3.0, y + 3.04, "#7f988a", { kind: "shop:paint" });
+  round_(b, gx, gz, y + 3.04, y + 4.34, [0.035, 0.035], "#c3c8c5", "shop:paint");
+  for (const [name, side, high] of [["guide_tama", -1, 3.52], ["guide_green", 1, 3.74], ["guide_fujiko", 1, 3.34]]) { // way の向き (+1) は、商店街から見て右
+    const at = (s) => [gx + way[0] * side * s, gz + way[1] * side * s], [mx, mz] = at(0.72);
+    bar(b, at(0.05), at(1.39), 0.045, y + high - 0.005, y + high + 0.365, "#4a5a46", { kind: "shop:paint" });
+    for (const [face, s] of [["", 1], ["_back", -1]]) sign(pic(name + face), 1.32, 0.36, mx + out[0] * 0.024 * s, y + high + 0.18, mz + out[1] * 0.024 * s, [out[0] * s, out[1] * s]);
+  }
+
+  // ---- こげ茶の丸い鉢の植え込み ----
+  for (const [x, z, r] of [[pot[0], pot[1], 0.72], [-35.6, -0.4, 0.66]]) {
+    const g = street(x, z) + 0.06;
+    round_(b, x, z, g, g + 0.62, [r * 0.94, r], "#3f302d", "shop:rust");
+    round_(b, x, z, g + 0.62, g + 0.62, [r, r - 0.05], "#4d3b36", "shop:rust");
+    round_(b, x, z, g + 0.56, g + 0.56, [r - 0.05, 0.001], "#3b2f26", "shop:rust");
+    round_(b, x, z, g + 0.55, g + 1.0, [r * 0.8, r * 0.75], "#26361a", "shop:mortar");
+    round_(b, x, z, g + 1.0, g + 1.28, [r * 0.75, 0.05], "#26361a", "shop:mortar");
+    for (let i = 0; i < 420; i++) { // 葉のかたまり。丸い茂みの表面に、向きの違う葉を散らす
+      const a = i * 2.39996, up = 1 - (i + 0.5) / 266, h = Math.max(-0.55, up), c = Math.sqrt(1 - h * h), k = r * (1.02 + 0.16 * Math.sin(i * 7.3)), at = [x + Math.cos(a) * c * k, g + 0.93 + h * 0.5, z + Math.sin(a) * c * k];
+      for (let m = 0; m < 10; m++) { const e = a + m * 2.1, n = [Math.cos(a) * c + Math.cos(e) * 0.5, h + 0.45, Math.sin(a) * c + Math.sin(e) * 0.5], l = Math.hypot(...n), nn = n.map((v) => v / l), s = 0.036 + 0.01 * Math.sin(i + m), t0 = [Math.cos(e), 0.25, Math.sin(e)], o = at.map((v, d) => v + t0[d] * 0.07 * Math.sin(m * 1.7 + i)); const t1 = [nn[1] * t0[2] - nn[2] * t0[1], nn[2] * t0[0] - nn[0] * t0[2], nn[0] * t0[1] - nn[1] * t0[0]], p = [t0.map((v, d) => o[d] - v * s), t1.map((v, d) => o[d] - v * s * 0.5), t0.map((v, d) => o[d] + v * s), t1.map((v, d) => o[d] + v * s * 0.5)]; b.face("shop:leaf", [0, 1, 2, 0, 2, 3].map((d) => p[d]), nn, null, ["#4f7a2c", "#6a9438", "#3c6224", "#7fa548"][(i * 3 + m) % 4]); }
+    }
+  }
+}
+MATERIALS["shop:leaf"] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide });
+/** 回転体の1段。y0 で半径 r0、y1 で半径 r1。向きは滑らかにつなぐ。 */
+function round_(b, x, z, y0, y1, [r0, r1], tint, kind, n = 32) {
+  const slope = Math.atan2(r0 - r1, y1 - y0), up = Math.sin(slope), aside = Math.cos(slope), list = b.part(kind).normal;
+  for (let i = 0; i < n; i++) {
+    const [a, c] = [i, i + 1].map((k) => (k / n) * Math.PI * 2), four = [[a, r0, y0], [a, r1, y1], [c, r1, y1], [c, r0, y0]], order = [0, 1, 2, 0, 2, 3];
+    b.face(kind, order.map((k) => [x + Math.cos(four[k][0]) * four[k][1], four[k][2], z + Math.sin(four[k][0]) * four[k][1]]), [0, 1, 0], order.map((k) => [four[k][0] * r0, four[k][2]]), tint);
+    order.forEach((k, m) => [Math.cos(four[k][0]) * aside, up, Math.sin(four[k][0]) * aside].forEach((v, d) => { list[list.length - 18 + m * 3 + d] = v; }));
   }
 }
 
@@ -128,7 +176,7 @@ function post(b, x, z, y) {
       out.position.push(position.getX(i), position.getY(i), position.getZ(i));
       out.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
       out.uv.push(0.01, 0.01);
-      out.color.push(1, 1, 1);
+      out.color.push(0.8, 0.8, 0.8);
     }
     g.dispose();
     geometry.dispose();
@@ -153,7 +201,7 @@ function bollard(b, p, q, y, high = 0.76, bend = 0.14, radius = 0.03) {
       out.position.push(position.getX(i), position.getY(i), position.getZ(i));
       out.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
       out.uv.push(0.01, 0.01);
-      out.color.push(1, 1, 1);
+      out.color.push(0.8, 0.8, 0.8);
     }
     g.dispose();
     geometry.dispose();

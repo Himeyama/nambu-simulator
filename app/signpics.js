@@ -1,7 +1,7 @@
 // 撮った動画から作った看板・地図・舗装の絵 (app/signs/)。作り直したら、scripts/pack_signs.py を走らせて VERSION を上げる。
 import * as THREE from "three";
 
-const VERSION = 4;
+const VERSION = 5;
 const loader = new THREE.TextureLoader(), textures = new Map(), materials = new Map();
 
 export function texture(name) {
@@ -23,6 +23,6 @@ export function lit(to) {
 /** 看板の板の材質。壁と同じように光と影を受ける（暗い所で浮いて見えないように）。透明な所は抜く。 */
 export function picture(name) {
   if (!materials.has(name)) materials.set(name, new THREE.MeshStandardMaterial({ map: texture(name), roughness: 0.85, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
-    adopt?.(materials.get(name));
+  adopt?.(materials.get(name));
   return materials.get(name);
 }

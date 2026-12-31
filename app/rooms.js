@@ -3,8 +3,9 @@
 // 部屋はどれも幅 11 m で作り、間口の狭い店では、狭い穴から同じ部屋を覗く。
 // 明るさは、天井の灯りと照り返しを scripts/bake_rooms.py が頂点ごとに焼き、data/rooms/*.bin に入れる。形か、絵の升の並びを変えたら焼き直す。
 import * as THREE from "three";
+import { PHOTO, PHOTOS, SKIN } from "./photos.js?v=90";
 
-const VERSION = 1; // data/rooms/*.bin を変えたら上げる
+const VERSION = 2; // data/rooms/*.bin を変えたら上げる
 const W = 5.5, H = 2.54; // 部屋の幅の半分と、天井の高さ
 const SHEET = [4096, 2048];
 const GOTHIC = '"Yu Gothic", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif';
@@ -87,6 +88,11 @@ const DRAW = []; // 名前と、描く関数
   add("forms", 200, 130, (p, w, h) => { p.rect("#d9dcda", 0, 0, w, h); for (let i = 0; i < 12; i++) { const x = (i % 6) * 33 + 3, y = i > 5 ? 67 : 4; p.rect(pick(["#ffffff", "#e4f0e6", "#fbe9ea", "#e6eef8"], i), x, y, 28, 56); p.rect(pick(["#c8102e", "#1f7a4a", "#1f5a9a"], i + 4), x + 3, y + 4, 22, 9); for (let k = 0; k < 5; k++) p.rect("#9aa2a5", x + 4, y + 18 + k * 7, 18, 2); } });
   add("coffee", 640, 196, (p, w, h) => { p.rect("#1f1e1c", 0, 0, w, h); ["コーヒー", "エスプレッソ", "ティー", "フード"].forEach((n, i) => { const x = i * 160 + 12; p.text(n, x + 66, 24, 23, "#f2e8d4"); p.rect("#b9905c", x, 42, 132, 2); for (let r = 0; r < 6; r++) { p.rect("rgba(242,232,212,.78)", x, 56 + r * 22, 62 + noise(i * 7 + r) * 34, 6); p.rect("rgba(242,232,212,.55)", x + 106, 56 + r * 22, 26, 6); } }); });
   for (const [i, [a, b]] of [["#5a2f1c", "#e9d6b0"], ["#2f5a48", "#efe6d0"], ["#c9a06a", "#3a2416"]].entries()) add(`beans${i}`, 110, 170, (p, w, h) => { p.rect(a, 0, 0, w, h); p.rect(b, 0, 58, w, 62); p.oval(a, w / 2, 88, 15, 21); p.line(b, 3, [[w / 2 + 5, 68], [w / 2 - 4, 88], [w / 2 + 5, 108]]); p.rect("rgba(0,0,0,.25)", 0, 0, w, 14); crease(p, w, h, 300 + i * 20); });
+  // 青果・精肉・野菜の売り場、郵便の振込の機械
+  for (const [i, tints] of [["#d8301f", "#e8503a", "#b81c18"], ["#f0a020", "#f7bc3c", "#e08a14"], ["#5c9a3a", "#7ab850", "#3f7a28"], ["#f2d84a", "#f7e67c", "#d9b828"], ["#e8762c", "#f09448", "#c85a18"], ["#6a3a7a", "#8a5a9a", "#4a2458"]].entries()) add(`crate${i}`, 170, 120, (p, w, h) => { p.rect("#3a5a34", 0, 0, w, h); for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) { const x = 12 + c * 24 + (r % 2) * 10, y = 14 + r * 23, k = noise(i * 90 + r * 7 + c); p.oval("rgba(20,10,4,.5)", x + 2, y + 4, 13, 12); p.oval(pick(tints, i * 50 + r * 9 + c), x, y, 12 + k * 2, 11 + k * 2); p.oval("rgba(255,255,255,.5)", x - 4, y - 4, 3.4, 2.6); } });
+  for (let i = 0; i < 4; i++) add(`tray${i}`, 150, 100, (p, w, h) => { p.rect("#f4f4f1", 0, 0, w, h); p.rect("#dfe2e0", 6, 6, w - 12, h - 12); heap(p, w / 2, 48, 54, 28, [["#c8383a", "#e8a0a0", "#a82428"], ["#f0a080", "#f7c4ac", "#e08464"], ["#e9b8a8", "#f4d8cc", "#d99a8a"], ["#c8d8e0", "#8aa4b4", "#eef4f6"]][i], 40, 15, i * 77); p.rect("#ffffff", w - 58, h - 40, 50, 32); p.rect(["#c8102e", "#e8762c", "#c84a60", "#1f5a9a"][i], w - 58, h - 40, 50, 10); p.text(String(198 + i * 100), w - 33, h - 18, 16, "#c8102e"); shine(p, w, h, 0.25); });
+  add("atm", 200, 260, (p, w, h) => { p.rect("#e6ebe8", 0, 0, w, h); p.rect("#1f8a4c", 0, 0, w, 34); p.text("ゆうちょ ATM", w / 2, 18, 22, "#ffffff"); p.rect("#26302c", 18, 46, 110, 88); p.rect("#cfe8dc", 22, 50, 102, 80); for (let i = 0; i < 6; i++) { p.rect(i === 5 ? "#e8762c" : "#1f8a4c", 27 + (i % 2) * 49, 66 + Math.floor(i / 2) * 21, 44, 17); p.text(["引出し", "預入れ", "通帳", "残高", "送金", "やめる"][i], 49 + (i % 2) * 49, 75 + Math.floor(i / 2) * 21, 11, "#ffffff"); } p.rect("#33393a", 142, 50, 42, 12); p.rect("#2f9a5a", 142, 66, 42, 5); p.rect("#33393a", 142, 84, 42, 14); p.rect("#e8a02c", 142, 102, 42, 5); p.rect("#4a5152", 18, 150, 110, 40); p.rect("#1c2022", 26, 164, 94, 10); p.rect("#b9c0be", 142, 120, 42, 70); for (let i = 0; i < 12; i++) p.rect("#ffffff", 146 + (i % 3) * 12, 126 + Math.floor(i / 3) * 15, 9, 11); });
+  for (const [n, b, i] of [["野菜・くだもの", "#2f8a4a", "#ffffff"], ["お肉・お魚", "#b8262c", "#ffffff"], ["冷凍食品", "#1f5a9a", "#ffffff"], ["パン", "#c8842c", "#ffffff"], ["お惣菜", "#d8601c", "#ffffff"], ["セルフレジ", "#b8262c", "#ffffff"], ["ゆうゆう窓口", "#e8762c", "#ffffff"]]) board(n, b, i);
   for (const [i, t] of [["#e4d6bc", "#6b4326", "#2f5a48"], ["#d9e0d4", "#2f5a48", "#b9783a"], ["#efe6d6", "#b9604a", "#3a2a20"]].entries()) add(`art${i}`, 260, 190, (p, w, h) => { p.rect(t[0], 0, 0, w, h); for (let n = 0; n < 26; n++) { const x = noise(n + i * 50) * w, y = noise(n * 3 + i * 50 + 9) * h, r = 10 + noise(n + 77) * 24; p.oval(n % 3 ? t[1] : t[2], x, y, r, r * 0.62); p.line(t[0], 2, [[x - r * 0.7, y + 3], [x, y - 3], [x + r * 0.7, y + 3]]); } p.rect("rgba(255,255,255,.12)", 0, 0, w, h); });
 }
 /** 絵を描く道具。 */
@@ -335,6 +341,68 @@ function post(k, f) {
   k.at(3.4, -0.62, Math.PI, () => { k.box(-0.8, 0.8, 0, 1.0, -0.2, 0.1, "#e6e2d6", { faces: "lrufb", step: 0.3 }); for (let i = 0; i < 6; i++) k.box(-0.74 + i * 0.25, -0.54 + i * 0.25, 1.0, 1.12 + (i % 3) * 0.06, -0.15, 0.05, "#d8b070", { faces: "lrufb" }); }); plant(k, 5.0, -1.0, 1.4); plant(k, -5.05, -3.2, 1.5);
 }
 
+/** まいばすけっと。小さなスーパー。正面から奥へ延びる棚の列、窓ぎわの野菜と果物、左にレジとセルフレジ、奥と右の壁に冷えた棚。 */
+function grocery(k, f) {
+  const D = 9.4, RED = "#b8262c", TRAYS = ["tray0", "tray1", "tray2", "tray3"]; shell(k, f, D, { floor: "floor", tint: "#f4f2ea", wall: "#f4f2ec" });
+  for (const z of [-0.9, -2.5, -4.1, -5.7, -7.3]) for (const x of [-3.8, -1.3, 1.2, 3.7]) tube(k, x, z, 2.0, 5.2);
+  vent(k, 0, -3.3); vent(k, 2.6, -5.0);
+  // 奥の壁。肉・魚の冷えた棚と、飲み物の冷蔵庫
+  k.box(-W, W, 2.18, H, -D, -D + 0.85, RED, { faces: "f", glow: 0.22 });
+  k.at(-2.3, -D + 0.78, 0, () => chiller(k, 5.6, [TRAYS, TRAYS.slice(1).concat("tray0"), ["tray2", "tray3"], ["sand0", "sand1", "sand2"], ["tray3", "tray1"]], 511)); k.card("sign:お肉・お魚", -2.3, 2.24, -D + 0.86, 1.4, 0.26, 0.5);
+  k.at(2.9, -D + 0.74, 0, () => cooler(k, 6, [BOTTLES, CANS, BOTTLES.slice(4)], 523)); k.card("sign:ドリンク", 2.9, 2.24, -D + 0.86, 1.3, 0.24, 0.5);
+  // 右の壁。弁当・惣菜の冷えた棚
+  k.at(4.55, -4.6, -Math.PI / 2, () => { chiller(k, 6.2, [["bento0", "bento1", "bento2", "bento3"], ["bento4", "bento5", "bento1"], ["sand0", "sand1", "sand2"], ["rice0", "rice1", "rice2", "rice3"], ["sand2", "rice1", "sand0"]], 541); k.card("sign:お惣菜", -1.4, 2.0, -0.06, 1.2, 0.225, 0.45); k.card("sign:お弁当・おにぎり", 1.4, 2.0, -0.06, 1.4, 0.26, 0.45); });
+  // 奥へ延びる棚。通路の両側に品物が向く
+  for (const [x, s] of [[0.75, 560], [2.55, 600]]) {
+    const kinds = s === 560 ? [PACKS.slice(0, 6), PACKS.slice(6), CUPS, PACKS.slice(3, 9), CUPS] : [CUPS, PACKS.slice(4), CANS, WINES, PACKS];
+    for (const [side, n] of [[-1, 0], [1, 20]]) k.at(x + side * 0.02, -5.0, (side * Math.PI) / 2, () => gondola(k, -2.35, 2.35, 1.36, kinds, s + n));
+    k.at(x, -2.62, 0, () => { k.box(-0.44, 0.44, 0, 1.42, -0.04, 0, "#e4e3de", { faces: "lrfu" }); for (let i = 0; i < 4; i++) { const y = 0.16 + i * 0.3; board(k, -0.42, 0.42, y, 0, 0.36); row(k, -0.42, 0.42, y, 0.36, s === 560 ? PACKS.slice(i, i + 3) : CUPS.slice(i, i + 2), s + 40 + i); } k.card(s === 560 ? "sign:お菓子" : "sign:日用品", 0, 1.46, 0.02, 0.86, 0.16, 0.2); });
+  }
+  hang(k, "お菓子", 0.75, 2.02, -4.2, 1.0); hang(k, "日用品", 2.55, 2.02, -4.2, 1.0);
+  // 左の窓ぎわの、野菜と果物の台。手前へ傾けた箱
+  const crates = (l, seed) => { k.box(-l / 2, l / 2, 0, 0.55, -0.75, 0, "#ffffff", { cell: "pale", faces: "flrb", tile: 0.6 }); for (let r = 0; r < 2; r++) for (let i = 0; i < Math.round(l / 0.44); i++) { const c = -l / 2 + 0.22 + i * 0.44, y = 0.58 + r * 0.24, z = -0.02 - r * 0.38, w = 0.2, name = `crate${(seed + i + r * 2) % 6}`; k.sheet((u, v) => [c + (u - 0.5) * w * 2, y + v * 0.17 + Math.sin(u * Math.PI) * 0.02, z - v * 0.34], 4, 3, "#ffffff", { cell: name }); k.quad([c - w, y - 0.1, z + 0.005], [c + w, y - 0.1, z + 0.005], [c + w, y + 0.02, z + 0.005], [c - w, y + 0.02, z + 0.005], "#d9b98a", { cell: "pale" }); k.quad([c - 0.09, y - 0.09, z + 0.012], [c + 0.09, y - 0.09, z + 0.012], [c + 0.09, y - 0.01, z + 0.012], [c - 0.09, y - 0.01, z + 0.012], "#ffffff", { cell: "price", part: [0, 0, 0.25, 1] }); } };
+  k.at(-3.0, -1.55, 0, () => crates(2.6, 0)); k.at(-3.0, -2.4, Math.PI, () => crates(2.6, 3)); hang(k, "野菜・くだもの", -3.0, 1.98, -1.9, 1.3);
+  k.at(1.9, -1.35, 0, () => { crates(1.7, 1); }); hang(k, "パン", 3.9, 1.98, -1.4, 0.8);
+  k.at(3.55, -1.35, 0, () => { for (let i = 0; i < 4; i++) { const y = 0.3 + i * 0.29; board(k, -0.6, 0.6, y, -0.36, 0.02 - i * 0.03, "#c89a64", "pale"); row(k, -0.58, 0.58, y, 0.02 - i * 0.03, ["pack5", "pack7", "sand0", "sand1"], 650 + i, { high: 0.13 }); } for (const s of [-0.61, 0.61]) k.box(s - 0.015, s + 0.015, 0, 1.4, -0.38, 0.03, "#c89a64", { cell: "pale", faces: "lrfu" }); });
+  // レジ。左の壁に沿って、奥にセルフレジ
+  k.at(-3.1, -4.35, Math.PI / 2, () => { counter(k, 2.6, { body: "#f1efe8", top: "#d8d4c8" }); k.box(-1.3, 1.3, 0.7, 0.8, 0, 0.012, RED, { faces: "f" }); k.at(0, -0.25, 0, () => { till(k, -0.65); till(k, 0.65); }, 0.95); for (const x of [-0.05, 1.12]) for (let i = 0; i < 4; i++) k.box(x - 0.17, x + 0.17, 0.955 + i * 0.05, 0.99 + i * 0.05, -0.5, -0.12, "#2f9a55", { faces: "lrufb" }); });
+  k.at(-4.55, -4.35, Math.PI / 2, () => { k.box(-1.6, 1.6, 0, 0.9, 0, 0.45, "#e4e2da", { faces: "flru", step: 0.4 }); for (const x of [-0.9, 0.3]) k.card("tobacco", x, 1.0, 0.16, 1.16, 0.95, 0.12, 0.3); });
+  hang(k, "レジ", -3.1, 2.05, -3.0, 0.9);
+  for (const z of [-6.3, -7.1]) k.at(-3.7, z, Math.PI / 2, () => { k.box(-0.3, 0.3, 0, 0.85, -0.3, 0, "#e9ebea", { faces: "lrufb" }); k.box(-0.24, 0.24, 0.95, 1.4, -0.2, -0.14, "#2a2e30", { faces: "lrufb" }); k.card("till", 0, 0.98, -0.135, 0.44, 0.38, 0.85); k.box(-0.28, -0.06, 0.85, 0.87, -0.26, -0.02, "#1c2022"); }); hang(k, "セルフレジ", -3.7, 2.05, -5.9, 0.95);
+  // 入口の買い物かごと、窓の内側の貼り紙
+  for (let i = 0; i < 9; i++) k.box(-1.98, -1.6, 0.03 + i * 0.05, 0.07 + i * 0.05, -0.62, -0.34, "#2f9a55", { faces: "lrfub" });
+  for (const [i, x] of [2.35, 2.85].entries()) k.at(x, -0.06, Math.PI, () => k.card(`poster${i ? 3 : 1}`, 0, 1.35, 0, 0.36, 0.52));
+}
+/** 川崎宿河原郵便局。左の扉を入ると、正面に窓口のカウンター、右の窓の奥に ATM と待つ長椅子。窓には縦のブラインド。 */
+function counterhall(k, f) {
+  const D = 7.0; shell(k, f, D, { floor: "floor", tile: 0.9, tint: "#efece4", wall: "#f3f0e6" });
+  for (const z of [-1, -2.6, -4.4, -6]) for (const x of [-3.6, -1.2, 1.2, 3.6]) tube(k, x, z, 1.7, 5); vent(k, 0, -3.4); vent(k, 3, -3.4);
+  k.box(-4.45, 4.45, 2.2, H, -4.75, -4.6, "#e8762c", { faces: "flrb", glow: 0.2 });
+  k.at(-0.4, -4.1, 0, () => { // 窓口。番号の表示、仕切り、はかり、受け皿
+    counter(k, 8.0, { body: "#ffffff", cell: "pale", top: "#efe9da", high: 0.98 });
+    [["ゆうゆう窓口", -3.0], ["郵便窓口", -1.0], ["貯金窓口", 1.0], ["保険窓口", 3.0]].forEach(([name, x], i) => {
+      hang(k, name, x - 0.1, 1.82, 0.02, 1.4, 0.6); k.box(x + 0.66, x + 0.96, 1.82, 2.08, -0.04, 0.01, "#1c2022", { faces: "lrud" }); k.card("number", x + 0.81, 1.84, 0.014, 0.27, 0.21, 1.1);
+      k.at(x, -0.28, 0, () => till(k, 0.42), 0.98); k.box(x + 0.98, x + 1.02, 0.98, 1.5, -0.55, 0, "#d9d3c4", { cell: "pale", faces: "lrfu" }); k.box(x - 0.35, x - 0.05, 0.98, 1.0, -0.2, -0.02, i < 2 ? "#c8102e" : "#1f7a4a");
+      if (i < 2) { k.box(x - 0.78, x - 0.46, 0.98, 1.05, -0.42, -0.12, "#d9dcdc", { cell: "steel" }); k.box(x - 0.72, x - 0.52, 1.05, 1.2, -0.36, -0.18, "#c99a5c"); }
+      k.box(x - 0.62, x + 0.62, 0.35, 0.8, 0, 0.012, i < 2 ? "#e8762c" : "#1f8a4c", { faces: "f" }); });
+  });
+  for (const [i, x] of [-3.4, -1.4, 0.6, 2.6].entries()) { k.box(x - 0.6, x + 0.6, 0.68, 0.72, -5.7, -5.25, "#e4e2da", { faces: "lrufb" }); k.box(x - 0.2, x + 0.2, 0.78, 1.06, -5.5, -5.46, "#2a2e30", { faces: "lrufb" }); chair(k, x + 0.3, -5.0, Math.PI, "#3a4a5a"); if (i % 2) k.box(x - 0.55, x - 0.3, 0.72, 0.95, -5.65, -5.35, "#a8784a"); }
+  k.box(-4.9, 4.9, 0, 1.9, -D + 0.02, -D + 0.42, "#d8dad6", { faces: "lruf", step: 0.4 }); for (let i = 0; i < 11; i++) { k.box(-4.86 + i * 0.89, -4.03 + i * 0.89, 0.06, 1.84, -D + 0.42, -D + 0.432, i % 4 === 1 ? "#c9b896" : "#e6e7e3", { faces: "lrfu" }); k.box(-4.12 + i * 0.89, -4.08 + i * 0.89, 0.85, 1.0, -D + 0.43, -D + 0.45, "#8a8f91", { faces: "lrf" }); } for (let i = 0; i < 9; i++) k.box(-4.6 + i * 1.05, -4.15 + i * 1.05, 1.9, 2.15 + noise(i) * 0.1, -D + 0.05, -D + 0.38, pick(["#c99a5c", "#b8864a", "#e6e2d6"], i));
+  // 右の壁に沿った ATM。正面は左
+  for (const z of [-1.5, -2.6]) k.at(4.45, z, -Math.PI / 2, () => { k.box(-0.42, 0.42, 0, 0.95, 0, 0.62, "#dfe5e2", { faces: "flru", step: 0.3 }); k.box(-0.42, 0.42, 0.95, 1.75, 0, 0.3, "#dfe5e2", { faces: "flru", step: 0.3 }); k.sheet((u, v) => [(u - 0.5) * 0.78, 0.96 + v * 0.62, 0.6 - v * 0.29], 2, 3, "#ffffff", { cell: "atm", glow: 0.45 }); for (const s of [-0.5, 0.5]) k.box(s - 0.02, s + 0.02, 0, 1.75, 0, 0.75, "#9fb8ac", { faces: "lrfu" }); k.box(-0.5, 0.5, 1.8, 2.1, 0, 0.3, "#1f8a4c", { faces: "flrd", glow: 0.35 }); });
+  // 待つ長椅子
+  for (const [x, z] of [[-0.2, -2.9], [2.1, -2.9]]) k.at(x, z, Math.PI, () => { for (let i = 0; i < 3; i++) { const c = -0.58 + i * 0.58; k.sheet((u, v) => [c + (u - 0.5) * 0.52, 0.42 + (v > 0.5 ? (v - 0.5) * 0.8 : 0) - Math.sin(Math.min(1, v * 2) * Math.PI) * 0.02, 0.24 - Math.min(1, v * 2) * 0.42 - Math.max(0, v - 0.5) * 0.16], 2, 8, "#3f7a5c"); k.sheet((u, v) => [c - (u - 0.5) * 0.52, 0.4 + (v > 0.5 ? (v - 0.5) * 0.8 : 0), 0.22 - Math.min(1, v * 2) * 0.43 - Math.max(0, v - 0.5) * 0.16], 1, 4, "#5a5f61"); } k.box(-0.85, 0.85, 0.34, 0.38, -0.03, 0.03, "#9ca2a4", { cell: "steel", faces: "lrufbd" }); for (const s of [-0.7, 0.7]) k.box(s - 0.03, s + 0.03, 0, 0.36, -0.22, 0.2, "#9ca2a4", { cell: "steel", faces: "lrf" }); });
+  // 窓ぎわの、書く台と用紙。番号札の機械
+  k.at(2.0, -0.62, Math.PI, () => { counter(k, 1.9, { high: 0.98, deep: 0.42, cell: "pale", body: "#ffffff", top: "#efe9da" }); for (const x of [-0.5, 0.45]) k.sheet((u, v) => [x + (u - 0.5) * 0.7, 1.0 + v * 0.26, -0.2 - v * 0.16], 1, 1, "#ffffff", { cell: "forms" }); });
+  k.at(-1.15, -2.0, 0, () => { k.box(-0.18, 0.18, 0, 1.05, -0.16, 0.16, "#e6e8e6", { faces: "lrufb" }); k.sheet((u, v) => [(u - 0.5) * 0.3, 1.06 + v * 0.2, 0.14 - v * 0.14], 1, 1, "#ffffff", { cell: "till", glow: 0.7 }); });
+  // 荷物を送る箱の見本と、壁の貼り紙
+  k.at(-4.5, -2.4, Math.PI / 2, () => { for (let i = 0; i < 3; i++) { board(k, -0.8, 0.8, 0.4 + i * 0.42, 0, 0.36, "#d9d6cc"); for (let j = 0; j < 4; j++) k.box(-0.74 + j * 0.39, -0.42 + j * 0.39, 0.4 + i * 0.42, 0.56 + i * 0.42 + noise(i * 5 + j) * 0.14, 0.05, 0.3, pick(["#d8b070", "#c99a5c", "#f0ece0", "#d8301f"], i * 7 + j), { faces: "lrufb" }); } for (const [i, x] of [1.2, 1.9].entries()) k.card(`poster${i * 2}`, x, 1.05, 0.02, 0.58, 0.82); });
+  k.at(4.47, -3.7, -Math.PI / 2, () => k.card("poster3", 0, 1.1, 0, 0.58, 0.82));
+  plant(k, -4.0, -1.0, 1.4);
+  // 縦のブラインド。羽根は半分ほど開き、窓の上の端から腰まで
+  for (const [a, c] of [[0.02, 0.6], [0.8, 3.1], [3.3, 3.88]]) { k.box(a, c, 2.42, 2.5, -0.09, -0.01, "#e9e7df", { faces: "lrufdb" }); const n = Math.round((c - a) / 0.1); for (let i = 0; i <= n; i++) { const x = a + ((c - a) * i) / n; if (i > n * 0.3 && i < n * 0.7 && c - a > 1) continue; k.quad([x - 0.022, 0.42, -0.07], [x + 0.022, 0.42, -0.02], [x + 0.022, 2.42, -0.02], [x - 0.022, 2.42, -0.07], "#e6e3d8", { step: 0.7 }); } }
+}
+
 /** コーヒーの店。木のカウンターと菓子の棚、黒い献立の板、窓ぎわの長い机、ソファの席。 */
 function cafe(k, f) {
   const D = 7.2; shell(k, f, D, { floor: "planks", tint: "#9a8f86", tile: 1.1, wall: "#cdbfa9", ceiling: "#8f857a" });
@@ -375,7 +443,7 @@ function cafe(k, f) {
 /** 店ごとの [焼いた明るさの名前, 作る関数]。形が同じ店は、同じ明るさを使う。 */
 const ROOMS = {
   seven: ["store", (k, f) => store(k, f, { accent: "#e8762c", second: "#1f8a4c" })], lawson: ["store", (k, f) => store(k, f, { accent: "#1f6ab8", second: "#e4588f" })], famima: ["store", (k, f) => store(k, f, { accent: "#1f9a48", second: "#1b8fd0" })],
-  seijo: ["seijo", seijo], yoshinoya: ["yoshinoya", (k, f) => gyudon(k, f, { accent: "#e07a14", seat: "#c8641c" })], sukiya: ["sukiya", (k, f) => gyudon(k, f, { accent: "#c01c20", seat: "#a82c24", booths: true })], gusto: ["family", family], mcd: ["burger", burger], post: ["post", post], starbucks: ["cafe", cafe],
+  seijo: ["seijo", seijo], yoshinoya: ["yoshinoya", (k, f) => gyudon(k, f, { accent: "#e07a14", seat: "#c8641c" })], sukiya: ["sukiya", (k, f) => gyudon(k, f, { accent: "#c01c20", seat: "#a82c24", booths: true })], gusto: ["family", family], mcd: ["burger", burger], post: ["post", post], starbucks: ["cafe", cafe], mybasket: ["mybasket", grocery], shukupost: ["shukupost", counterhall],
 };
 const LIFT = 0.06, BACK = -0.17; // 店の床の高さと、部屋の手前の端 (m)。shops.js の座標で
 function make(brand) {
@@ -404,13 +472,17 @@ export function roomParts() {
 // ---------- 描く ----------
 const BRIGHT = 4; // 焼いた明るさの、いちばん明るい値。scripts/bake_rooms.py とそろえる
 const LIT = "attribute vec3 lit; varying vec3 vLit;";
+/** 写真の粒を重ねる絵の升 [升, 写真, 升1枚の大きさ (m), 濃さ]。 */
+const GRAINS = [["planks", "wood", 1.1, 0.7], ["walnut", "wood", 1, 0.8], ["pale", "wood", 1, 0.8], ["floor", "slab", 0.9, 0.45], ["carpet", "earth", 0.9, 0.4]];
+const grainy = () => GRAINS.map(([cell, skin, size, strength]) => { const [x, y, w, h] = CELLS[cell], f = (v) => v.toFixed(6); return `{ vec2 q_ = (vMapUv - vec2(${f(x / SHEET[0])}, ${f(1 - (y + h) / SHEET[1])})) / vec2(${f(w / SHEET[0])}, ${f(h / SHEET[1])}); if (q_.x > 0.0 && q_.x < 1.0 && q_.y > 0.0 && q_.y < 1.0) diffuseColor.rgb *= mix(vec3(1.0), shot_((q_${skin === "wood" ? ".yx" : ""}) * ${size.toFixed(2)}, ${SKIN[skin]}.0), ${strength.toFixed(2)}); }`; }).join("\n");
 /** 焼いた明るさを掛けるだけの材質。kind は solid・mirror（床に映る、上下の逆さの姿）・floor。 */
 function look(map, kind) {
   const m = new THREE.MeshBasicMaterial({ map, vertexColors: true, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 2, stencilFunc: THREE.EqualStencilFunc, fog: true });
   if (kind === "floor") m.blending = THREE.CustomBlending;
   m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, PHOTOS);
     shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\n${LIT} varying vec3 vEye;`).replace("#include <begin_vertex>", `#include <begin_vertex>\nvLit = lit * lit * ${BRIGHT.toFixed(1)};${kind === "mirror" ? `\ntransformed.y = ${(2 * LIFT).toFixed(3)} - transformed.y;` : ""}`).replace("#include <project_vertex>", "#include <project_vertex>\nvEye = mvPosition.xyz;");
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLit, vEye;").replace("#include <color_fragment>", `#include <color_fragment>\ndiffuseColor.rgb *= vLit * 1.15;${kind === "floor" ? "\nvec3 up_ = normalize(cross(dFdx(vEye), dFdy(vEye)));\ndiffuseColor.a = 0.9 - 0.62 * pow(1.0 - abs(dot(up_, normalize(vEye))), 3.0);" : ""}`); // 浅い角度で見るほど、床によく映る
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vLit, vEye;${PHOTO}`).replace("#include <color_fragment>", `#include <color_fragment>\n${grainy()}\ndiffuseColor.rgb *= vLit * 1.15;${kind === "floor" ? "\nvec3 up_ = normalize(cross(dFdx(vEye), dFdy(vEye)));\ndiffuseColor.a = 0.9 - 0.62 * pow(1.0 - abs(dot(up_, normalize(vEye))), 3.0);" : ""}`); // 浅い角度で見るほど、床によく映る
   };
   m.customProgramCacheKey = () => `room ${kind}`;
   return m;
