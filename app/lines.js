@@ -1,8 +1,8 @@
 // 上り線（横位置 0）に対する、下り線・側線の横位置。左が正。5 m ごとの値を補間する。
-import { hermite } from "./curve.js?v=86";
-import { STATIONS } from "./stations-data.js?v=86";
-import { JR } from "./stock.js?v=86";
-import { lead, REACH } from "./turnouts.js?v=86";
+import { hermite } from "./curve.js?v=87";
+import { STATIONS } from "./stations-data.js?v=87";
+import { JR } from "./stock.js?v=87";
+import { lead, REACH } from "./turnouts.js?v=87";
 
 export const SPREAD = 2.95; // 端の線路の中心から、架線柱や柵まで
 

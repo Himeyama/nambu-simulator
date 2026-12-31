@@ -2,16 +2,16 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=86";
-import { WALLS, wallTexture } from "./facades.js?v=86";
-import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=86";
-import { SIGHT, SUN } from "./light.js?v=86";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=86";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=86";
-import { smalls } from "./smalls.js?v=86";
-import { Turnouts } from "./turnouts.js?v=86";
-import { Skyline } from "./skyline.js?v=86";
-import { DEEP } from "./water.js?v=86";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=87";
+import { WALLS, wallTexture } from "./facades.js?v=87";
+import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=87";
+import { SIGHT, SUN } from "./light.js?v=87";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=87";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=87";
+import { smalls } from "./smalls.js?v=87";
+import { Turnouts } from "./turnouts.js?v=87";
+import { Skyline } from "./skyline.js?v=87";
+import { DEEP } from "./water.js?v=87";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -812,6 +812,7 @@ export function odakyuSign(name, left, right, forward, { mark, names }) {
  */
 export function stationSign(name, left, right, forward, { mark = "JN", color: line = "#ffd400", names = NAMES, band = "#378640" } = {}) {
   const W = 3494, H = 932, canvas = Object.assign(document.createElement("canvas"), { width: W / 2, height: H / 2 }), g = canvas.getContext("2d");
+  const SC = '"Noto Sans SC", "Microsoft YaHei", sans-serif', KR = '"Noto Sans KR", "Malgun Gothic", sans-serif';
   const family = '"Noto Sans JP", "BIZ UDPGothic", "Yu Gothic", sans-serif', ink = "#231f20", way = forward === "left" ? -1 : 1;
   const [number, kana, roman, chinese, korean] = names[name];
   const write = (text, x, y, size, weight, align = "center", width = 900, fill = ink, face = family) => {
@@ -830,10 +831,10 @@ export function stationSign(name, left, right, forward, { mark = "JN", color: li
     });
   };
   /** 漢字の駅名。字の間を空けて並べ、width に収まらなければ横に縮める。戻り値は [左端, 右端]。 */
-  const spaced = (text, x, y, size, align, width, fill) => {
-    const chars = [...text], gap = size * ([0, 0, 0.55, 0.3, 0.1][chars.length] ?? 0);
+  const spaced = (text, x, y, size, align, width, fill, narrow = 1) => {
+    const chars = [...text], gap = size * ([0, 0, 0.55, 0.3, 0.1][chars.length] ?? 0) * (size > 200 && chars.length === 4 ? 0.3 : 1);
     Object.assign(g, { font: `900 ${size}px ${family}`, textAlign: "left", textBaseline: "alphabetic", fillStyle: fill });
-    const widths = chars.map((c) => g.measureText(c).width), full = widths.reduce((n, w) => n + w, gap * (chars.length - 1)), fit = Math.min(1, width / full);
+    const widths = chars.map((c) => g.measureText(c).width), full = widths.reduce((n, w) => n + w, gap * (chars.length - 1)), fit = Math.min(narrow, width / full);
     const start = x - full * fit * { left: 0, center: 0.5, right: 1 }[align];
     g.save(); g.translate(start, y); g.scale(fit, 1);
     chars.reduce((at, c, i) => (g.fillText(c, at, 0), at + widths[i] + gap), 0);
@@ -851,10 +852,10 @@ export function stationSign(name, left, right, forward, { mark = "JN", color: li
   const draw = () => {
     g.setTransform(0.5, 0, 0, 0.5, 0, 0);
     g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
-    const [from, to] = spaced(name, 1787, 310, 300, "center", 1100, ink);
+    const [from, to] = spaced(name, 1787, [...name].length > 3 ? 300 : 310, [...name].length > 3 ? 272 : 300, "center", 1135, ink);
     badge(number, from - 400, 51);
-    if (chinese) write(chinese, to + 132, 158, 98, 900, "left", 800);
-    if (korean) write(korean, to + 128, 300, 96, 700, "left", 850, ink, '"Noto Sans KR", "Malgun Gothic", sans-serif');
+    if (chinese) write(chinese, to + 132, 158, 98, 700, "left", 800, ink, SC);
+    if (korean) write(korean, to + 128, 300, 96, 700, "left", 850, ink, KR);
     write(kana, 1785, 470, 106, 800, "center", 1400);
 
     // 緑の帯。進む側の端が矢印になる
@@ -871,7 +872,7 @@ export function stationSign(name, left, right, forward, { mark = "JN", color: li
     for (const [other, side] of [[left, -1], [right, 1]]) {
       if (!other) continue;
       const ahead = side === way, align = side < 0 ? "left" : "right", edge = (margin) => (side < 0 ? margin : W - margin);
-      spaced(other, edge(ahead ? 383 : 174), ahead ? 698 : 680, ahead ? 172 : 122, align, 800, "#ffffff");
+      spaced(other, edge(ahead ? 383 : 174), ahead ? 698 : 680, ahead ? 172 : 122, align, 800, "#ffffff", 0.85);
       if (ahead) {
         badge(names[other][0], side < 0 ? 229 : 3110, 749, true);
         latin(names[other][2], edge(400), 868, 86, align, 1000);
@@ -882,7 +883,7 @@ export function stationSign(name, left, right, forward, { mark = "JN", color: li
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   const text = [name, kana, roman, chinese, left, right, mark, number].filter(Boolean).join("") + [left, right].filter(Boolean).map((n) => names[n][2] + names[n][0]).join("");
-  Promise.all([500, 600, 700, 800, 900].map((w) => document.fonts.load(`${w} 100px "Noto Sans JP"`, text))).then(() => { draw(); map.needsUpdate = true; }).catch(() => {});
+  Promise.all([...[500, 600, 700, 800, 900].map((w) => document.fonts.load(`${w} 100px "Noto Sans JP"`, text)), chinese && document.fonts.load(`700 100px "Noto Sans SC"`, chinese), korean && document.fonts.load(`700 100px "Noto Sans KR"`, korean)]).then(() => { draw(); map.needsUpdate = true; }).catch(() => {});
   map.anisotropy = 8;
   return new THREE.MeshBasicMaterial({ map }); // 中から光る看板なので、日陰でも明るい
 }

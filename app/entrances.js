@@ -1,12 +1,12 @@
 // 駅の入口。地上の駅舎の開口と改札、橋上駅舎や高架駅の出入口、駅名の看板。
 // 座標は x = 線路からの横位置（左が正）、y = 足元の地面からの高さ、z = 駅の中心からの距離。形は駅前から見た姿をもとにし、寸法は推定。
 import * as THREE from "three";
-import { STEEL, flight } from "./plaza.js?v=86";
-import { wickets } from "./wickets.js?v=86";
-import { WIDTH, sellers } from "./sellers.js?v=86";
-import { keikyuFront } from "./keikyu.js?v=86";
-import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=86";
-import { fareBoard } from "./fares.js?v=86";
+import { STEEL, flight } from "./plaza.js?v=87";
+import { wickets } from "./wickets.js?v=87";
+import { WIDTH, sellers } from "./sellers.js?v=87";
+import { keikyuFront } from "./keikyu.js?v=87";
+import { machine, mat, panel, routeMap, write } from "./shukugawara.js?v=87";
+import { fareBoard } from "./fares.js?v=87";
 
 const GROUND = -0.6, TOP = 1.1, FLOOR = GROUND + 0.08, CEIL = GROUND + 3.1;
 const GOTHIC = '"BIZ UDPGothic", "Yu Gothic", sans-serif', GLASS = "#4c5d67", LIGHT = "#f3f1ea";
