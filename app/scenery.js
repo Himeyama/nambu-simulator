@@ -2,16 +2,17 @@
 // 実在の建物は PLATEAU の輪郭と高さから作り、データの無い区画だけ自動生成する。
 // 線路ぎわの物は「横位置（左が正）・高さ・距離程」で組み立ててから、実際のカーブに沿わせる。反対方向の線路は横位置 -3.8。
 import * as THREE from "three";
-import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=87";
-import { WALLS, wallTexture } from "./facades.js?v=87";
-import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=87";
-import { SIGHT, SUN } from "./light.js?v=87";
-import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=87";
-import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=87";
-import { smalls } from "./smalls.js?v=87";
-import { Turnouts } from "./turnouts.js?v=87";
-import { Skyline } from "./skyline.js?v=87";
-import { DEEP } from "./water.js?v=87";
+import { FRONT_CAVES, FRONTS, frontage } from "./fronts.js?v=89";
+import { WALLS, wallTexture } from "./facades.js?v=89";
+import { beam, crossed, gantry, mast, yardGantry } from "./catenary.js?v=89";
+import { SIGHT, SUN } from "./light.js?v=89";
+import { ballast, plain, sleepers, steel, wall } from "./surface.js?v=89";
+import { SKINS, lefront, tamagawa, toshiba } from "./towers.js?v=89";
+import { smalls } from "./smalls.js?v=89";
+import { Turnouts } from "./turnouts.js?v=89";
+import { Skyline } from "./skyline.js?v=89";
+import { DEEP } from "./water.js?v=89";
+import { carve } from "./cut.js?v=89";
 
 export const CHUNK = 50; // 1区画の長さ (m)
 const AHEAD = SIGHT;
@@ -36,7 +37,7 @@ const range = (rng, lo, hi) => lo + rng() * (hi - lo);
 
 const rect = (g, color, ...r) => { g.fillStyle = color; g.fillRect(...r); };
 
-export const MATERIALS = { plain: plain(), ballast: ballast(), steel: steel(), sleepers: sleepers() };
+export const MATERIALS = { plain: plain(), ballast: ballast(), steel: steel(), sleepers: sleepers(), inox: new THREE.MeshStandardMaterial({ color: "#dfe3e4", vertexColors: true, metalness: 1, roughness: 0.2 }) };
 for (const [name, draw] of Object.entries(WALLS)) MATERIALS[name] = wall(...wallTexture(draw, 1, name), name);
 MATERIALS.front = wall(...wallTexture(FRONTS, 4), "front", 4, FRONT_CAVES); // 1階だけの絵。fronts.js で作る
 
@@ -422,7 +423,7 @@ function realBuildings(b, rng, list, { clear, terrain, land, route, stations }, 
   const wells = stations.flatMap((s) => (s.decks ?? []).filter((d) => d.stairs && Math.abs(s.middle - start) < 200).map(({ stairs: [head, dir], d }) => ({ at: (px, pz) => { const p = route.at(s.middle + pz), n = route.angle(s.middle + pz); return [p.x + Math.cos(n) * px - origin.x, p.z - Math.sin(n) * px - origin.z]; }, z0: Math.min(head + dir * 0.35, head + dir * 15), z1: Math.max(head + dir * 0.35, head + dir * 15), x0: d[1] - 3.5 })));
   const inWell = (x, z) => wells.some(({ at, z0, z1, x0 }) => { const [a, c, e] = [at(x0, z0), at(x0, z1), at(x0 + 3.2, z0)], side = (m, n) => { const dx = n[0] - m[0], dz = n[1] - m[1], l = Math.hypot(dx, dz), t = ((x - m[0]) * dx + (z - m[1]) * dz) / l; return t > -0.5 && t < l + 0.5; }; return side(a, c) && side(a, e); });
   let last = null; // 1つ前の建物の見た目
-  for (const [index, [code, size, ...steps]] of list.entries()) {
+  for (const [index, [code, size, ...steps]] of carve(list).entries()) {
     const type = code % 100, low = Math.floor(code / 100) / 10, height = size / 10; // low は、道をまたぐ建物の床の下の高さ (scripts/clear_roads.py)
     let ring = [], x = 0, z = 0;
     for (let i = 0; i < steps.length; i += 2) ring.push([(x += steps[i]) / 10, (z += steps[i + 1]) / 10]);

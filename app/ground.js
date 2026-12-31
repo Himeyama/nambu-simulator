@@ -1,11 +1,11 @@
 // 地面。標高の格子どおりに起伏をつけ、街は区画ごとに舗装・コンクリート・砂利・土、草地と斜面は緑にし、OpenStreetMap の道路の位置に白線・歩道・横断歩道を描く。
 // 道路などは地面に沿わせ、奥行きを書かずに renderOrder の順で塗り重ねる。
 // 地面の奥行きは少しだけ奥へずらして先に書き、川の形にくり抜いてから道路を塗る。道路は川の上では橋になる。
-import { pit, PIT } from "./underground.js?v=87";
+import { pit, PIT } from "./underground.js?v=89";
 import * as THREE from "three";
-import { SIGHT } from "./light.js?v=87";
-import { SKIN } from "./photos.js?v=87";
-import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=87";
+import { SIGHT } from "./light.js?v=89";
+import { SKIN } from "./photos.js?v=89";
+import { BOUNCE, detail, OVERLAY, PHOTOS, ROUGH, TERRAIN } from "./surface.js?v=89";
 
 const GROUND = -0.6;
 const flat = { depthWrite: false, roughness: 0.93 };
@@ -127,6 +127,31 @@ function round(points, reach = CORNER) {
   return out;
 }
 
+/**
+ * 道は区切りごとに別の線になっていて、その端は交差点とみなされ、手前の白線が消える (trim)。
+ * まっすぐ続く相手があり、ほかに交わる道がどれも細い端では、白線を消さない。roads は { points, width, trim: [始点, 終点] } の並びで、trim を書き換える。
+ */
+export function through(roads) {
+  const SIZE = 2, ends = new Map(), key = (x, z) => `${Math.floor(x / SIZE)},${Math.floor(z / SIZE)}`;
+  const all = roads.flatMap((road) => [0, 1].map((side) => {
+    const n = road.points.length - 1, at = road.points[side ? n : 0], next = road.points[side ? n - 1 : 1], l = Math.hypot(next[0] - at[0], next[1] - at[1]) || 1;
+    return { road, side, at, way: [(next[0] - at[0]) / l, (next[1] - at[1]) / l] }; // way は、端から道の内側へ向く
+  }));
+  for (const end of all) {
+    const k = key(...end.at);
+    if (!ends.has(k)) ends.set(k, []);
+    ends.get(k).push(end);
+  }
+  const clear = all.filter((end) => {
+    if (!end.road.trim[end.side]) return false;
+    const [x, z] = end.at, near = [];
+    for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) for (const o of ends.get(key(x + i * SIZE, z + k * SIZE)) ?? []) if (o.road !== end.road && Math.hypot(o.at[0] - x, o.at[1] - z) < 1.3) near.push(o);
+    const ahead = near.find((o) => o.way[0] * end.way[0] + o.way[1] * end.way[1] < -0.86 && Math.abs(o.road.width - end.road.width) < 2);
+    return ahead && near.every((o) => o === ahead || o.road.width < end.road.width - 0.5);
+  });
+  for (const { road, side } of clear) road.trim[side] = 0; // 調べ終えてから消す
+}
+
 const BLOCK = 1200; // 道路をまとめて描く区画の大きさ (m)。見えない区画は描かずに済む
 /** 帯状の面を集めて、区画ごとに1つのメッシュにする。 */
 export class Ribbons {
@@ -210,6 +235,9 @@ export class Ground {
       }
       pieces.push([kind, w, count, oneway, a, b, whole]);
     }
+    const marked = pieces.filter((p) => p[0]).map((p) => ({ piece: p, points: p[6], width: p[1] / 10, trim: [p[4], p[5]] }));
+    through(marked);
+    for (const { piece, trim } of marked) [piece[4], piece[5]] = trim;
     for (const [kind, w, count, oneway, a, b, points] of pieces) {
       yield;
       const width = w / 10;

@@ -2,10 +2,11 @@
 // 店は、いまある建物の、通りに面した壁に埋め込む構え。表は壁とほぼ同じ面で、店の中は壁の奥へ 1.05 m 入る。壁は、下の Shops の hole で開けて見せる。形と色は Wikimedia Commons の店の写真に合わせ、寸法は写真の扉（高さ約 2.1 m）と人から見積もった。
 // 座標は、x = 壁に沿った横、y = 地面からの高さ、z = 壁から通りの向き。神社は、社殿の中心が原点で、z が表の向き。
 // すき間の暗さは scripts/bake_vehicles.py が頂点ごとに焼き、data/shops-shade.bin に入れる。形を変えたら焼き直す。
+import { kept } from "./cut.js?v=89";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { darken, shadeShapes } from "./shade.js?v=87";
-import { markMaterial, Rooms } from "./rooms.js?v=87";
+import { darken, shadeShapes } from "./shade.js?v=89";
+import { markMaterial, Rooms } from "./rooms.js?v=89";
 
 const GROUND = -0.6, S = 2048;
 const DEEP = 1.1, SINK = 1.05; // 店の構えの奥行きと、そのうち壁の奥へ沈める分。形は壁の面を z = 0 として作り、最後に sink で沈める
@@ -583,7 +584,7 @@ class Fronts {
   }
 }
 export const shopData = async () => {
-  try { const response = await fetch(new URL("data/shops.json?v=3", import.meta.url)); if (!response.ok) throw new Error(`shops.json: ${response.status}`); const data = await response.json(); return { ...data, gone: new Gone(data.gone), fronts: new Fronts(data.items) }; }
+  try { const response = await fetch(new URL("data/shops.json?v=3", import.meta.url)); if (!response.ok) throw new Error(`shops.json: ${response.status}`); const data = await response.json(); const items = data.items.filter(kept); return { ...data, items, gone: new Gone(data.gone), fronts: new Fronts(items) }; }
   catch (error) { console.error(error); return { names: [""], items: [], belts: [], gone: new Gone([]), fronts: new Fronts([]) }; } // 読めなくても、店が無いだけで走れる
 };
 

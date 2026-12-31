@@ -94,12 +94,24 @@ blender -b --factory-startup -P scripts/build_n700s.py -- e233-nambu-6cars.glb n
 
 ## 宿河原駅の看板と掲示
 
-駅の中・ホーム・駅前の看板、案内図、駅前の舗装、マンホールのふたは、撮った動画から `video-texture` スキルで作った画像 `app/signs/` を貼る（`app/signpics.js`）。素材を作り直したら `pack_signs.py` で書き出し、`app/signpics.js` の `VERSION` を上げる。駅前の店の看板の位置は、`find_sign_walls.py` が OpenStreetMap の店の座標から壁を選んで出し、`app/shukugawara.js` の `SHOPS` に写す。座標の分からない店の看板は付けていない。
+駅の中・ホーム・駅前の看板、案内図、駅前の舗装は、撮った動画から `video-texture` スキルで作った画像 `app/signs/` を貼る（`app/signpics.js`）。素材を作り直したら `pack_signs.py` で書き出し、`app/signpics.js` の `VERSION` を上げる。駅前の店の看板の位置は、`find_sign_walls.py` が OpenStreetMap の店の座標から壁を選んで出し、`app/shukugawara.js` の `SHOPS` に写す。広場の向かいと郵便局の先の通りの店は、建物の壁の前に専用の店構えを作る（形は `scripts/build_storefronts.py`、陰影とレンダリングは `scripts/bake_storefronts.py`、読むのは `app/storefronts.js`）。並びは撮った動画の順、位置は推定。掲示や案内図の置き場所も、動画に写った所に合わせる。入れないのは鉄道会社のロゴだけで（駅舎の切妻の看板にも JR のロゴと社名は入れない）、店や銀行のロゴは実物を入れる。宿河原の街の陰影は `-17,-14 -16,-14 -17,-13 -16,-13` の区画。
 
 ```powershell
 uv run --no-project --with pillow --with numpy python -I -X utf8 scripts/pack_signs.py 素材のフォルダー app/signs
 uv run --no-project --with numpy --with scipy --with shapely --with pillow python -I -X utf8 scripts/find_sign_walls.py app/data
 ```
+
+## 店などの建物を作るときの決まり
+
+- 看板の絵を壁に貼るだけにせず、建物の作り（壁の材料、窓、ひさし、入口、屋上や袖の看板）を実際の店に似せて、看板がなじむようにする。昼の見た目は、動画に加えてストリートビューで確かめる。
+- 作った画像（看板・掲示・案内図）は、周りの壁と同じように光と影を受ける材質で貼り、暗い所で浮いて明るく見えないようにする。夜の動画の色は、そのまま写さない。
+- 舗装の色の塗り分けや曲線は、升目を塗り分けて近似しない（境目がぎざぎざになる）。境目の線で面を切り分け、歩く人の高さから撮って、境目が滑らかなことを確かめる。
+- 建物は、1棟ごとに Blender で陰影を焼き（ベイク）、1棟ごとにレンダリングして、実物の写真と比べてから公開する。
+- 専用の建物が街のデータ (PLATEAU) の建物と重なる所は、街の建物を切り取り、ストリートビューに基づいた建物だけにする。店の建物は、奥行きのある本体まで作る。切り取る所と、除く店構え (shops.json) は `build_storefronts.py` が `app/data/storefronts-cut.json` に書き、`app/cut.js` が読む。作り直したら `app/cut.js` の `?v=` と `app/storefronts.js` の `VERSION` を上げる。
+- 正面の向き・位置・階数・壁の色と材料は、ストリートビューと突き合わせる。汎用の店構え (`shops.js`) は、隣の路地を向くことがある。
+- 画像を貼る材質は、光と影の計算 (`light.adopt`) に登録する。登録しないと太陽4つ分の明るさになり、光って見える。`app/signpics.js` の `picture` を使えば登録される。
+- 看板の文字は、白飛びした動画の形をなぞらず、フォントで描く（タイシンの「ン」の点が抜けた）。
+- 車止めは、丸い管と円柱で作り、金属の材質 (`MATERIALS.inox`) にする。並びと舗装の境目は、写真のとおりにする。
 
 ## 高架の柱
 
@@ -190,6 +202,10 @@ blender -b --factory-startup -P scripts/bake_rooms.py -- 部屋のフォルダ�
 ```powershell
 python -I -X utf8 scripts/build_signal_names.py names.json app/data
 ```
+
+## 道路の白線
+
+道は区切りごとに別の線になっていて、端の `trim` の分だけ白線を消す。まっすぐ続く相手がある端では、`app/ground.js` の `through` が `trim` を 0 にする。
 
 ## 線路ぎわの柵
 

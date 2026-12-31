@@ -1,6 +1,6 @@
 // 地形。国土地理院の標高 (DEM5A) から作った 10 m 間隔の格子で、どこでも地面の高さが分かる。
 // データは scripts/build_terrain.py で作る。高さは標高 (m) で、地面そのものはこれより GROUND だけ低い所に描く。
-import { curve, follower, neighbors } from "./curve.js?v=87";
+import { curve, follower, neighbors } from "./curve.js?v=89";
 
 const COARSE = 5; // なだらかな高さを求める格子の粗さ（元の格子の何倍か）
 const ELEVATED = 4; // これより高い高架橋は、地面の細かい起伏に合わせない (m)

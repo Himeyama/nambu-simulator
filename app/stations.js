@@ -1,22 +1,23 @@
 // 駅。stations-data.js の寸法から、ホーム・屋根・階段・跨線橋・駅舎と、ホームの設備を組み立てる。
 import * as THREE from "three";
-import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=87";
-import { fujitsu, nakahara } from "./nakahara.js?v=87";
-import { drinks } from "./drinks.js?v=87";
-import { noborito } from "./noborito.js?v=87";
-import { noboritoOdakyu } from "./noborito-inside.js?v=87";
-import { shukugawara } from "./shukugawara.js?v=87";
-import { picture as signPicture } from "./signpics.js?v=87";
-import { yuen } from "./yuen.js?v=87";
-import { kawasaki, underside } from "./plaza.js?v=87";
-import { kashimada, shitte, yako } from "./houses.js?v=87";
-import { frontage, groundHouse } from "./entrances.js?v=87";
-import { SLAB, lowHall, overHall, walkway } from "./ways.js?v=87";
-import { nameBoard } from "./fixtures.js?v=87";
-import { BLOCK, EDGE } from "./blocks.js?v=87";
-import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=87";
-import { BOARD, PIXELS, drawBoard } from "./led.js?v=87";
-import { keikyuKawasaki } from "./keikyu-kawasaki.js?v=87";
+import { Builder, MATERIALS, SIGN, stationSign } from "./scenery.js?v=89";
+import { fujitsu, nakahara } from "./nakahara.js?v=89";
+import { drinks } from "./drinks.js?v=89";
+import { emergencyButton } from "./emergency-button.js?v=89";
+import { noborito } from "./noborito.js?v=89";
+import { noboritoOdakyu } from "./noborito-inside.js?v=89";
+import { shukugawara } from "./shukugawara.js?v=89";
+import { picture as signPicture } from "./signpics.js?v=89";
+import { yuen } from "./yuen.js?v=89";
+import { kawasaki, underside } from "./plaza.js?v=89";
+import { kashimada, shitte, yako } from "./houses.js?v=89";
+import { frontage, groundHouse } from "./entrances.js?v=89";
+import { SLAB, lowHall, overHall, walkway } from "./ways.js?v=89";
+import { nameBoard } from "./fixtures.js?v=89";
+import { BLOCK, EDGE } from "./blocks.js?v=89";
+import { blockAt, centers, fixedDoors, stopOf } from "./gates.js?v=89";
+import { BOARD, PIXELS, drawBoard } from "./led.js?v=89";
+import { keikyuKawasaki } from "./keikyu-kawasaki.js?v=89";
 
 const TOP = 1.1; // ホームの高さ
 const GROUND = -0.6;
@@ -169,7 +170,7 @@ function slab(b, a, c, d, e, tint, kind = "plain", thick = 0.12, uv = null) {
 }
 
 // 宿河原駅のホームの外側の壁に貼る掲示
-const PLATFORM_ADS = [["station_clinic_board", 1.36, 0.87], ["lost_item_sign", 0.55, 0.91], ["funai_dental_sign", 1.36, 0.42], ["elevator_priority_poster", 0.51, 0.91]];
+const PLATFORM_ADS = [["station_clinic_board", 1.36, 0.87], ["lost_item_sign", 0.55, 0.91], ["no_smoking_paper", 0.57, 0.91]];
 const AROUND = { 川崎: kawasaki, 武蔵中原: nakahara, 宿河原: shukugawara, 登戸: noborito, 矢向: yako, 鹿島田: kashimada, 尻手: shitte, 京急川崎: keikyuKawasaki, "登戸 小田急": noboritoOdakyu, 向ヶ丘遊園: yuen }; // 駅前まで作り込んだ駅
 
 export function buildStation(route, lines, minutes, station, before, next, land) {
@@ -470,7 +471,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       for (const dz of [-0.9, 0.9]) b.box(x, TOP, z + dz, 0.08, 0.34, 0.08, "#6f7678");
       if (onStairs(z + 5, 0.8)) continue;
       const pole = spine(z + 5);
-      b.box(pole, TOP + 1.15, z + 5, 0.3, 0.42, 0.3, "#e0261c"); // 非常停止ボタン
+      emergencyButton(b, put, pole, TOP, TOP + 1.1, z + 5); // 非常停止ボタン
       b.box(pole, TOP + 2.35, z + 5, 0.7, 0.24, 0.3, "#f2f3f1");
       b.box(pole, TOP, z + 5, 0.12, 2.36, 0.12, "#6f7678"); // 支柱
       if (station.name === "宿河原") for (const face of [-1, 1]) put(signPicture("emergency_stop_sign"), 0.27, 0.7, pole, TOP + 1.92, z + 5 + face * 0.17, face > 0 ? "z+" : "z-");
@@ -671,7 +672,7 @@ export function buildStation(route, lines, minutes, station, before, next, land)
       const p = route.at(middle + z), angle = route.angle(middle + z);
       return land.hasRoad(p.x + Math.cos(angle) * x, p.z - Math.sin(angle) * x);
     };
-    const places = { center: (i, z) => { const p = station.platforms[i]; return (lines.edge(p.left, middle + z) + lines.edge(p.right, middle + z)) / 2; }, deck: (z) => { const p = route.at(middle + z); return p.h - p.g + TOP; }, heads }; // ホームの中心の横位置と、床の高さ
+    const places = { center: (i, z) => { const p = station.platforms[i]; return (lines.edge(p.left, middle + z) + lines.edge(p.right, middle + z)) / 2; }, street: (x, z) => { const p = route.at(middle + z), a = route.angle(middle + z); return land.terrain.at(p.x + Math.cos(a) * x, p.z - Math.sin(a) * x) + GROUND - p.g; }, deck: (z) => { const p = route.at(middle + z); return p.h - p.g + TOP; }, heads }; // ホームの中心の横位置と、床の高さ
     for (const work = around(part, hang, plate, onRoad, (z) => lines.bounds(middle + z), places); ;) {
       const { done } = work.next();
       room(part.rooms?.splice(0), false);
