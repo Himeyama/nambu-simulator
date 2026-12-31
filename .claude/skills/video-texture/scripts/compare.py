@@ -24,6 +24,8 @@ def flatten(photo: np.ndarray, texture: np.ndarray) -> np.ndarray:
     ground = cv2.erode(np.uint8(texture.min(axis=2) >= 254), np.ones((25, 25), np.uint8)) > 0
     y, x = np.nonzero(ground)
     y, x = y[::50], x[::50]
+    if len(x) < 100:
+        return photo  # 地が白でない看板(黄色地など)は、照明を直さずに比べる
     basis = np.stack([np.ones_like(x), x, y, x * x, y * y, x * y], 1).astype(np.float64)
     gy, gx = np.mgrid[0 : photo.shape[0], 0 : photo.shape[1]].astype(np.float64)
     out = np.empty_like(photo)
@@ -35,6 +37,8 @@ def flatten(photo: np.ndarray, texture: np.ndarray) -> np.ndarray:
 
 
 def stats(diff: np.ndarray, mask: np.ndarray) -> dict:
+    if not mask.any():
+        return {"mean": None, "over30_percent": None}
     d = diff[mask]
     return {"mean": round(float(d.mean()), 2), "over30_percent": round(float((d > 30).mean() * 100), 2)}
 
@@ -54,12 +58,20 @@ def main() -> None:
         if e["type"] == "text":
             x0, y0, x1, y1 = (int(v) for v in e["box"])
             text[max(y0 - pad, 0) : y1 + pad, max(x0 - pad, 0) : x1 + pad] = True
+    # 写し取った独自書体(path)は誤差の対象。without_text にも入るが、別にも出す
+    custom = np.zeros((h, w), np.uint8)
+    for e in result["elements"]:
+        if e["type"] == "path":
+            cv2.fillPoly(custom, [np.int32(r) for r in e["rings"]], 1)
+    custom = cv2.dilate(custom, np.ones((2 * pad + 1, 2 * pad + 1), np.uint8)) > 0
     sigma = result["blur"]
     flat = flatten(photo, texture)
     report = {}
     for name, ref, img in (("shape_photo_color", photo, traced), ("texture", flat, texture)):
         diff = np.abs(ref - cv2.GaussianBlur(img, (0, 0), sigma)).mean(axis=2)
         report[name] = {"all": stats(diff, np.ones_like(text)), "without_text": stats(diff, ~text), "text_only": stats(diff, text)}
+        if custom.any():
+            report[name]["custom_text"] = stats(diff, custom)
     def sheet(path: Path, images: list, ref: np.ndarray, img: np.ndarray) -> None:
         """images を縦に並べ、最後に ref と img の差分(4倍)を付ける。"""
         diff = np.abs(ref - cv2.GaussianBlur(img, (0, 0), sigma)).mean(axis=2)

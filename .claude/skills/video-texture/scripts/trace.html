@@ -33,13 +33,27 @@ function ink(e) {
 
 function draw(c, e, color) {
   c.fillStyle = color ?? `rgb(${e.color ?? [128, 128, 128]})`;
-  if (e.type === "poly") {
+  if (e.type === "poly" || e.type === "path" || e.type === "line") {
+    // path は穴のある字形(rings)。内側の輪は塗らない
     c.beginPath();
-    e.points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
-    c.fill();
+    for (const ring of e.rings ?? [e.points]) {
+      ring.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      if (e.type !== "line") c.closePath();
+    }
+    if (e.type !== "line") return c.fill("evenodd");
+    c.strokeStyle = c.fillStyle;
+    c.lineWidth = e.width;
+    c.lineJoin = c.lineCap = "round";
+    c.stroke();
     return;
   }
   const [x0, y0, x1, y1] = e.box;
+  if (e.type === "ellipse") {
+    c.beginPath();
+    c.ellipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, 0, 0, 2 * Math.PI);
+    c.fill();
+    return;
+  }
   if (e.type === "rect") {
     c.beginPath();
     c.roundRect(x0, y0, x1 - x0, y1 - y0, e.radius ?? 0);
@@ -55,9 +69,12 @@ function draw(c, e, color) {
   c.restore();
 }
 
-const bounds = (e) => e.type === "poly"
-  ? [Math.min(...e.points.map((p) => p[0])), Math.min(...e.points.map((p) => p[1])), Math.max(...e.points.map((p) => p[0])), Math.max(...e.points.map((p) => p[1]))]
-  : e.box;
+function bounds(e) {
+  if (e.box) return e.box;
+  const pts = e.rings ? e.rings.flat() : e.points, pad = (e.width ?? 0) / 2;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad];
+}
 
 function render(c, x, y, sigma) {
   c.save();
@@ -141,12 +158,12 @@ function fitShape(e) {
     set(old);
     return false;
   };
-  const params = e.type === "poly"
+  const params = e.type === "poly" || e.type === "line"
     ? e.points.flatMap((p) => [[p, 0], [p, 1]])
     : [0, 1, 2, 3].map((i) => [e.box, i]);
   for (const step of [16, 8, 4, 2, 1]) {
     // 位置ごとずらす(幅と高さを保つ)
-    if (e.type !== "poly") {
+    if (e.box) {
       for (const axis of [0, 1]) {
         for (const s of [step, -step]) {
           const move = (v) => { e.box[axis] += v; e.box[axis + 2] += v; };
@@ -174,9 +191,11 @@ function fitShape(e) {
 }
 
 els.forEach((e) => { if (e.type === "text") e.weight ??= 700; });
-fitColors();
-for (let round = 0; round < 3; round++) {
-  for (const e of els) if (!e.fixed) fitShape(e);
+// fit: false は、要素の多い地図など向け。spec の色と位置のまま描く
+const fit = spec.fit !== false;
+if (fit) fitColors();
+for (let round = 0; fit && round < 3; round++) {
+  for (const e of els) if (!e.fixed && e.type !== "path") fitShape(e);
   fitColors();
   // 写真のぼけ具合も合わせる(spec に blur があれば固定する。ぼけが大きすぎると細い字が太字に化ける)
   if (spec.blur !== undefined) continue;
@@ -230,19 +249,19 @@ over.putImageData(mix, 0, 0);
 over.putImageData(two, 0, H);
 await post("overlay.png", await png(over));
 
-// テクスチャ用: 地の色が白になるように色を直す(写真の暗さと色かぶりを除く)
-if (spec.white) {
-  const base = els[0].color;
-  for (const e of els) e.color = e.color.map((v, k) => Math.min(255, Math.round((v * spec.white[k]) / base[k])));
-  const hex = (v) => [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
+// テクスチャ用: white があれば、地の色が白になるように直す(写真の暗さと色かぶりを除く)
+const base = els[0].color ?? [128, 128, 128];
+const shot = els.map((e) => e.color ?? [128, 128, 128]);
+const hex = (v) => [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
+els.forEach((e, i) => {
+  if (spec.white) e.color = shot[i].map((v, k) => Math.min(255, Math.round((v * spec.white[k]) / base[k])));
   // tex は公式の色など、テクスチャにだけ使う色。写真との比較には使わない
-  const shot = els.map((e) => e.color);
-  for (const e of els) if (e.tex) e.color = hex(e.tex);
-  const tex = canvas(W, H);
-  render(tex, 0, 0, 0);
-  await post("texture.png", await png(tex));
-  els.forEach((e, i) => (e.color = shot[i].map((v, k) => Math.round((v * base[k]) / spec.white[k]))));
-}
+  if (e.tex) e.color = hex(e.tex);
+});
+const tex = canvas(W, H);
+render(tex, 0, 0, 0);
+await post("texture.png", await png(tex));
+els.forEach((e, i) => (e.color = shot[i]));
 await post("result.json", JSON.stringify({ blur, meanAbsDiff: total / (W * H * 3), white: spec.white, elements: els }, null, 1));
 await post("done", "");
 </script>

@@ -28,7 +28,8 @@ def check_edges(spec: Path, target: Path) -> None:
     for i, e in enumerate(json.loads(spec.read_text("utf-8"))["elements"]):
         if e.get("edge"):
             continue  # 表示面の模様として確かめたもの
-        pts = e.get("points") or [e["box"][:2], e["box"][2:]]
+        rings = e.get("rings")
+        pts = sum(rings, []) if rings else e.get("points") or [e["box"][:2], e["box"][2:]]
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         if max(ys) < h * 0.05 or min(ys) > h * 0.95 or max(xs) < w * 0.02 or min(xs) > w * 0.98:
             raise SystemExit(f"elements[{i}] は端の細い図形です。外枠なら消す。表示面の模様なら \"edge\": true を付ける")
